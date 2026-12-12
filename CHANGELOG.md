@@ -15,6 +15,8 @@ How to write an entry:
 
 ### Added
 
+- **Excalidraw template.** A virtual whiteboard for hand-drawn-like diagrams, in one step:
+  Excalidraw served on your domain, with drawings kept in the browser.
 - **Wiki.js template.** A wiki with a visual and a Markdown editor, on Postgres. Its admin is made
   on the setup page, so finish it right after deploying
   ([signing in](docs/guides/new-project.md#signing-in)).

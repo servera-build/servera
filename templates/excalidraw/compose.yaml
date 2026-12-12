@@ -1,0 +1,14 @@
+# Excalidraw. A Servera template (templates/README.md); `docker compose up` runs it too.
+x-servera:
+  name: Excalidraw
+  description: Virtual whiteboard for hand-drawn-like diagrams; drawings stay in your browser and live collaboration uses Excalidraw's room server.
+  category: Productivity
+  website: https://excalidraw.com
+  license: MIT
+  icon: { color: "#6965DB" }
+
+services:
+  excalidraw:
+    image: excalidraw/excalidraw:latest
+    x-servera: { name: Excalidraw }
+    ports: ["80:80"]

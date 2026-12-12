@@ -53,6 +53,7 @@ and the palette offers a prompt for your AI agent that builds and deploys it her
 | Flowise | Flowise (with a volume), Postgres | Apache-2.0 |
 | Linkwarden | Linkwarden (with volumes), Postgres, Meilisearch | AGPL-3.0 |
 | Excalidraw | Excalidraw | MIT |
+| Gotify | Gotify (with a volume) | MIT |
 | FreshRSS | FreshRSS (with volumes), Postgres | AGPL-3.0 |
 
 Each app gets a generated domain, its database's connection through references
@@ -104,6 +105,7 @@ becomes the admin instead, sign up right after deploying.
 | Flowise | The first account made on its Setup Account page is the owner; a second one cannot be made that way. |
 | Linkwarden | The first account made on its sign-up page is the admin. Make it right after deploying, then close sign-up with `NEXT_PUBLIC_DISABLE_REGISTRATION=true`. |
 | Excalidraw | No sign-in: drawings stay in your browser, and nothing is stored on the server. Live collaboration uses Excalidraw's own room server. |
+| Gotify | `admin` with `GOTIFY_DEFAULTUSER_PASS`. |
 | FreshRSS | `admin` with `ADMIN_PASSWORD` (also set as the initial API password). |
 
 The **Template** palette groups them by category (Analytics, Security…); the menu beside its search

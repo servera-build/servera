@@ -1,0 +1,22 @@
+# Gotify. A Servera template (templates/README.md); `docker compose up` runs it too.
+x-servera:
+  name: Gotify
+  description: A simple server for sending and receiving push messages in real time.
+  category: Communication
+  website: https://gotify.net
+  license: MIT
+  icon: { full: true }
+
+services:
+  gotify:
+    image: gotify/server:3
+    x-servera: { name: Gotify }
+    ports: ["80:80"]
+    volumes:
+      - data:/app/data
+    environment:
+      GOTIFY_DEFAULTUSER_PASS: ${GOTIFY_DEFAULTUSER_PASS}
+      TZ: ${TZ:-UTC}
+
+volumes:
+  data:

@@ -35,6 +35,8 @@ How to write an entry:
 - **Linkwarden template.** A bookmark manager that keeps a copy of every page, in one step:
   Linkwarden with its Postgres and Meilisearch. The first account made is its admin; the guide
   says to make it right after deploying and how to close sign-up after.
+- **Gotify template:** push-notification server (`gotify/server:3.2.0`) with `/app/data` on a
+  volume and a generated `GOTIFY_DEFAULTUSER_PASS` for the initial `admin` user.
 - **GitLab, Gitea and Forgejo** connect like GitHub (Settings → Git → Add Git Server): with an
   access token, their repositories show in the repository picker, private ones build, every push
   deploys through a webhook Servera adds itself, and each deployment's result shows beside the

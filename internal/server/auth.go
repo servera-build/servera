@@ -180,5 +180,9 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, token 
 // roleRank orders roles by privilege.
 var roleRank = map[string]int{"viewer": 1, "member": 2, "admin": 3, "owner": 4}
 
-// can reports whether role is at least min.
-func can(role, min string) bool { return roleRank[role] >= roleRank[min] }
+// can reports whether both roles are known and role is at least min.
+func can(role, min string) bool {
+	rank, roleOK := roleRank[role]
+	minRank, minOK := roleRank[min]
+	return roleOK && minOK && rank >= minRank
+}

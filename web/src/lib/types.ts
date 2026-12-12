@@ -230,12 +230,17 @@ export interface BackupConfig {
   pause?: boolean
 }
 
+export interface DatabaseConfig {
+  extensions?: string[]
+}
+
 export interface ServiceConfig {
   source: SourceConfig
   build: BuildConfig
   deploy: DeployConfig
   networking: NetworkingConfig
   backup: BackupConfig
+  database?: DatabaseConfig
 }
 
 // ---- deployments ----

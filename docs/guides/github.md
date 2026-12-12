@@ -83,6 +83,7 @@ GitHub checks before it deploys (GitLab, Gitea and Forgejo: [their guide](git-se
 - A commit with no checks at all deploys after two minutes: CI usually registers its checks seconds
   after the push. Checks that have not finished after six hours skip the deployment.
 - A newer push replaces a deployment still waiting: the older one is skipped.
+- Deleting the service, its environment or its project removes a deployment still waiting.
 - Servera looks every 20 seconds; with a webhook, a finished check suite or status wakes it at once.
 - Only pushes wait. Deploying by hand, redeploying and rolling back never do.
 

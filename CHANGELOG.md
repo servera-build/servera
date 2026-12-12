@@ -15,6 +15,8 @@ How to write an entry:
 
 ### Added
 
+- **Excalidraw template.** A virtual whiteboard for hand-drawn-like diagrams, in one step:
+  Excalidraw served on your domain, with drawings kept in the browser.
 - **FreshRSS template.** A self-hosted RSS and Atom feed aggregator, in one step: FreshRSS on
   Postgres, with data and extensions on volumes and the admin user created on first start.
 - **Wiki.js template.** A wiki with a visual and a Markdown editor, on Postgres. Its admin is made
@@ -73,12 +75,21 @@ How to write an entry:
 
 - **A push no longer skips Wait for CI** when Wait for CI was switched on moments before: the
   poller deployed it with the settings it had read at the start of its round.
+- **Deleting a service, an environment or a project drops its pushes waiting for CI.** Before,
+  once CI passed, Servera still tried to deploy the push and marked the commit failed on the Git
+  host ("service not found").
 
 - **The search (⌘K) scrolls again** over the projects page: the dialog's scroll lock cancelled the
   list's own wheel and touch scrolling.
+- **Import data from URL is offered for MySQL, MariaDB and Redis databases too.** The Backups tab
+  showed it for Postgres and MongoDB only, though the import takes all five. On MongoDB it now names
+  Railway's `MONGO_PUBLIC_URL` instead of `DATABASE_PUBLIC_URL`.
 - **Choosing a workspace's GitHub accounts reads as a choice.** The New Workspace dialog lists the
   accounts as checkboxes with their kind and reach, Settings → Git shows workspaces against
   accounts as a table, and an avatar no longer outgrows its row.
+- **Saving service settings keeps Postgres extensions and private hostnames.** After redeploying,
+  Postgres still loads its configured extensions and apps can still reach the service by its
+  imported Railway name.
 
 ## v0.1.0-rc.11 (2026-12-11)
 

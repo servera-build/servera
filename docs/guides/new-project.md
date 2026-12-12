@@ -52,6 +52,7 @@ and the palette offers a prompt for your AI agent that builds and deploys it her
 | Ghostfolio | Ghostfolio, Postgres, Redis | AGPL-3.0 |
 | Flowise | Flowise (with a volume), Postgres | Apache-2.0 |
 | Linkwarden | Linkwarden (with volumes), Postgres, Meilisearch | AGPL-3.0 |
+| Excalidraw | Excalidraw | MIT |
 | FreshRSS | FreshRSS (with volumes), Postgres | AGPL-3.0 |
 
 Each app gets a generated domain, its database's connection through references
@@ -102,6 +103,7 @@ becomes the admin instead, sign up right after deploying.
 | Ghostfolio | Right after deploying: 1. sign up with **Get Started**; that first account is the admin and signs in with the security token it is shown, so keep it. 2. Turn off **User Signup** in Admin Control → Overview; until then anyone can sign up. |
 | Flowise | The first account made on its Setup Account page is the owner; a second one cannot be made that way. |
 | Linkwarden | The first account made on its sign-up page is the admin. Make it right after deploying, then close sign-up with `NEXT_PUBLIC_DISABLE_REGISTRATION=true`. |
+| Excalidraw | No sign-in: drawings stay in your browser, and nothing is stored on the server. Live collaboration uses Excalidraw's own room server. |
 | FreshRSS | `admin` with `ADMIN_PASSWORD` (also set as the initial API password). |
 
 The **Template** palette groups them by category (Analytics, Security…); the menu beside its search

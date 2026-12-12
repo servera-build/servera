@@ -126,14 +126,16 @@ written to can differ by the writes made during the copy; the cutover's pause av
 
 For Postgres, MySQL, MariaDB, MongoDB and Redis services, Servera can pull the whole database from a
 connection URL (`redis://default:…@host:port` for Redis, `mysql://root:…@host:port` for MySQL and
-MariaDB):
+MariaDB), from the service's Backups tab (**Import data from URL**) or through the API:
 
 ```
 POST /api/v1/services/{id}/import-data?environment={env}
 {"sourceUrl": "postgresql://postgres:…@…proxy.rlwy.net:12345/railway"}
 ```
 
-On Railway, the URL is the database's `DATABASE_PUBLIC_URL` variable (it needs the TCP proxy enabled).
+On Railway, the URL is the database's public URL variable, which needs the TCP proxy enabled:
+`DATABASE_PUBLIC_URL` for Postgres, `MYSQL_PUBLIC_URL` for MySQL, `MONGO_PUBLIC_URL` for MongoDB and
+`REDIS_PUBLIC_URL` for Redis.
 Servera first takes a **safety backup** of the target database, then replaces it with the source in
 **one transaction**: the source's roles are created (with their password hashes, so apps that connect
 as their own role keep working; roles that exist are left alone), the target's own schemas are

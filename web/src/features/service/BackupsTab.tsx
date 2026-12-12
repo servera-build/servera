@@ -13,18 +13,33 @@ import { api, errorMessage } from '@/lib/api'
 import { describeSchedule, lossIfServerLost } from '@/lib/backupSchedule'
 import { absoluteTime, bytes, relativeTime } from '@/lib/format'
 import { finishedBackup, keys, useBackups, useRecovery, type BackupWatch } from '@/lib/queries'
+import { engineInfo } from '@/lib/serviceKind'
 import { backupStatusInfo, type Tone } from '@/lib/status'
 import type { Backup } from '@/lib/types'
 import { DrillsCard } from './DrillsCard'
 import { PitrCard } from './PitrCard'
 import type { ServicePanelContext } from './ServicePanel'
 
-const IMPORTABLE = new Set(['postgres', 'mongo'])
+// The databases Import data from URL copies into (the server's import-data takes these engines), with
+// the source URL's shape and the variable that holds it on Railway.
+interface ImportSource {
+  placeholder: string
+  railwayVariable?: string
+}
+const IMPORT_SOURCES: Record<string, ImportSource | undefined> = {
+  postgres: { placeholder: 'postgresql://user:password@host:port/db', railwayVariable: 'DATABASE_PUBLIC_URL' },
+  mysql: { placeholder: 'mysql://root:password@host:port', railwayVariable: 'MYSQL_PUBLIC_URL' },
+  mariadb: { placeholder: 'mysql://root:password@host:port' },
+  mongo: { placeholder: 'mongodb://user:password@host:port', railwayVariable: 'MONGO_PUBLIC_URL' },
+  valkey: { placeholder: 'redis://default:password@host:port', railwayVariable: 'REDIS_PUBLIC_URL' },
+  redis: { placeholder: 'redis://default:password@host:port', railwayVariable: 'REDIS_PUBLIC_URL' },
+}
 
 export function BackupsTab({ ctx }: { ctx: ServicePanelContext }) {
   const { service, config } = ctx.node
   const envId = ctx.environment.id
   const isPostgres = service.template === 'postgres'
+  const importSource = IMPORT_SOURCES[service.template]
   // When a backup was requested; polling continues until it shows up as finished.
   const [requested, setRequested] = useState<BackupWatch | null>(null)
   const backups = useBackups(service.id, envId, requested)
@@ -166,7 +181,7 @@ export function BackupsTab({ ctx }: { ctx: ServicePanelContext }) {
         <PitrCard ctx={ctx} recovery={recovery.data} recoveryError={recovery.error} />
       )}
 
-      {IMPORTABLE.has(service.template) && <ImportDataSection ctx={ctx} onDone={refresh} />}
+      {importSource && <ImportDataSection ctx={ctx} source={importSource} onDone={refresh} />}
 
       <ConfirmDialog
         open={restoreTarget !== null}
@@ -221,11 +236,11 @@ function OffsiteBadge({ backup: b }: { backup: Backup }) {
   )
 }
 
-function ImportDataSection({ ctx, onDone }: { ctx: ServicePanelContext; onDone: () => void }) {
+function ImportDataSection({ ctx, source, onDone }: { ctx: ServicePanelContext; source: ImportSource; onDone: () => void }) {
   const { service } = ctx.node
   const [url, setUrl] = useState('')
   const [confirm, setConfirm] = useState(false)
-  const engine = service.template === 'mongo' ? 'MongoDB' : 'PostgreSQL'
+  const engine = engineInfo(service)?.label ?? service.template
   const importData = useMutation({
     mutationFn: () => api.importData(service.id, ctx.environment.id, url.trim()),
     meta: { silent: true },
@@ -252,8 +267,14 @@ function ImportDataSection({ ctx, onDone }: { ctx: ServicePanelContext; onDone: 
           </h3>
           <p className="mt-0.5 text-[13px] text-fg-muted">
             Copy a whole {engine} database from a connection URL into this service. The URL is used once and never
-            stored. On Railway, use the <code className="font-mono text-[12px]">DATABASE_PUBLIC_URL</code> variable of the
-            source database.
+            stored.
+            {source.railwayVariable && (
+              <>
+                {' '}
+                On Railway, use the <code className="font-mono text-[12px]">{source.railwayVariable}</code> variable of the
+                source database.
+              </>
+            )}
           </p>
         </div>
       </div>
@@ -270,7 +291,7 @@ function ImportDataSection({ ctx, onDone }: { ctx: ServicePanelContext; onDone: 
             type="password"
             autoComplete="off"
             spellCheck={false}
-            placeholder={service.template === 'mongo' ? 'mongodb://user:password@host:port' : 'postgresql://user:password@host:port/db'}
+            placeholder={source.placeholder}
             value={url}
             disabled={importData.isPending}
             onChange={(e) => setUrl(e.target.value)}

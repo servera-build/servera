@@ -37,6 +37,7 @@ api() {
     -H "Content-Type: application/json" -H "Origin: $URL" ${body:+-d "$body"}
 }
 json() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
+dev_nodes() { docker ps --format '{{.Names}}' -f name='^servera-node[0-9]+$'; }
 # svc_exec <service-id> <cmd...>: runs a command in the service's container on whichever
 # node runs it (the host, or a simulated node from scripts/dev-node.sh).
 svc_exec() {
@@ -45,7 +46,7 @@ svc_exec() {
   ct=$(docker ps --filter "label=dev.servera.service=$sid" --format '{{.Names}}' | head -1)
   if [ -n "$ct" ]; then docker exec "$ct" "$@"; return; fi
   local node
-  for node in $(docker ps --format '{{.Names}}' -f name='^servera-node[0-9]+$'); do
+  for node in $(dev_nodes); do
     ct=$(docker exec "$node" docker ps --filter "label=dev.servera.service=$sid" --format '{{.Names}}' | head -1)
     if [ -n "$ct" ]; then docker exec "$node" docker exec "$ct" "$@"; return; fi
   done
@@ -54,8 +55,9 @@ svc_exec() {
 }
 # on_agents <cmd...>: runs a shell command in every node's agent container.
 on_agents() {
+  local node
   docker exec servera-agent sh -c "$1"
-  if [ -n "$(docker ps -q -f name='^servera-node2$')" ]; then docker exec servera-node2 docker exec servera-agent sh -c "$1"; fi
+  for node in $(dev_nodes); do docker exec "$node" docker exec servera-agent sh -c "$1"; done
 }
 step() { printf '\n\033[1;36m▸ %s\033[0m\n' "$*"; }
 ok() { printf '\033[32m✔ %s\033[0m\n' "$*"; }

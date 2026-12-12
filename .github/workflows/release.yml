@@ -23,9 +23,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Placeholder dashboard for go vet
-        run: mkdir -p web/dist && test -f web/dist/index.html || echo '<!doctype html><title>Servera</title>' > web/dist/index.html
-      - run: go vet ./...
+      - run: make lint
       - run: go test -race ./...
 
   images:

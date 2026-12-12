@@ -33,12 +33,17 @@ dev-logs: ## Follow logs of the local stack
 web: ## Build the dashboard into web/dist
 	@if [ -f web/package.json ]; then cd web && npm ci --no-audit --no-fund && npm run build; fi
 
+# Satisfy go:embed for Go checks on a fresh checkout.
+web/dist/index.html:
+	@mkdir -p $(@D)
+	@printf '%s\n' '<!doctype html><title>Servera</title>' > $@
+
 .PHONY: test
-test: ## Run unit tests
+test: web/dist/index.html ## Run unit tests
 	go test ./...
 
 .PHONY: lint
-lint: ## Run go vet
+lint: web/dist/index.html ## Run go vet
 	go vet ./...
 
 .PHONY: build-cli

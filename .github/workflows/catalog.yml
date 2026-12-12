@@ -29,7 +29,7 @@ jobs:
         run: go run ./scripts/catalog-update -report "$RUNNER_TEMP/catalog.md"
       - name: Check the catalog still builds
         run: |
-          mkdir -p web/dist && test -f web/dist/index.html || echo '<!doctype html><title>Servera</title>' > web/dist/index.html
+          make web/dist/index.html
           go test ./internal/catalog ./internal/server -run 'Support|Newer|CatalogDefaults'
       - name: Open or update the pull request
         env:

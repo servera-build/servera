@@ -9,8 +9,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../docs/formal"
 
-TLA_VERSION=v1.8.0
-TLA_SHA256=28db9aefb82351b746c3d87cfab58a9c82ae704ebcc9ee7544b79e68462d6f1b
+# A stable release: v1.8.0 is a pre-release whose jar is rebuilt in place, which breaks the checksum.
+TLA_VERSION=v1.7.4
+TLA_SHA256=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/servera/tla
 JAR=$CACHE/tla2tools-$TLA_VERSION.jar
 

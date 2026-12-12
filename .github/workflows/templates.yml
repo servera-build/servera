@@ -77,7 +77,7 @@ jobs:
           go-version-file: go.mod
       - name: Unit tests of the templates
         run: |
-          mkdir -p web/dist && test -f web/dist/index.html || echo '<!doctype html><title>Servera</title>' >web/dist/index.html
+          make web/dist/index.html
           go test ./internal/compose
           go test ./internal/server -run 'Templates|Stack|SVG'
       - name: Start the local stack

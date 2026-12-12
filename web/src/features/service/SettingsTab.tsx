@@ -53,6 +53,7 @@ import { presetOf, SCHEDULE_PRESETS } from '@/lib/backupSchedule'
 import { keys, useDomains, useNodes, usePutConfig, useServiceConfig, useTCPProxies, useUpdateService, useVolumes } from '@/lib/queries'
 import type { Builder, RestartPolicy, ServiceConfig } from '@/lib/types'
 import { DomainRow } from './DomainRow'
+import { normalize } from './normalize'
 import { ConnectionSetting, ExtensionsSetting } from '../database/DatabaseSection'
 import { HighAvailabilitySetting } from '../database/HighAvailability'
 import { MySQLVersionSetting } from '../database/MySQLVersionSetting'
@@ -252,46 +253,6 @@ function num(v: string): number | undefined {
   if (v.trim() === '') return undefined
   const n = Number(v)
   return Number.isFinite(n) ? n : undefined
-}
-
-function str(v: string | undefined): string | undefined {
-  return !v || v.trim() === '' ? undefined : v
-}
-
-/** Drops empty optional fields so the stored config stays minimal. */
-function normalize(c: ServiceConfig): ServiceConfig {
-  const isRepo = c.source.type === 'repo'
-  return {
-    source: {
-      type: c.source.type,
-      ...(isRepo
-        ? {
-            repo: str(c.source.repo),
-            branch: str(c.source.branch),
-            rootDir: str(c.source.rootDir),
-            watchPaths: c.source.watchPaths?.length ? c.source.watchPaths : undefined,
-          }
-        : { image: str(c.source.image) }),
-      autoDeploy: isRepo ? c.source.autoDeploy : false,
-      waitForCI: isRepo && c.source.autoDeploy && c.source.waitForCI ? true : undefined,
-    },
-    build: isRepo
-      ? { builder: c.build.builder || undefined, dockerfilePath: str(c.build.dockerfilePath), buildCommand: str(c.build.buildCommand) }
-      : {},
-    deploy: {
-      ...c.deploy,
-      startCommand: str(c.deploy.startCommand),
-      preDeployCommand: str(c.deploy.preDeployCommand),
-      healthcheckPath: str(c.deploy.healthcheckPath),
-      healthcheckTimeout: c.deploy.healthcheckPath ? c.deploy.healthcheckTimeout || undefined : undefined,
-      cronSchedule: str(c.deploy.cronSchedule),
-      restartPolicy: c.deploy.restartPolicy || undefined,
-      drainSeconds: c.deploy.drainSeconds ?? undefined,
-      resources: { cpus: c.deploy.resources.cpus || undefined, memoryMB: c.deploy.resources.memoryMB || undefined },
-    },
-    networking: { port: c.networking.port || undefined },
-    backup: { ...c.backup, schedule: str(c.backup.schedule), retentionDays: c.backup.retentionDays || undefined },
-  }
 }
 
 type Draft = {

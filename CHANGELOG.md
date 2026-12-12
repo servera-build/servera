@@ -15,6 +15,8 @@ How to write an entry:
 
 ### Added
 
+- **FreshRSS template.** A self-hosted RSS and Atom feed aggregator, in one step: FreshRSS on
+  Postgres, with data and extensions on volumes and the admin user created on first start.
 - **Wiki.js template.** A wiki with a visual and a Markdown editor, on Postgres. Its admin is made
   on the setup page, so finish it right after deploying
   ([signing in](docs/guides/new-project.md#signing-in)).

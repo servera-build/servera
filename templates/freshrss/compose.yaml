@@ -1,0 +1,56 @@
+# FreshRSS with its Postgres. A Servera template (templates/README.md); `docker compose up` runs it
+# too. The first start installs the database and creates the admin user, so the installer is never
+# open: sign in as admin with ADMIN_PASSWORD (the app's variables).
+x-servera:
+  name: FreshRSS
+  description: Self-hosted RSS and Atom feed aggregator with API access and extensions, on Postgres.
+  category: Content
+  website: https://freshrss.org
+  license: AGPL-3.0
+  icon: { color: "#0062BE" }
+
+services:
+  freshrss:
+    image: freshrss/freshrss:1
+    x-servera: { name: FreshRSS }
+    ports: ["80:80"]
+    volumes:
+      - data:/var/www/FreshRSS/data
+      - extensions:/var/www/FreshRSS/extensions
+    environment:
+      TZ: ${TZ:-UTC}
+      CRON_MIN: "1,31"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      FRESHRSS_INSTALL: >-
+        --api-enabled
+        --auth-type form
+        --base-url https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+        --db-base freshrss
+        --db-host postgres:5432
+        --db-password $$POSTGRES_PASSWORD
+        --db-type pgsql
+        --db-user freshrss
+        --default-user admin
+        --language en
+      FRESHRSS_USER: >-
+        --api-password $$ADMIN_PASSWORD
+        --language en
+        --password $$ADMIN_PASSWORD
+        --user admin
+    depends_on: [postgres]
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: freshrss
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: freshrss
+    volumes:
+      - postgres:/var/lib/postgresql
+
+volumes:
+  data:
+  extensions:
+  postgres:

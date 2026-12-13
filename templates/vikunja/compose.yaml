@@ -29,8 +29,13 @@ services:
       VIKUNJA_DATABASE_USER: vikunja
       VIKUNJA_DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
       VIKUNJA_DATABASE_DATABASE: vikunja
+      VIKUNJA_FILES_BASEPATH: /tmp/files
     volumes:
-      - files:/app/vikunja/files
+      # The image runs as uid 1000 and has no files directory of its own, so a fresh volume at
+      # /app/vikunja/files is root-owned and Vikunja cannot write to it. /tmp is the one
+      # directory the image gives uid 1000, so the volume goes there and the files live in a
+      # subdirectory of it; the volume keeps /tmp's ownership when it is first created.
+      - files:/tmp
     depends_on: [postgres]
 
   postgres:

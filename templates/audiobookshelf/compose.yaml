@@ -1,0 +1,29 @@
+# Audiobookshelf. A Servera template (templates/README.md); `docker compose up` runs it too.
+# The root user is created on the first visit and no variable sets it: open the service's domain
+# and make your account right after deploying, before anyone else finds it. A template cannot
+# mount host folders, so libraries live on volumes: add books through the web upload (point a
+# library at /audiobooks) and podcasts from their feeds (point one at /podcasts).
+x-servera:
+  name: Audiobookshelf
+  description: A server for audiobooks and podcasts, with apps that keep your progress in sync.
+  category: Media
+  website: https://www.audiobookshelf.org
+  license: GPL-3.0
+  icon: { full: true }
+
+services:
+  audiobookshelf:
+    image: ghcr.io/advplyr/audiobookshelf:2.39.0
+    x-servera: { name: Audiobookshelf }
+    ports: ["3333:80"]
+    volumes:
+      - config:/config
+      - metadata:/metadata
+      - audiobooks:/audiobooks
+      - podcasts:/podcasts
+
+volumes:
+  config:
+  metadata:
+  audiobooks:
+  podcasts:

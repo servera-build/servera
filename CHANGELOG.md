@@ -21,6 +21,9 @@ How to write an entry:
   devices, in one step: Actual's sync server with its data on a volume.
 - **Stirling-PDF template.** Merge, split, convert, sign and edit PDF files in the browser, in
   one step, with sign-in on and the first admin's password generated.
+- **Audiobookshelf template.** Your audiobooks and podcasts on your own server, in one step, with
+  its config, metadata and libraries on volumes; the root user is made on the first visit, so open
+  it right after deploying.
 
 ### Changed
 

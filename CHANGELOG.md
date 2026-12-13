@@ -15,6 +15,8 @@ How to write an entry:
 
 ### Added
 
+- **Run the database tests locally** with `scripts/test-db.sh`. Each test applies the migrations
+  to a fresh Postgres database, without starting the development stack.
 - **HedgeDoc template.** Collaborative Markdown notes edited together in real time, in one step:
   HedgeDoc on Postgres, closed to anonymous notes and sign-ups until you open them.
 - **Actual Budget template.** Personal budgeting with envelope budgets, synced across your
@@ -25,6 +27,8 @@ How to write an entry:
   on Postgres, with sign-up off and the first admin's password generated.
 - **BookStack template.** Documentation organised as shelves, books and pages, in one step:
   BookStack on MariaDB 11.8, with its first admin's password generated.
+- **Pocket ID template.** Lightweight, passkey-only OpenID Connect single sign-on, in one step:
+  Pocket ID on Postgres with its data and cache on volumes.
 - **Joplin Server template.** Sync for the Joplin notes apps, with sharing and multiple users, in
   one step: Joplin Server on Postgres, with sign-up off and the first admin's password generated.
 

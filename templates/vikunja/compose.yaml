@@ -1,0 +1,48 @@
+# Vikunja with its Postgres. A Servera template (templates/README.md); `docker compose up` runs it
+# too. It starts closed: no sign-up page, so nobody can make an account on the public domain
+# uninvited. Make your account from a shell in the service (`servera ssh -s Vikunja`, then
+# `./vikunja user create -u you -e you@example.com`, which asks for the password, and
+# `./vikunja user set-admin --admin you`), and add other people the same way, or set
+# VIKUNJA_SERVICE_ENABLEREGISTRATION to true to let them sign up.
+x-servera:
+  name: Vikunja
+  description: Tasks and projects as lists, boards, Gantt charts and tables, on Postgres.
+  category: Productivity
+  website: https://vikunja.io
+  license: AGPL-3.0
+  icon: { color: "#196aff" }
+
+services:
+  vikunja:
+    image: vikunja/vikunja:2.8.0
+    x-servera: { name: Vikunja }
+    ports: ["3456:3456"]
+    environment:
+      VIKUNJA_SERVICE_PUBLICURL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}/
+      # Without a fixed secret every restart would sign everyone out.
+      VIKUNJA_SERVICE_SECRET: ${VIKUNJA_SERVICE_SECRET}
+      VIKUNJA_SERVICE_ENABLEREGISTRATION: ${VIKUNJA_SERVICE_ENABLEREGISTRATION:-false}
+      # Behind Servera's proxy, the client address arrives in X-Forwarded-For.
+      VIKUNJA_SERVICE_IPEXTRACTIONMETHOD: xff
+      VIKUNJA_DATABASE_TYPE: postgres
+      VIKUNJA_DATABASE_HOST: postgres
+      VIKUNJA_DATABASE_USER: vikunja
+      VIKUNJA_DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      VIKUNJA_DATABASE_DATABASE: vikunja
+    volumes:
+      - files:/app/vikunja/files
+    depends_on: [postgres]
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: vikunja
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: vikunja
+    volumes:
+      - postgres:/var/lib/postgresql
+
+volumes:
+  files:
+  postgres:

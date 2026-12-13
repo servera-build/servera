@@ -15,6 +15,8 @@ How to write an entry:
 
 ### Added
 
+- **Run the database tests locally** with `scripts/test-db.sh`. Each test applies the migrations
+  to a fresh Postgres database, without starting the development stack.
 - **HedgeDoc template.** Collaborative Markdown notes edited together in real time, in one step:
   HedgeDoc on Postgres, closed to anonymous notes and sign-ups until you open them.
 - **Actual Budget template.** Personal budgeting with envelope budgets, synced across your
@@ -27,6 +29,8 @@ How to write an entry:
   BookStack on MariaDB 11.8, with its first admin's password generated.
 - **Pocket ID template.** Lightweight, passkey-only OpenID Connect single sign-on, in one step:
   Pocket ID on Postgres with its data and cache on volumes.
+- **Vikunja template.** Tasks and projects as lists, boards, Gantt charts and tables, in one step:
+  Vikunja on Postgres, with sign-up off until you open it.
 
 ### Changed
 

@@ -1,0 +1,93 @@
+# Wallabag with its Postgres. A Servera template (templates/README.md); `docker compose up` runs
+# it too. The start command installs the schema on the managed Postgres (the image's entrypoint
+# only installs when it creates the database itself) and replaces Wallabag's published
+# wallabag/wallabag login with WALLABAG_ADMIN_PASSWORD before anything is served: sign in as
+# wallabag with it (the app's variables). Sign-up stays off; add people from its admin menu.
+# Set SYMFONY__ENV__MAILER_DSN to an SMTP server to send email (password resets, invitations).
+x-servera:
+  name: Wallabag
+  description: Read-it-later app that saves web pages to read without clutter, on Postgres.
+  category: Content
+  website: https://wallabag.org
+  license: MIT
+  icon: { color: "#3f6184" }
+
+services:
+  wallabag:
+    image: wallabag/wallabag:2
+    x-servera: { name: Wallabag }
+    ports: ["80:80"]
+    # The image's entrypoint runs this instead of serving, so it can install first: it writes
+    # the parameters from the variables (as the entrypoint would), waits for Postgres, runs
+    # wallabag:install once on an empty database, sets the admin password, then hands over to
+    # the entrypoint to serve. POPULATE_DATABASE=False keeps the entrypoint from trying to
+    # create the database and user, which the managed Postgres already has. On a later start
+    # the schema is there and nothing is installed; the password is only set again if the
+    # published default is somehow back (Symfony's sha512 encoder, checked against the stored
+    # hash), so a password changed in Wallabag is never overwritten.
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        cd /var/www/wallabag
+        envsubst < /etc/wallabag/parameters.template.yml > app/config/parameters.yml
+        psql_wallabag() {
+          PGPASSWORD="$$SYMFONY__ENV__DATABASE_PASSWORD" psql -qAt -h postgres -p 5432 \
+            -U wallabag -d wallabag "$$@"
+        }
+        change_password() {
+          su -c 'test -n "$$WALLABAG_ADMIN_PASSWORD" && php bin/console fos:user:change-password --env=prod wallabag "$$WALLABAG_ADMIN_PASSWORD"' -s /bin/sh nobody
+        }
+        tries=0
+        until psql_wallabag -c 'select 1' >/dev/null 2>&1; do
+          tries=$$((tries + 1))
+          if [ "$$tries" -ge 60 ]; then echo "Postgres did not answer in 2 minutes" >&2; exit 1; fi
+          sleep 2
+        done
+        installed="$$(psql_wallabag -c "select coalesce(to_regclass('public.wallabag_user')::text, '')")"
+        if [ -z "$$installed" ]; then
+          su -c "php bin/console wallabag:install --env=prod -n" -s /bin/sh nobody
+          change_password
+        else
+          row="$$(psql_wallabag -c "select password || ' ' || coalesce(salt, '') from wallabag_user where username = 'wallabag'")"
+          if [ -n "$$row" ] && ROW="$$row" php -r '
+            [$$hash, $$salt] = array_pad(explode(" ", getenv("ROW"), 2), 2, "");
+            $$salted = "wallabag" . ($$salt === "" ? "" : "{" . $$salt . "}");
+            $$digest = hash("sha512", $$salted, true);
+            for ($$i = 1; $$i < 5000; $$i++) { $$digest = hash("sha512", $$digest . $$salted, true); }
+            exit(hash_equals($$hash, base64_encode($$digest)) ? 0 : 1);
+          '; then
+            change_password
+          fi
+        fi
+        exec /entrypoint.sh wallabag
+    environment:
+      POPULATE_DATABASE: "False"
+      SYMFONY__ENV__DATABASE_DRIVER: pdo_pgsql
+      SYMFONY__ENV__DATABASE_HOST: postgres
+      SYMFONY__ENV__DATABASE_PORT: "5432"
+      SYMFONY__ENV__DATABASE_NAME: wallabag
+      SYMFONY__ENV__DATABASE_USER: wallabag
+      SYMFONY__ENV__DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      SYMFONY__ENV__DOMAIN_NAME: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      SYMFONY__ENV__SECRET: ${WALLABAG_SECRET}
+      SYMFONY__ENV__FOSUSER_REGISTRATION: "false"
+      WALLABAG_ADMIN_PASSWORD: ${WALLABAG_ADMIN_PASSWORD}
+    volumes:
+      - images:/var/www/wallabag/web/assets/images
+    depends_on: [postgres]
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: wallabag
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: wallabag
+    volumes:
+      - postgres:/var/lib/postgresql
+
+volumes:
+  images:
+  postgres:

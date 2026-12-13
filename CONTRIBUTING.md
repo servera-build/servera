@@ -51,6 +51,8 @@ approach we would not merge.
 | What | Command | When |
 | --- | --- | --- |
 | Unit tests, vet, formatting | `make test`, `make lint`, `gofmt -l ./cmd ./internal` | always |
+| Postgres integration | `scripts/test-db.sh` (needs Docker) | when server queries or migrations change |
+| Off-site storage integration | `scripts/test-offsite.sh` (needs Docker) | when off-site storage changes |
 | Dashboard | `cd web && npx tsc -b && npx eslint src && npm test` | when `web/` changes |
 | Scripts | `shellcheck -S warning scripts/*.sh` | when `scripts/` changes |
 | Models | `scripts/tla-check.sh` (TLA+, needs Java 11+ or Docker) | when `docs/formal/` or what it models changes |
@@ -58,11 +60,18 @@ approach we would not merge.
 | A template | `go test ./internal/server -run Templates`, `scripts/stacks-test.sh <key>` | when `templates/` changes (CI runs both) |
 | Client matrix | `scripts/client-matrix-test.sh` | for any change to deploys, restarts, networking or database images |
 
+`scripts/test-db.sh` runs the server tests against a temporary Postgres 18 instance and removes
+the container on exit. It forwards arguments to `go test`, so you can select a test with `-run`.
+CI supplies Postgres in the Go job. The database tests skip when `SERVERA_TEST_DATABASE_URL` is
+unset, so `make test` can still run without Docker. To use your own instance, set the URL to a
+dedicated test instance and use a role that can create databases. Each test creates and drops
+its own database.
+
 The client matrix runs long-lived clients in Node, Bun, Python, Go and Java with their common
 Postgres, MySQL and Redis libraries, plus nginx, through redeploys, restarts, upgrades, rebuilds and
 moves. A change passes when no service name ever fails to resolve and every client recovers on
-its own. CI runs the unit tests, linters, migration compatibility and a vulnerability scan on every
-pull request.
+its own. CI runs the unit and Postgres integration tests, linters, the migration compatibility
+check and a vulnerability scan on every pull request.
 
 ## Conventions
 
@@ -101,9 +110,8 @@ pull request.
 Keep a pull request to one change. Describe what it does, why, how you tested it (which scripts,
 on what), and anything a reviewer should look at closely. Screenshots for UI changes.
 
-CI runs the unit tests, the linters and the migration check, not the end-to-end scripts (they need
-the local stack): a maintainer runs those of the area you changed before merging, and tells you in
-the pull request what they found. Pull requests are squash-merged.
+A maintainer runs the end-to-end scripts for the area you changed against the local stack before
+merging and reports the results in the pull request. Pull requests are squash-merged.
 
 ### Sign your work (DCO)
 

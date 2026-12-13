@@ -83,6 +83,7 @@ belong to their owners and only name the app a template deploys.
 | Template | Mark |
 | --- | --- |
 | n8n, Uptime Kuma, Umami, Metabase, Gitea, Ghost, WordPress, Directus, Vaultwarden, Grafana | Simple Icons 16.40.0 |
+| Nextcloud, Mattermost, listmonk, Paperless-ngx, Keycloak, Meilisearch, Ghostfolio, Excalidraw, FreshRSS, Firefly III, HedgeDoc, Actual Budget, Mealie, BookStack, Wallabag | Simple Icons 16.40.0 |
 | Nextcloud, Mattermost, listmonk, Paperless-ngx, Keycloak, Meilisearch, Ghostfolio, Excalidraw, FreshRSS, Firefly III, HedgeDoc | Simple Icons 16.40.0 |
 | Nextcloud, Mattermost, listmonk, Paperless-ngx, Keycloak, Meilisearch, Ghostfolio, Excalidraw, FreshRSS, Firefly III, HedgeDoc, Actual Budget, Mealie, BookStack, Vikunja | Simple Icons 16.40.0 |
 | Forgejo | Simple Icons 16.40.0; Forgejo's mark itself is CC-BY-SA-4.0 |
@@ -101,6 +102,7 @@ belong to their owners and only name the app a template deploys.
 | Shlink | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/shlink.svg) (Apache-2.0), drawn as a one-colour mark |
 | Stirling-PDF | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/stirling-pdf.svg) (Apache-2.0) |
 | Pocket ID | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/pocket-id.svg) (Apache-2.0), drawn as one shape so it shows as a one-colour mark |
+| Joplin Server | Simple Icons 16.40.0 |
 
 ## Adding a template
 

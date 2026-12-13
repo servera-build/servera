@@ -64,6 +64,8 @@ and the palette offers a prompt for your AI agent that builds and deploys it her
 | Mealie | Mealie (with a volume), Admin password (one-shot, no port), Postgres | AGPL-3.0 |
 | BookStack | BookStack (with a volume), Admin setup (runs once, no port), MariaDB 11.8 | MIT |
 | Pocket ID | Pocket ID (with volumes), Postgres | BSD-2-Clause |
+| Wallabag | Wallabag (with a volume), Postgres | MIT |
+| Joplin Server | Joplin Server, Postgres | Joplin Server Personal Use License |
 | Vikunja | Vikunja (with a volume), Postgres | AGPL-3.0 |
 
 Each app gets a generated domain, its database's connection through references
@@ -126,6 +128,8 @@ becomes the admin instead, sign up right after deploying.
 | Mealie | `changeme@example.com` with `MEALIE_ADMIN_PASSWORD` (the Admin password service's variables). Mealie makes its first admin with a published password and no variable changes it, so that one-shot service sets it as soon as Mealie answers; change the email in its settings. Sign-up stays off (`ALLOW_SIGNUP`); invite people from its settings. |
 | BookStack | `admin@example.com` (`BOOKSTACK_ADMIN_EMAIL`) with `BOOKSTACK_ADMIN_PASSWORD`. BookStack starts with the published `admin@admin.com` / `password`; its Admin setup service replaces that admin with these as soon as BookStack has set up its database, then exits. It does so on the first deploy only, so change the email and password in BookStack afterwards, not in the variables. |
 | Pocket ID | The first person to open the domain creates the admin passkey on the setup page, which closes once claimed: finish it right after deploying. If the only admin is locked out, run `servera ssh -s "Pocket ID" -- /app/pocket-id one-time-access-token <user>` for a one-time sign-in link. |
+| Wallabag | `wallabag` with `WALLABAG_ADMIN_PASSWORD`. The first start installs it and replaces its published default password before serving, which takes a minute or two. Sign-up is off; add people from its admin menu, and set `SYMFONY__ENV__MAILER_DSN` to an SMTP server for email. |
+| Joplin Server | `admin@localhost` with `DEFAULT_ADMIN_PASSWORD`; change the email in your profile after signing in. Sign-up stays off (`SIGNUP_ENABLED`); make accounts for people in its admin pages, and point the Joplin apps at this service's domain to sync. |
 | Vikunja | Starts closed: no sign-up page. Make your account in a shell: `servera ssh -s Vikunja`, then `./vikunja user create -u you -e you@example.com` (it asks for the password) and `./vikunja user set-admin --admin you`; add other people the same way, or set `VIKUNJA_SERVICE_ENABLEREGISTRATION` to `true` to let them sign up. |
 
 The **Template** palette groups them by category (Analytics, Security…); the menu beside its search

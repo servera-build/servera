@@ -1,0 +1,43 @@
+# Joplin Server with its Postgres. A Servera template (templates/README.md); `docker compose up`
+# runs it too. The admin it creates on the first start (admin@localhost) takes its password from
+# DEFAULT_ADMIN_PASSWORD, so the published default is never valid: sign in with that variable,
+# then change the email in your profile. Sign-up stays off; notes are stored in the database, so
+# the app needs no volume.
+x-servera:
+  name: Joplin Server
+  description: Sync server for the Joplin notes apps, with sharing and multiple users, on Postgres.
+  category: Productivity
+  website: https://joplinapp.org
+  license: Joplin Server Personal Use License
+  icon: { color: "#1071d3" }
+
+services:
+  joplin-server:
+    image: joplin/server:3.7.6
+    x-servera: { name: Joplin Server }
+    ports: ["22300:22300"]
+    environment:
+      APP_PORT: "22300"
+      APP_BASE_URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      DB_CLIENT: pg
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: joplin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DATABASE: joplin
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD}
+      SIGNUP_ENABLED: "false"
+    depends_on: [postgres]
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: joplin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: joplin
+    volumes:
+      - postgres:/var/lib/postgresql
+
+volumes:
+  postgres:

@@ -1,0 +1,41 @@
+# Pocket ID with its Postgres. A Servera template (templates/README.md); `docker compose up` runs it
+# too. Open the domain right after deploying to create the first admin passkey on the setup page;
+# the page closes once claimed. If the only admin is locked out, run
+# `servera ssh -s "Pocket ID" -- /app/pocket-id one-time-access-token <user>` for a one-time link.
+x-servera:
+  name: Pocket ID
+  description: Lightweight, passkey-only OpenID Connect provider for single sign-on, on Postgres.
+  category: Security
+  website: https://pocket-id.org
+  license: BSD-2-Clause
+  icon: { color: "var(--fg)" }
+
+services:
+  pocket-id:
+    image: ghcr.io/pocket-id/pocket-id:v3
+    x-servera: { name: Pocket ID }
+    ports: ["1411:1411"]
+    volumes:
+      - data:/app/data
+      - cache:/app/cache
+    environment:
+      APP_URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      TRUST_PROXY: "true"
+      DB_CONNECTION_STRING: postgresql://pocketid:${POSTGRES_PASSWORD}@postgres:5432/pocketid?sslmode=disable
+    depends_on: [postgres]
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: pocketid
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: pocketid
+    volumes:
+      - postgres:/var/lib/postgresql
+
+volumes:
+  data:
+  cache:
+  postgres:

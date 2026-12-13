@@ -21,6 +21,8 @@ How to write an entry:
   devices, in one step: Actual's sync server with its data on a volume.
 - **Stirling-PDF template.** Merge, split, convert, sign and edit PDF files in the browser, in
   one step, with sign-in on and the first admin's password generated.
+- **Pocket ID template.** Lightweight, passkey-only OpenID Connect single sign-on, in one step:
+  Pocket ID on Postgres with its data and cache on volumes.
 
 ### Changed
 

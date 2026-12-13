@@ -1,0 +1,87 @@
+# Mealie with its Postgres, and a one-shot service that changes the first admin's password. A
+# Servera template (templates/README.md); `docker compose up` runs it too. Mealie makes its first
+# admin with a published login (changeme@example.com / MyPassword) and no variable changes it, so
+# the Admin password service sets it to MEALIE_ADMIN_PASSWORD as soon as Mealie answers: sign in as
+# changeme@example.com with it and change the email in its settings. Sign-up stays off; invite
+# people from its settings.
+x-servera:
+  name: Mealie
+  description: A recipe manager and meal planner with shopping lists, on Postgres.
+  category: Productivity
+  website: https://mealie.io
+  license: AGPL-3.0
+  icon: { color: "#e58325" }
+
+services:
+  mealie:
+    image: ghcr.io/mealie-recipes/mealie:v3.33.0
+    x-servera: { name: Mealie }
+    ports: ["9000:9000"]
+    environment:
+      BASE_URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      ALLOW_SIGNUP: "false"
+      TZ: ${TIMEZONE:-UTC}
+      DB_ENGINE: postgres
+      POSTGRES_SERVER: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: mealie
+      POSTGRES_USER: mealie
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - data:/app/data
+    depends_on: [postgres]
+
+  # Signs in with Mealie's published login once Mealie answers and sets its password to
+  # MEALIE_ADMIN_PASSWORD, then exits. When that login no longer works (the password was changed
+  # already) it changes nothing. It tries the login once per start, as each failed sign-in counts
+  # towards Mealie's lockout (five). It runs Mealie's own image for its Python; it has no port.
+  admin-password:
+    image: ghcr.io/mealie-recipes/mealie:v3.33.0
+    x-servera: { name: Admin password }
+    environment:
+      MEALIE_ADMIN_PASSWORD: ${MEALIE_ADMIN_PASSWORD}
+    entrypoint:
+      - python
+      - -c
+      - |
+        import json, os, sys, time, urllib.error, urllib.parse, urllib.request
+        api = "http://mealie:9000/api"
+        for _ in range(120):
+            try:
+                urllib.request.urlopen(api + "/app/about", timeout=5)
+                break
+            except Exception:
+                time.sleep(5)
+        else:
+            sys.exit("Mealie did not answer within 10 minutes")
+        login = urllib.parse.urlencode({"username": "changeme@example.com", "password": "MyPassword"})
+        try:
+            res = urllib.request.urlopen(api + "/auth/token", login.encode(), timeout=30)
+        except urllib.error.HTTPError as e:
+            if e.code not in (401, 423):
+                raise
+            print("Mealie's published login no longer works: nothing to change.")
+            sys.exit(0)
+        token = json.load(res)["access_token"]
+        body = {"currentPassword": "MyPassword", "newPassword": os.environ["MEALIE_ADMIN_PASSWORD"]}
+        urllib.request.urlopen(urllib.request.Request(
+            api + "/users/password", json.dumps(body).encode(), method="PUT",
+            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+        ), timeout=30)
+        print("changeme@example.com now signs in with MEALIE_ADMIN_PASSWORD.")
+    restart: "no"
+    depends_on: [mealie]
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: mealie
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: mealie
+    volumes:
+      - postgres:/var/lib/postgresql
+
+volumes:
+  data:
+  postgres:

@@ -410,7 +410,8 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 
 // composeService is the service a planned Compose service becomes.
 func (s *Server) composeService(projectID uuid.UUID, cs compose.Service) (NewService, error) {
-	ns := NewService{ProjectID: projectID, Name: cs.Name, Kind: "app"}
+	// The planned slug is its name on the private network, whatever the card is called.
+	ns := NewService{ProjectID: projectID, Name: cs.Name, Slug: cs.Slug, Kind: "app"}
 	switch {
 	case cs.Title != "":
 		ns.Name = cs.Title

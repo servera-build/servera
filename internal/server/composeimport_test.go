@@ -1,6 +1,13 @@
 package server
 
-import "testing"
+import (
+	"context"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/tayfunerbilen/servera/internal/compose"
+)
 
 func TestDatabaseVariables(t *testing.T) {
 	pg, _ := templateByKey("postgres")
@@ -40,4 +47,36 @@ func TestExposedPort(t *testing.T) {
 	if p := exposedPort(nil); p != 0 {
 		t.Errorf("none: %d", p)
 	}
+}
+
+// A Compose service with an x-servera name keeps its Compose name as its slug: the name other
+// services reach it by on the private network (#89).
+func TestComposeServiceKeepsComposeNameAsSlug(t *testing.T) {
+	plan, err := compose.Parse(context.Background(), []byte(`
+services:
+  web:
+    image: example/web:1
+    x-servera: {name: "My Web"}
+    ports: ["8080:8080"]
+  worker:
+    image: example/worker:1
+    command: wget http://web:8080/
+`), nil, compose.Options{Offered: offeredVersions})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cs := range plan.Services {
+		if cs.Name != "web" {
+			continue
+		}
+		ns, err := (&Server{}).composeService(uuid.New(), cs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ns.Name != "My Web" || ns.Slug != "web" {
+			t.Errorf("the card is named after its title, the slug after its Compose name: name %q, slug %q", ns.Name, ns.Slug)
+		}
+		return
+	}
+	t.Fatal("no web service in the plan")
 }

@@ -1092,6 +1092,9 @@ type NewService struct {
 	// Placed says CanvasX and CanvasY were chosen (a layout's top-left card is at 0,0); without it
 	// a card at 0,0 goes to the next free spot.
 	Placed bool
+	// Slug is the planned slug (a Compose service's name), still made unique in the project;
+	// without it the slug comes from Name.
+	Slug   string
 	Config model.ServiceConfig
 	// Variables are created as service variables in every environment.
 	Variables map[string]string
@@ -1105,8 +1108,11 @@ type NewService struct {
 
 // CreateService creates the service, an instance per environment, its variables and volume.
 func (s *Store) CreateService(ctx context.Context, ns NewService) (Service, error) {
-	sv := Service{ID: ids.New(), ProjectID: ns.ProjectID, Name: ns.Name, Slug: model.Slugify(ns.Name),
+	sv := Service{ID: ids.New(), ProjectID: ns.ProjectID, Name: ns.Name, Slug: ns.Slug,
 		Kind: ns.Kind, Template: ns.Template, Icon: ns.Icon, CanvasX: ns.CanvasX, CanvasY: ns.CanvasY, StandbyOf: ns.StandbyOf}
+	if sv.Slug == "" {
+		sv.Slug = model.Slugify(ns.Name)
+	}
 	if ns.VolumeMount != "" {
 		ns.Config = withVolumeBackups(ns.Config, ns.Kind) // ADR 0035
 	}

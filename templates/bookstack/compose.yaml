@@ -1,0 +1,85 @@
+# BookStack with its MariaDB. A Servera template (templates/README.md); `docker compose up` runs it
+# too. BookStack starts with a published admin (admin@admin.com / password); the admin service
+# replaces it with BOOKSTACK_ADMIN_EMAIL and the generated BOOKSTACK_ADMIN_PASSWORD as soon as
+# BookStack has set up its database, so that login never works on a deployed instance.
+x-servera:
+  name: BookStack
+  description: Documentation organised as shelves, books and pages, on MariaDB.
+  category: Content
+  website: https://www.bookstackapp.com
+  license: MIT
+  icon: { color: "#0288d1" }
+
+services:
+  bookstack:
+    image: lscr.io/linuxserver/bookstack:v26.12-ls304
+    x-servera: { name: BookStack }
+    ports: ["80:80"]
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: ${TIMEZONE:-UTC}
+      APP_URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      # Laravel's key: 32 characters, as a generated value is.
+      APP_KEY: ${BOOKSTACK_APP_KEY}
+      DB_HOST: mariadb
+      DB_PORT: "3306"
+      DB_USERNAME: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      DB_DATABASE: bookstack
+    volumes:
+      - config:/config
+    depends_on: [mariadb]
+
+  # Runs once and exits: waits until BookStack has migrated the database, then replaces the default
+  # admin with this email and password (bookstack:create-admin --initial). On a later run there is
+  # no default admin left and the command exits 2, which changes nothing, so the password is set
+  # once: change it in BookStack afterwards, not here. It has no port and keeps no files.
+  admin:
+    image: lscr.io/linuxserver/bookstack:v26.12-ls304
+    x-servera: { name: Admin setup }
+    restart: "no"
+    environment:
+      APP_URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      APP_KEY: ${BOOKSTACK_APP_KEY}
+      DB_HOST: mariadb
+      DB_PORT: "3306"
+      DB_USERNAME: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      DB_DATABASE: bookstack
+      ADMIN_EMAIL: ${BOOKSTACK_ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${BOOKSTACK_ADMIN_PASSWORD}
+    # Not the image's /init, which would start BookStack itself.
+    entrypoint:
+      - bash
+      - -c
+      - |
+        # Laravel's cache, views and log are links into /config, which this service does not
+        # mount: make them in its own container.
+        mkdir -p /config/www/framework/cache /config/www/framework/views /config/log/bookstack
+        cd /app/www
+        tries=0
+        until php artisan migrate:status --pending=1 >/dev/null 2>&1; do
+          tries=$$((tries + 1))
+          if [ "$$tries" -ge 120 ]; then echo "BookStack did not migrate its database in 10 minutes" >&2; exit 1; fi
+          sleep 5
+        done
+        php artisan bookstack:create-admin --initial --no-interaction --name Admin \
+          --email "$$ADMIN_EMAIL" --password "$$ADMIN_PASSWORD"
+        status=$$?
+        if [ "$$status" -eq 2 ]; then exit 0; fi
+        exit "$$status"
+    depends_on: [bookstack, mariadb]
+
+  mariadb:
+    image: mariadb:11.8
+    x-servera: { name: MariaDB }
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: bookstack
+    volumes:
+      - mariadb:/var/lib/mysql
+
+volumes:
+  config:
+  mariadb:

@@ -21,6 +21,10 @@ How to write an entry:
   devices, in one step: Actual's sync server with its data on a volume.
 - **Stirling-PDF template.** Merge, split, convert, sign and edit PDF files in the browser, in
   one step, with sign-in on and the first admin's password generated.
+- **Mealie template.** A recipe manager and meal planner with shopping lists, in one step: Mealie
+  on Postgres, with sign-up off and the first admin's password generated.
+- **BookStack template.** Documentation organised as shelves, books and pages, in one step:
+  BookStack on MariaDB 11.8, with its first admin's password generated.
 - **Pocket ID template.** Lightweight, passkey-only OpenID Connect single sign-on, in one step:
   Pocket ID on Postgres with its data and cache on volumes.
 
@@ -40,6 +44,11 @@ How to write an entry:
 - **A service built from GitHub shows GitHub's mark again** on the projects page, in search and
   in variable references. Since GitLab, Gitea and Forgejo were added, these places knew only that
   the source was a repository, not where it lives, and drew a plain branch.
+- **A template's or Compose file's service is reached by its Compose name** (#89), as the
+  templates' README says, even when `x-servera` gives it another name. It was reached by the slug
+  of that name (`firefly-iii` instead of `firefly`), so another service that called it by its
+  Compose name could not find it. Paperless-ngx and Wiki.js are now `paperless` and `wikijs` on
+  the private network. Services that already exist keep their names.
 
 ## v0.1.0-rc.14 (2026-12-13)
 
@@ -63,6 +72,7 @@ How to write an entry:
   sessions as `servera ssh` and `servera connect`, with the same rules. Any member can open a shell
   in an app; a database's shell and client need a project admin, and the tab is not shown to others
   there. Every session is written to the audit log ([CLI guide](docs/guides/cli.md#shells-and-commands)).
+
 ### Changed
 
 - **Variables are edited in place.** A reference shows as what it points at (the service's icon

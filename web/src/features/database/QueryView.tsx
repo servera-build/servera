@@ -9,7 +9,7 @@ import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Pop
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { modKey } from '@/lib/platform'
-import type { DBResultSet, MongoDocument, MongoResult } from '@/lib/types'
+import type { MongoDocument, MongoResult } from '@/lib/types'
 import type { BrowserEngine } from './DatabaseTab'
 import { DataGrid } from './DataGrid'
 import { count, queryHistory, remember } from './format'
@@ -22,8 +22,6 @@ const EDITOR: Record<BrowserEngine, { label: string; rows: number; first: string
   redis: { label: 'Command', rows: 2, first: 'INFO keyspace', placeholder: 'HGETALL user:1' },
 }
 
-type Reply = DBResultSet & MongoResult & { reply?: unknown; text?: string }
-
 /**
  * A query, a mongosh expression or a Redis command, and its result. Read-only unless Allow
  * Writes is on: the database refuses a change rather than Servera guessing what a statement
@@ -32,7 +30,6 @@ type Reply = DBResultSet & MongoResult & { reply?: unknown; text?: string }
 export function QueryView({ serviceId, envId, engine, canEdit }: { serviceId: string; envId: string; engine: BrowserEngine; canEdit: boolean }) {
   const histKey = `servera.query.${serviceId}.${envId}`
   const ed = EDITOR[engine]
-  const sql = engine === 'postgres' || engine === 'mysql'
   const [text, setText] = useState(() => queryHistory(histKey)[0] ?? ed.first)
   const [write, setWrite] = useState(false)
   const [history, setHistory] = useState(() => queryHistory(histKey))
@@ -51,7 +48,7 @@ export function QueryView({ serviceId, envId, engine, canEdit }: { serviceId: st
   const run = useMutation({
     mutationFn: (q: string) => {
       started.current = performance.now()
-      return api.dbQuery<Reply>(serviceId, envId, q, write, engine === 'mongo' ? db : undefined)
+      return api.dbQuery(serviceId, envId, { query: q, write, database: engine === 'mongo' ? db : undefined })
     },
     meta: { silent: true },
     onSuccess: (_, q) => {
@@ -70,6 +67,10 @@ export function QueryView({ serviceId, envId, engine, canEdit }: { serviceId: st
   useEffect(() => area.current?.focus(), [])
 
   const r = run.data
+  const sql = r && 'columns' in r ? r : undefined
+  const mongo = r && 'result' in r ? r : undefined
+  const redis = r && 'reply' in r ? r : undefined
+  const rowCount = sql?.rows.length ?? 0
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div
@@ -159,19 +160,17 @@ export function QueryView({ serviceId, envId, engine, canEdit }: { serviceId: st
       {r && !run.isPending && (
         <div className="flex min-h-0 flex-1 flex-col gap-2">
           <p className="px-1 text-caption text-fg-muted tabular-nums">
-            {sql ? (r.status ? r.status : `${count(r.rows?.length ?? 0)} ${r.rows?.length === 1 ? 'row' : 'rows'}`) : engine === 'mongo' ? mongoSummary(r) : 'Reply'}
+            {sql ? sql.status || `${count(rowCount)} ${rowCount === 1 ? 'row' : 'rows'}` : mongo ? mongoSummary(mongo) : 'Reply'}
             {took !== undefined && ` · ${took} ms`}
-            {r.truncated && ' · shortened: the result is larger than the browser takes, add a LIMIT'}
+            {sql?.truncated && ' · shortened: the result is larger than the browser takes, add a LIMIT'}
           </p>
-          {sql ? (
-            r.columns && r.columns.length > 0 ? (
-              <DataGrid className="min-h-0" columns={r.columns.map((name) => ({ name }))} rows={r.rows} cut={r.cut} />
-            ) : null
-          ) : engine === 'mongo' ? (
-            <MongoReply result={r.result} />
-          ) : (
+          {sql && sql.columns.length > 0 && (
+            <DataGrid className="min-h-0" columns={sql.columns.map((name) => ({ name }))} rows={sql.rows} cut={sql.cut} />
+          )}
+          {mongo && <MongoReply result={mongo.result} />}
+          {redis && (
             <pre className="min-h-0 overflow-auto rounded-card bg-surface-2/60 px-4 py-3 font-mono text-caption leading-relaxed whitespace-pre-wrap">
-              {r.text ?? JSON.stringify(r.reply, null, 2)}
+              {redis.text ?? JSON.stringify(redis.reply, null, 2)}
             </pre>
           )}
         </div>
@@ -188,7 +187,7 @@ function mongoSummary(r: MongoResult): string {
 
 /** A list of documents as cards, anything else as one value; both in the shell's notation. */
 function MongoReply({ result }: { result: unknown }) {
-  const docs = Array.isArray(result) && result.every((d) => typeof d === 'object' && d !== null && !Array.isArray(d)) ? (result as MongoDocument[]) : null
+  const docs = Array.isArray(result) && result.every((d): d is MongoDocument => typeof d === 'object' && d !== null && !Array.isArray(d)) ? result : null
   if (docs && docs.length > 0) {
     return (
       <ul className="-mx-1 flex min-h-0 flex-col gap-2 overflow-y-auto px-1 pb-1">

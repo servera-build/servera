@@ -153,11 +153,16 @@ func (s *Server) mongoTables(ctx context.Context, t *dbTarget) ([]pgTable, error
 
 // ---- documents -----------------------------------------------------------------------------------
 
+// mongoDocumentResponse holds a document as relaxed Extended JSON.
+type mongoDocumentResponse struct {
+	json.RawMessage
+}
+
 // MongoPage is a page of documents, each as relaxed Extended JSON.
 type MongoPage struct {
-	Documents []json.RawMessage `json:"documents"`
-	Total     int64             `json:"total"`
-	Exact     bool              `json:"exact"`
+	Documents []mongoDocumentResponse `json:"documents" nullable:"false"`
+	Total     int64                   `json:"total"`
+	Exact     bool                    `json:"exact"`
 }
 
 type mongoQuery struct {
@@ -204,20 +209,20 @@ try { total = Number(c.countDocuments(filter, { maxTimeMS: 3000 })); exact = tru
 		return nil, err
 	}
 	if page.Documents == nil {
-		page.Documents = []json.RawMessage{}
+		page.Documents = []mongoDocumentResponse{}
 	}
 	return page, nil
 }
 
 // mongoDocument reads one document by its _id (Extended JSON) in full.
-func (s *Server) mongoDocument(ctx context.Context, t *dbTarget, database, collection, id string) (json.RawMessage, error) {
+func (s *Server) mongoDocument(ctx context.Context, t *dbTarget, database, collection, id string) (mongoDocumentResponse, error) {
 	code := fmt.Sprintf(`db.getCollection(%s).findOne({ _id: EJSON.parse(%s) })`, jsLit(collection), jsLit(id))
-	var doc json.RawMessage
+	var doc mongoDocumentResponse
 	if _, err := s.mongoRun(ctx, t, database, code, 15*time.Second, &doc); err != nil {
-		return nil, err
+		return mongoDocumentResponse{}, err
 	}
-	if string(doc) == "null" {
-		return nil, ErrNotFound
+	if string(doc.RawMessage) == "null" {
+		return mongoDocumentResponse{}, ErrNotFound
 	}
 	return doc, nil
 }
@@ -226,7 +231,7 @@ func (s *Server) mongoDocument(ctx context.Context, t *dbTarget, database, colle
 // both by _id. Documents are Extended JSON text.
 type MongoWrite struct {
 	Collection string `json:"table"`
-	Op         string `json:"op"` // insert | replace | delete
+	Op         string `json:"op" enum:"insert,replace,delete"`
 	ID         string `json:"id,omitempty"`
 	Document   string `json:"document,omitempty"`
 }

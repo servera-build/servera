@@ -309,8 +309,8 @@ type RedisVersionInfo struct {
 	Server      string   `json:"server"`  // valkey or redis
 	Version     string   `json:"version"` // e.g. 9.2.1
 	Image       string   `json:"image"`
-	Modules     []string `json:"modules"`     // loaded, as MODULE LIST names them
-	UpdateImage string   `json:"updateImage"` // Valkey's bundle to move to, else ""
+	Modules     []string `json:"modules" nullable:"false"` // loaded, as MODULE LIST names them
+	UpdateImage string   `json:"updateImage"`              // Valkey's bundle to move to, else ""
 	// Support is how long the running release is supported (ADR 0029).
 	Support *catalog.Support `json:"support,omitempty"`
 }
@@ -402,5 +402,5 @@ func (s *Server) redisUpdateImage(w http.ResponseWriter, r *http.Request, t *dbT
 		return
 	}
 	s.audit(r, &t.sv.ProjectID, "database.update_image", "service", &t.sv.ID, map[string]string{"image": info.UpdateImage})
-	writeJSON(w, http.StatusOK, map[string]string{"image": info.UpdateImage})
+	writeJSON(w, http.StatusOK, dbUpdateImageResponse{Image: info.UpdateImage})
 }

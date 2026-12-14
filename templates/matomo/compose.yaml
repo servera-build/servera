@@ -1,0 +1,108 @@
+# Matomo with its MariaDB. A Servera template (templates/README.md); `docker compose up` runs it too.
+# Matomo installs from a web wizard that belongs to whoever opens it first, so this file runs the
+# wizard itself before Apache starts: the installer is never reachable, and the first sign-in is
+# MATOMO_ADMIN_USER with the generated MATOMO_ADMIN_PASSWORD.
+x-servera:
+  name: Matomo
+  description: Web analytics on your own server, with goals and ecommerce, and funnels or heatmaps through plugins, on MariaDB.
+  category: Analytics
+  website: https://matomo.org
+  license: GPL-3.0-or-later
+  icon: { color: "#3152a0" }
+
+services:
+  matomo:
+    image: matomo:6-apache
+    x-servera: { name: Matomo }
+    ports: ["80:80"]
+    environment:
+      MATOMO_DATABASE_HOST: mariadb
+      MATOMO_DATABASE_ADAPTER: PDO\MYSQL
+      MATOMO_DATABASE_TABLES_PREFIX: matomo_
+      MATOMO_DATABASE_USERNAME: root
+      MATOMO_DATABASE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MATOMO_DATABASE_DBNAME: matomo
+      MATOMO_ADMIN_USER: ${MATOMO_ADMIN_USER:-admin}
+      MATOMO_ADMIN_EMAIL: ${MATOMO_ADMIN_EMAIL:-admin@example.com}
+      MATOMO_ADMIN_PASSWORD: ${MATOMO_ADMIN_PASSWORD}
+      # The first website to measure, made by the install; change it under Websites → Manage.
+      MATOMO_SITE_NAME: ${MATOMO_SITE_NAME:-My website}
+      MATOMO_SITE_URL: ${MATOMO_SITE_URL:-https://example.com}
+      MATOMO_TIMEZONE: ${TIMEZONE:-UTC}
+      MATOMO_DOMAIN: ${SERVERA_PUBLIC_DOMAIN:-localhost}
+      PHP_MEMORY_LIMIT: 512M
+    # The image's entrypoint copies Matomo into the volume on the first start, then runs this. While
+    # Matomo is not installed, it serves the wizard on 127.0.0.1 only and fills it in (database,
+    # superuser, first website), with the domain as the trusted host and HTTPS assumed, as Servera's
+    # proxy terminates it; then it starts Apache. If the install fails it exits and the next start
+    # tries again, so the wizard is never served on the port. Once installed it only starts Apache.
+    command:
+      - bash
+      - -c
+      - |
+        set -u
+        cfg=/var/www/html/config/config.ini.php
+        installed() { [ -f "$$cfg" ] && grep -q '^username' "$$cfg" && ! grep -q '^installation_in_progress' "$$cfg"; }
+        if ! installed; then
+          tries=0
+          until php -r 'exit(@mysqli_connect(getenv("MATOMO_DATABASE_HOST"), getenv("MATOMO_DATABASE_USERNAME"), getenv("MATOMO_DATABASE_PASSWORD")) ? 0 : 1);'; do
+            tries=$$((tries + 1))
+            if [ "$$tries" -ge 60 ]; then echo "MariaDB did not answer in 5 minutes" >&2; exit 1; fi
+            sleep 5
+          done
+          PHP_CLI_SERVER_WORKERS=4 su -s /bin/sh www-data -c 'php -S 127.0.0.1:8080 -t /var/www/html' >/tmp/install.log 2>&1 &
+          server=$$!
+          until curl -s -o /dev/null http://127.0.0.1:8080/; do sleep 1; done
+          jar=$$(mktemp)
+          step() {
+            action=$$1
+            shift
+            curl -sS -o /dev/null -b "$$jar" -c "$$jar" --max-time 600 \
+              -H "Host: $$MATOMO_DOMAIN" -H "X-Forwarded-For: 127.0.0.1" \
+              "http://127.0.0.1:8080/index.php?module=Installation&action=$$action" "$$@"
+          }
+          echo "Installing Matomo for $$MATOMO_DOMAIN"
+          step welcome
+          step databaseSetup --data-urlencode "host=$$MATOMO_DATABASE_HOST" \
+            --data-urlencode "username=$$MATOMO_DATABASE_USERNAME" \
+            --data-urlencode "password=$$MATOMO_DATABASE_PASSWORD" \
+            --data-urlencode "dbname=$$MATOMO_DATABASE_DBNAME" \
+            --data-urlencode "tables_prefix=$$MATOMO_DATABASE_TABLES_PREFIX" \
+            --data-urlencode "adapter=$$MATOMO_DATABASE_ADAPTER" \
+            --data-urlencode "schema=Mariadb" --data-urlencode "clientProtocol=https"
+          step tablesCreation
+          step setupSuperUser --data-urlencode "login=$$MATOMO_ADMIN_USER" \
+            --data-urlencode "password=$$MATOMO_ADMIN_PASSWORD" \
+            --data-urlencode "password_bis=$$MATOMO_ADMIN_PASSWORD" \
+            --data-urlencode "email=$$MATOMO_ADMIN_EMAIL"
+          step firstWebsiteSetup --data-urlencode "siteName=$$MATOMO_SITE_NAME" \
+            --data-urlencode "url=$$MATOMO_SITE_URL" \
+            --data-urlencode "timezone=$$MATOMO_TIMEZONE" --data-urlencode "ecommerce=0"
+          step finished --data-urlencode "submit=1"
+          kill "$$server"
+          wait "$$server" 2>/dev/null
+          rm -f "$$jar"
+          if ! installed; then
+            echo "The Matomo install did not finish; its log:" >&2
+            cat /tmp/install.log >&2
+            exit 1
+          fi
+          echo "Matomo is installed: sign in as $$MATOMO_ADMIN_USER"
+        fi
+        exec apache2-foreground
+    volumes:
+      - html:/var/www/html
+    depends_on: [mariadb]
+
+  mariadb:
+    image: mariadb:11.8
+    x-servera: { name: MariaDB }
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: matomo
+    volumes:
+      - mariadb:/var/lib/mysql
+
+volumes:
+  html:
+  mariadb:

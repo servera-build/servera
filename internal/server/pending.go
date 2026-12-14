@@ -72,7 +72,7 @@ func (s *Server) recordVariables(ctx context.Context, dep Deployment) error {
 // Values are never returned.
 type VariableChange struct {
 	Key    string `json:"key"`
-	Change string `json:"change"` // added | edited | removed
+	Change string `json:"change" enum:"added,edited,removed"`
 }
 
 // diffVariables lists how `now` differs from `then`, by key.

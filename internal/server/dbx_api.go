@@ -13,30 +13,117 @@ import (
 // running a query with writes, actions and extensions need an admin, and are audited (without
 // the values or the query text, which may hold personal data).
 
-func (s *Server) dbxRoutes(r interface {
-	Get(string, http.HandlerFunc)
-	Post(string, http.HandlerFunc)
-}) {
-	r.Get("/services/{serviceID}/database/tables", s.handleDB(s.dbTables, "member"))
-	r.Get("/services/{serviceID}/database/rows", s.handleDB(s.dbRows, "member"))
-	r.Post("/services/{serviceID}/database/rows", s.handleDB(s.dbApplyRows, "admin"))
-	r.Post("/services/{serviceID}/database/query", s.handleDB(s.dbQuery, "member"))
-	r.Get("/services/{serviceID}/database/health", s.handleDB(s.dbHealth, "member"))
-	r.Post("/services/{serviceID}/database/actions", s.handleDB(s.dbAction, "admin"))
-	r.Get("/services/{serviceID}/database/extensions", s.handleDB(s.dbExtensions, "member"))
-	r.Post("/services/{serviceID}/database/extensions", s.handleDB(s.dbSetExtension, "admin"))
-	r.Get("/services/{serviceID}/database/keys", s.handleDB(s.dbKeys, "member"))
-	r.Get("/services/{serviceID}/database/key", s.handleDB(s.dbKey, "member"))
-	r.Post("/services/{serviceID}/database/key", s.handleDB(s.dbWriteKey, "admin"))
-	r.Get("/services/{serviceID}/database/version", s.handleDB(s.dbVersion, "member"))
-	r.Post("/services/{serviceID}/database/rebuild", s.handleDB(s.dbRebuild, "admin"))
-	r.Post("/services/{serviceID}/database/rebuild/rollback", s.handleDB(s.dbRebuildRollback, "admin"))
-	r.Post("/services/{serviceID}/database/rebuild/finish", s.handleDB(s.dbRebuildFinish, "admin"))
-	r.Post("/services/{serviceID}/database/update-image", s.handleDB(s.dbUpdateImage, "admin"))
-	r.Get("/services/{serviceID}/database/databases", s.handleDB(s.dbDatabases, "member"))
-	r.Get("/services/{serviceID}/database/documents", s.handleDB(s.dbDocuments, "member"))
-	r.Get("/services/{serviceID}/database/document", s.handleDB(s.dbDocument, "member"))
-	r.Post("/services/{serviceID}/database/documents", s.handleDB(s.dbWriteDocument, "admin"))
+type dbRowsRequest struct {
+	serviceEnvParams
+	Table   string `query:"table" required:"true" json:"-" description:"Table as schema.name."`
+	Offset  int    `query:"offset" json:"-"`
+	Limit   int    `query:"limit" json:"-"`
+	Sort    string `query:"sort" json:"-" description:"Column to sort by."`
+	Desc    bool   `query:"desc" json:"-"`
+	Full    bool   `query:"full" json:"-" description:"Return full cell values."`
+	Filters string `query:"filters" json:"-" description:"JSON array of filters with c (column), op (eq, neq, contains, gt, lt, null or notnull) and optional v (value)."`
+}
+
+type dbApplyRowsRequest struct {
+	serviceEnvParams
+	Table   string      `json:"table" description:"Table as schema.name."`
+	Changes []RowChange `json:"changes" nullable:"false" minItems:"1" maxItems:"500"`
+}
+
+type dbApplyRowsResponse struct {
+	Applied int `json:"applied"`
+}
+
+type dbQueryRequest struct {
+	serviceEnvParams
+	Query    string `json:"query"`
+	Write    bool   `json:"write,omitempty"`
+	Database string `json:"database,omitempty" description:"Database that db refers to in a MongoDB expression."`
+}
+
+type dbQueryResponse struct{}
+
+func (dbQueryResponse) JSONSchemaAnyOf() []any {
+	return []any{ResultSet{}, MongoResult{}, RedisReply{}}
+}
+
+type dbHealthResponse struct{}
+
+func (dbHealthResponse) JSONSchemaAnyOf() []any {
+	return []any{PGHealth{}, EngineHealth{}, RedisHealth{}}
+}
+
+type dbActionRequest struct {
+	serviceEnvParams
+	Action string `json:"action"`
+	Table  string `json:"table,omitempty"`
+}
+
+type dbActionResponse struct {
+	PendingDeploy bool   `json:"pendingDeploy"`
+	Message       string `json:"message"`
+}
+
+type dbSetExtensionRequest struct {
+	serviceEnvParams
+	Name    string `json:"name"`
+	Install bool   `json:"install,omitempty"`
+}
+
+type dbKeysRequest struct {
+	serviceEnvParams
+	Pattern string `query:"pattern" json:"-"`
+	Cursor  string `query:"cursor" json:"-"`
+	Limit   int    `query:"limit" json:"-"`
+}
+
+type dbKeyRequest struct {
+	serviceEnvParams
+	Key string `query:"key" required:"true" json:"-" description:"Hex-encoded key bytes."`
+}
+
+type dbWriteKeyRequest struct {
+	serviceEnvParams
+	RedisWrite
+}
+
+type dbVersionResponse struct{}
+
+func (dbVersionResponse) JSONSchemaAnyOf() []any {
+	return []any{PGVersionInfo{}, MySQLVersionInfo{}, RedisVersionInfo{}}
+}
+
+type dbUpdateImageRequest struct {
+	serviceEnvParams
+	Version string `json:"version" description:"The target LTS series for MySQL or MariaDB."`
+}
+
+type dbUpdateImageResponse struct {
+	Image string `json:"image"`
+}
+
+type dbDocumentsRequest struct {
+	serviceEnvParams
+	Table  string `query:"table" required:"true" json:"-" description:"Collection as database.collection."`
+	Filter string `query:"filter" json:"-" description:"MongoDB filter expression."`
+	Sort   string `query:"sort" json:"-" description:"MongoDB sort expression."`
+	Skip   int    `query:"skip" json:"-"`
+	Limit  int    `query:"limit" json:"-"`
+}
+
+type dbDocumentRequest struct {
+	serviceEnvParams
+	Table string `query:"table" required:"true" json:"-" description:"Collection as database.collection."`
+	ID    string `query:"id" required:"true" json:"-" description:"Document _id as Extended JSON."`
+}
+
+type dbWriteDocumentRequest struct {
+	serviceEnvParams
+	MongoWrite
+}
+
+type dbWriteDocumentResponse struct {
+	ID json.RawMessage `json:"id"`
 }
 
 func needEngine(t *dbTarget, engine string) error {
@@ -64,9 +151,13 @@ func needEngines(t *dbTarget, engines ...string) error {
 	return validationError{errors.New("not available for this database")}
 }
 
-func (s *Server) dbTables(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbTables(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	var ts []pgTable
-	var err error
 	switch t.engine {
 	case "postgres":
 		ts, err = s.pgTables(r.Context(), t)
@@ -84,7 +175,12 @@ func (s *Server) dbTables(w http.ResponseWriter, r *http.Request, t *dbTarget) {
 	writeJSON(w, http.StatusOK, ts)
 }
 
-func (s *Server) dbRows(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbRows(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := needEngines(t, "postgres", "mysql"); err != nil {
 		s.fail(w, err)
 		return
@@ -117,15 +213,17 @@ func (s *Server) dbRows(w http.ResponseWriter, r *http.Request, t *dbTarget) {
 	writeJSON(w, http.StatusOK, page)
 }
 
-func (s *Server) dbApplyRows(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbApplyRows(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := needEngines(t, "postgres", "mysql"); err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in struct {
-		Table   string      `json:"table"`
-		Changes []RowChange `json:"changes"`
-	}
+	var in dbApplyRowsRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
@@ -149,15 +247,16 @@ func (s *Server) dbApplyRows(w http.ResponseWriter, r *http.Request, t *dbTarget
 		return
 	}
 	s.audit(r, &t.sv.ProjectID, "database.rows.change", "service", &t.sv.ID, map[string]any{"table": in.Table, "changes": n})
-	writeJSON(w, http.StatusOK, map[string]int{"applied": n})
+	writeJSON(w, http.StatusOK, dbApplyRowsResponse{Applied: n})
 }
 
-func (s *Server) dbQuery(w http.ResponseWriter, r *http.Request, t *dbTarget) {
-	var in struct {
-		Query    string `json:"query"`
-		Write    bool   `json:"write"`
-		Database string `json:"database"` // MongoDB: the database the expression's db is
+func (s *Server) dbQuery(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
 	}
+	var in dbQueryRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
@@ -170,7 +269,6 @@ func (s *Server) dbQuery(w http.ResponseWriter, r *http.Request, t *dbTarget) {
 		s.audit(r, &t.sv.ProjectID, "database.query.write", "service", &t.sv.ID, nil)
 	}
 	var out any
-	var err error
 	switch t.engine {
 	case "postgres":
 		out, err = s.pgQuery(r.Context(), t, in.Query, in.Write)
@@ -188,9 +286,13 @@ func (s *Server) dbQuery(w http.ResponseWriter, r *http.Request, t *dbTarget) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) dbHealth(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbHealth(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	var out any
-	var err error
 	switch t.engine {
 	case "postgres":
 		out, err = s.pgHealth(r.Context(), t)
@@ -208,21 +310,22 @@ func (s *Server) dbHealth(w http.ResponseWriter, r *http.Request, t *dbTarget) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) dbAction(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbAction(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := needEngines(t, "postgres", "mysql", "mongo"); err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in struct {
-		Action string `json:"action"`
-		Table  string `json:"table,omitempty"`
-	}
+	var in dbActionRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
 	}
 	var msg string
-	var err error
 	if id, ok := strings.CutPrefix(in.Action, "cancel:"); ok && t.engine != "postgres" {
 		msg, err = s.cancelOp(r.Context(), t, id)
 	} else if in.Action == "enable-binlog" && t.engine == "mysql" {
@@ -231,8 +334,8 @@ func (s *Server) dbAction(w http.ResponseWriter, r *http.Request, t *dbTarget) {
 			return
 		}
 		s.audit(r, &t.sv.ProjectID, "database.action", "service", &t.sv.ID, map[string]string{"action": in.Action})
-		writeJSON(w, http.StatusOK, map[string]any{"pendingDeploy": true,
-			"message": "The binary log turns on when MariaDB restarts: deploy the database. It is copied every minute from then on, and the next backup starts the window it can be restored to."})
+		writeJSON(w, http.StatusOK, dbActionResponse{PendingDeploy: true,
+			Message: "The binary log turns on when MariaDB restarts: deploy the database. It is copied every minute from then on, and the next backup starts the window it can be restored to."})
 		return
 	} else if t.engine == "postgres" {
 		msg, err = s.pgAction(r.Context(), t, in.Action, in.Table)
@@ -249,14 +352,19 @@ func (s *Server) dbAction(w http.ResponseWriter, r *http.Request, t *dbTarget) {
 
 // actionResult says what happened; pendingDeploy means a change to the start command waits for
 // a deploy (shown as a change, like any other).
-func actionResult(msg string) map[string]any {
+func actionResult(msg string) dbActionResponse {
 	if msg == "pending-deploy" {
-		return map[string]any{"pendingDeploy": true, "message": "It loads when PostgreSQL starts: deploy the database, and Servera creates it once the deployment is live."}
+		return dbActionResponse{PendingDeploy: true, Message: "It loads when PostgreSQL starts: deploy the database, and Servera creates it once the deployment is live."}
 	}
-	return map[string]any{"pendingDeploy": false, "message": msg}
+	return dbActionResponse{Message: msg}
 }
 
-func (s *Server) dbExtensions(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbExtensions(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := needEngine(t, "postgres"); err != nil {
 		s.fail(w, err)
 		return
@@ -269,15 +377,17 @@ func (s *Server) dbExtensions(w http.ResponseWriter, r *http.Request, t *dbTarge
 	writeJSON(w, http.StatusOK, exts)
 }
 
-func (s *Server) dbSetExtension(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbSetExtension(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := needEngine(t, "postgres"); err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in struct {
-		Name    string `json:"name"`
-		Install bool   `json:"install"`
-	}
+	var in dbSetExtensionRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
@@ -291,7 +401,12 @@ func (s *Server) dbSetExtension(w http.ResponseWriter, r *http.Request, t *dbTar
 	writeJSON(w, http.StatusOK, actionResult(msg))
 }
 
-func (s *Server) dbKeys(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbKeys(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := needEngine(t, "redis"); err != nil {
 		s.fail(w, err)
 		return
@@ -306,7 +421,12 @@ func (s *Server) dbKeys(w http.ResponseWriter, r *http.Request, t *dbTarget) {
 	writeJSON(w, http.StatusOK, keys)
 }
 
-func (s *Server) dbKey(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbKey(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := needEngine(t, "redis"); err != nil {
 		s.fail(w, err)
 		return
@@ -319,17 +439,22 @@ func (s *Server) dbKey(w http.ResponseWriter, r *http.Request, t *dbTarget) {
 	writeJSON(w, http.StatusOK, d)
 }
 
-func (s *Server) dbWriteKey(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbWriteKey(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := needEngine(t, "redis"); err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in RedisWrite
+	var in dbWriteKeyRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
 	}
-	if err := s.redisWrite(r.Context(), t, in); err != nil {
+	if err := s.redisWrite(r.Context(), t, in.RedisWrite); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -337,7 +462,12 @@ func (s *Server) dbWriteKey(w http.ResponseWriter, r *http.Request, t *dbTarget)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) dbDatabases(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbDatabases(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := needEngine(t, "mongo"); err != nil {
 		s.fail(w, err)
 		return
@@ -350,7 +480,12 @@ func (s *Server) dbDatabases(w http.ResponseWriter, r *http.Request, t *dbTarget
 	writeJSON(w, http.StatusOK, names)
 }
 
-func (s *Server) dbDocuments(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbDocuments(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := needEngine(t, "mongo"); err != nil {
 		s.fail(w, err)
 		return
@@ -372,7 +507,12 @@ func (s *Server) dbDocuments(w http.ResponseWriter, r *http.Request, t *dbTarget
 	writeJSON(w, http.StatusOK, page)
 }
 
-func (s *Server) dbDocument(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbDocument(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := needEngine(t, "mongo"); err != nil {
 		s.fail(w, err)
 		return
@@ -389,24 +529,29 @@ func (s *Server) dbDocument(w http.ResponseWriter, r *http.Request, t *dbTarget)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(doc)
+	_, _ = w.Write(doc.RawMessage)
 }
 
-func (s *Server) dbWriteDocument(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbWriteDocument(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := needEngine(t, "mongo"); err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in MongoWrite
+	var in dbWriteDocumentRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
 	}
-	id, err := s.mongoWrite(r.Context(), t, in)
+	id, err := s.mongoWrite(r.Context(), t, in.MongoWrite)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.audit(r, &t.sv.ProjectID, "database.document."+in.Op, "service", &t.sv.ID, map[string]string{"collection": in.Collection})
-	writeJSON(w, http.StatusOK, map[string]json.RawMessage{"id": id})
+	writeJSON(w, http.StatusOK, dbWriteDocumentResponse{ID: id})
 }

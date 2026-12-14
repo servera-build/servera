@@ -35,7 +35,7 @@ export function HealthView({
   const key = ['service', serviceId, envId, 'db', 'health']
   const health = useQuery({
     queryKey: key,
-    queryFn: () => api.dbHealth<PGHealth | RedisHealth | EngineHealth>(serviceId, envId),
+    queryFn: () => api.dbHealth(serviceId, envId),
     refetchInterval: 30_000,
   })
   const action = useMutation({
@@ -65,13 +65,11 @@ export function HealthView({
         </div>
         <Findings items={h.findings ?? []} canEdit={canEdit && engine !== 'redis'} busy={action.isPending ? action.variables?.action : undefined} onAction={(a) => action.mutate({ action: a })} />
       </section>
-      {engine === 'postgres' ? (
-        <PgDetails h={h as PGHealth} canEdit={canEdit} onVacuum={(t) => action.mutate({ action: 'vacuum', table: t })} />
-      ) : engine === 'redis' ? (
-        <RedisDetails h={h as RedisHealth} />
-      ) : (
-        <EngineDetails h={h as EngineHealth} />
+      {'cache' in h && (
+        <PgDetails h={h} canEdit={canEdit} onVacuum={(t) => action.mutate({ action: 'vacuum', table: t })} />
       )}
+      {'info' in h && <RedisDetails h={h} />}
+      {'engine' in h && <EngineDetails h={h} />}
     </div>
   )
 }

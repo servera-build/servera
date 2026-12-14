@@ -781,7 +781,7 @@ func (s *Server) getRecoveryKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createBaseBackup(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -797,7 +797,7 @@ func (s *Server) createBaseBackup(w http.ResponseWriter, r *http.Request) {
 				s.log.Warn("base backup failed", "service", sv.ID, "err", err)
 			}
 		}()
-		writeJSON(w, http.StatusAccepted, map[string]string{"status": "pending"})
+		writeJSON(w, http.StatusAccepted, pendingResponse{Status: "pending"})
 		return
 	}
 	b, err := s.runBackupKind(r.Context(), sv.ID, env.ID, "base", "manual")
@@ -808,15 +808,18 @@ func (s *Server) createBaseBackup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, b)
 }
 
+type pitrRequest struct {
+	serviceEnvParams
+	TargetTime time.Time `json:"targetTime"`
+}
+
 func (s *Server) pitr(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "admin", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in struct {
-		TargetTime time.Time `json:"targetTime"`
-	}
+	var in pitrRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
@@ -836,34 +839,48 @@ func (s *Server) pitr(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, nsv)
 }
 
+// The double pointers distinguish fields absent for some engines from fields present as null.
+type recoveryInfo struct {
+	PITR        bool           `json:"pitr" description:"Whether point-in-time recovery is enabled."`
+	PITRSetting *bool          `json:"pitrSetting,omitempty" description:"Postgres: whether point-in-time recovery is enabled in the settings."`
+	PITRDays    *int           `json:"pitrDays,omitempty" description:"Postgres: how far back recovery reaches, in days."`
+	Archiving   *bool          `json:"archiving,omitempty" description:"Postgres: whether the running deployment archives WAL."`
+	Earliest    **time.Time    `json:"earliest,omitempty"`
+	WALShipping **WALStatus    `json:"walShipping,omitempty"`
+	Offsite     bool           `json:"offsite"`
+	Latest      **time.Time    `json:"latest,omitempty" description:"MySQL or MariaDB: the last binary log event copied out."`
+	Binlog      *MySQLRecovery `json:"binlog,omitempty"`
+}
+
 // recoveryInfo tells the UI how far back a Postgres service can be restored.
 func (s *Server) recoveryInfo(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "viewer", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	out := map[string]any{"pitr": false}
+	var out recoveryInfo
 	if engineOf(sv.Template) == "postgres" {
 		inst, _ := s.store.GetInstance(r.Context(), sv.ID, env.ID)
 		days := inst.Config.Defaults().Backup.PITRDays
 		// pitr: the settings ask for it; running: the deployment archives (a change waits for a deploy).
-		out["pitr"] = pitrOn(sv, inst.Config)
-		out["pitrSetting"] = inst.Config.Backup.PITROn() // false: turned off, not a command of its own
-		out["pitrDays"] = days
+		out.PITR = pitrOn(sv, inst.Config)
+		pitrSetting := inst.Config.Backup.PITROn()
+		out.PITRSetting, out.PITRDays = &pitrSetting, &days
 		if d, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err == nil {
-			out["archiving"] = strings.Contains(d.Config.Deploy.StartCommand, "archive_mode=on")
+			archiving := strings.Contains(d.Config.Deploy.StartCommand, "archive_mode=on")
+			out.Archiving = &archiving
 		}
-		out["earliest"] = s.pitrEarliest(r.Context(), sv.ID, env.ID, days)
+		earliest := s.pitrEarliest(r.Context(), sv.ID, env.ID, days)
 		wal, _ := s.store.GetWALShipping(r.Context(), sv.ID, env.ID)
-		out["walShipping"] = wal
+		out.Earliest, out.WALShipping = &earliest, &wal
 	}
 	if engineOf(sv.Template) == "mysql" {
 		rec := s.mysqlRecovery(r.Context(), sv.ID, env.ID)
-		out["pitr"], out["earliest"], out["latest"], out["binlog"] = rec.Enabled, rec.Earliest, rec.Latest, rec
+		out.PITR, out.Earliest, out.Latest, out.Binlog = rec.Enabled, &rec.Earliest, &rec.Latest, &rec
 	}
 	t, _ := s.backupTarget(r.Context())
-	out["offsite"] = t != nil
+	out.Offsite = t != nil
 	writeJSON(w, http.StatusOK, out)
 }
 

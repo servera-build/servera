@@ -70,6 +70,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/openapi.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The OpenAPI 3.1 document for this version of Servera. */
+        get: operations["getOpenAPI"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectID}/services": {
         parameters: {
             query?: never;
@@ -104,6 +121,155 @@ export interface paths {
         patch: operations["updateService"];
         trace?: never;
     };
+    "/services/{serviceID}/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBackups"];
+        put?: never;
+        /** @description Starts a background backup, or returns the completed backup with wait=true. */
+        post: operations["createBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/backups/drills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDrills"];
+        put?: never;
+        /** @description Starts a restore drill in the background. With wait=true, waits for the drill record. */
+        post: operations["createDrill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/base-backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts a Postgres base backup in the background. With wait=true, waits for the backup record. */
+        post: operations["createBaseBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/bucket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Credentials are returned only to project members and admins. */
+        get: operations["getBucket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/bucket/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resetBucketCredentials"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/bucket/mirror": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mirrorBucketNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/bucket/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreBucketNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getServiceChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/changes/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Restores the service's own variables and settings to their deployed values. An empty or omitted body discards both. */
+        post: operations["discardServiceChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/services/{serviceID}/config": {
         parameters: {
             query?: never;
@@ -114,6 +280,314 @@ export interface paths {
         get: operations["getConfig"];
         /** @description Changing a database's image or start command needs the project's admin. */
         put: operations["putConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/cron/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runCronNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dbAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/databases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dbDatabases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dbDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dbDocuments"];
+        put?: never;
+        post: operations["dbWriteDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dbExtensions"];
+        put?: never;
+        post: operations["dbSetExtension"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The health report depends on the database engine. */
+        get: operations["dbHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dbKey"];
+        put?: never;
+        post: operations["dbWriteKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dbKeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/password-rotation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["passwordRotationStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The result shape depends on the database engine. Enabling writes needs the project's admin. */
+        post: operations["dbQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dbRebuild"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/rebuild/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dbRebuildFinish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/rebuild/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dbRebuildRollback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resetDatabasePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dbRows"];
+        put?: never;
+        post: operations["dbApplyRows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dbTables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/update-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Stages a database image change for the next deploy. MySQL and MariaDB require a version in the body. */
+        post: operations["dbUpdateImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/database/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The version and upgrade information depends on the database engine. */
+        get: operations["dbVersion"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -137,13 +611,349 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/services/{serviceID}/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDomains"];
+        put?: never;
+        /** @description Choosing a custom hostname under the installation's base domain requires an instance admin. */
+        post: operations["createDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/http-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["httpLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/http-metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["httpMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/image-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Updating a database image requires the project's admin. */
+        post: operations["applyImageUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/import-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Replaces the database with a copy from a connection URL after taking a safety backup. */
+        post: operations["importData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["serviceMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/monitors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMonitors"];
+        put?: never;
+        post: operations["createMonitor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Moving to a node that takes no new services requires an instance admin. */
+        post: operations["moveService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/pitr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Restores a database into a new service at the requested time. */
+        post: operations["pitr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["recoveryInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/standby": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getStandby"];
+        put?: never;
+        /** @description Also requires an instance admin. */
+        post: operations["addStandby"];
+        /** @description Also requires an instance admin. */
+        delete: operations["removeStandby"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/standby/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Also requires an instance admin. Promotion is refused while the primary is connected. */
+        post: operations["promoteStandby"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/standby/takeover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Also requires an instance admin. */
+        post: operations["setTakeover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/tcp-proxies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTCPProxies"];
+        put?: never;
+        post: operations["createTCPProxy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Queues a source deployment from a gzipped tar archive up to 1 GiB. */
+        post: operations["createUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getVariables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["patchVariables"];
+        trace?: never;
+    };
+    "/services/{serviceID}/volumes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listVolumes"];
+        put?: never;
+        post: operations["createVolume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{serviceID}/volumes/{volumeID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Stops exposing the volume to the service. 409 while the service is running. */
+        delete: operations["deleteVolume"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddStandbyRequest: {
+            /**
+             * Format: uuid
+             * @description When omitted, Servera selects a server for the standby.
+             */
+            nodeId?: string;
+        };
         ApiError: {
             code?: string;
             error: string;
+        };
+        Backup: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            environmentId: string;
+            /** Format: date-time */
+            finishedAt: null | string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "logical" | "base" | "volume";
+            location: string;
+            /** Format: uuid */
+            nodeId: null | string;
+            /** Format: date-time */
+            offsiteAt: null | string;
+            offsiteDetail: string;
+            offsiteKey: string;
+            /** @enum {string} */
+            offsiteStatus: "none" | "pending" | "uploaded" | "failed";
+            /** Format: uuid */
+            serviceId: string;
+            sha256: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** @enum {string} */
+            status: "pending" | "running" | "succeeded" | "failed";
+            statusDetail: string;
+            trigger: string;
         };
         BackupConfig: {
             drillIntervalDays?: number;
@@ -153,6 +963,33 @@ export interface components {
             retentionDays?: number;
             schedule?: string;
         };
+        BucketBackupInfo: {
+            mirrorError: string;
+            /** Format: date-time */
+            mirroredAt: null | string;
+            /** Format: int64 */
+            mirroredObjects: number;
+            restoreDetail: string;
+            /** @enum {string} */
+            restoreState: "running" | "succeeded" | "failed" | "";
+        };
+        BucketInfo: {
+            /** @description Available to project members and admins. */
+            accessKeyId?: string;
+            /** @description The off-site copy and the last restore from it. */
+            backup?: components["schemas"]["BucketBackupInfo"];
+            bucket: string;
+            /** Format: date-time */
+            createdAt: string;
+            endpoint: string;
+            objects?: number;
+            region: string;
+            /** @description Available to project members and admins. */
+            secretAccessKey?: string;
+            sizeBytes?: number;
+            /** @enum {string} */
+            urlStyle: "path";
+        };
         BuildConfig: {
             buildCommand?: string;
             /** @enum {string} */
@@ -160,6 +997,38 @@ export interface components {
             dockerfilePath?: string;
             spaFallback?: boolean;
             staticDir?: string;
+        };
+        CfRecord: {
+            content: string;
+            id?: string;
+            name: string;
+            proxied: boolean;
+            ttl: number;
+            type: string;
+        };
+        CreateDomainRequest: {
+            /** @description Leave empty for a Servera-generated hostname. */
+            hostname?: string;
+            targetPort?: number;
+        };
+        CreateMonitorRequest: {
+            /**
+             * @default above
+             * @enum {string}
+             */
+            comparison?: "above" | "below" | "";
+            /**
+             * @description Zero uses the default duration.
+             * @default 5
+             */
+            durationMinutes?: number;
+            /** @default true */
+            enabled?: boolean;
+            /** @description A metric from the list monitors response. */
+            metric: string;
+            /** @description Defaults to a name using the metric, comparison and threshold. */
+            name?: string;
+            threshold: number;
         };
         CreateServiceRequest: {
             /** Format: double */
@@ -177,8 +1046,81 @@ export interface components {
             /** @description A database template's version, such as Postgres 16, 17 or 18. */
             version?: string;
         };
+        CreateTCPProxyRequest: {
+            /** @description The service port. For a service template, zero or omission uses its default port. */
+            applicationPort?: number;
+        };
+        CreateVolumeRequest: {
+            /** @description An absolute path within the container. */
+            mountPath: string;
+        };
+        DNSRecord: {
+            name: string;
+            type: string;
+            value: string;
+        };
         DatabaseConfig: {
             extensions?: string[];
+        };
+        DbActionRequest: {
+            action: string;
+            table?: string;
+        };
+        DbActionResponse: {
+            message: string;
+            pendingDeploy: boolean;
+        };
+        DbApplyRowsRequest: {
+            changes: components["schemas"]["RowChange"][];
+            /** @description Table as schema.name. */
+            table: string;
+        };
+        DbApplyRowsResponse: {
+            applied: number;
+        };
+        DbHealthResponse: components["schemas"]["PGHealth"] | components["schemas"]["EngineHealth"] | components["schemas"]["RedisHealth"];
+        DbQueryRequest: {
+            /** @description Database that db refers to in a MongoDB expression. */
+            database?: string;
+            query: string;
+            write?: boolean;
+        };
+        DbQueryResponse: components["schemas"]["ResultSet"] | components["schemas"]["MongoResult"] | components["schemas"]["RedisReply"];
+        DbRebuildRequest: {
+            /** @enum {string} */
+            collation?: "codepoint" | "keep" | "";
+            image?: string;
+            version?: string;
+        };
+        DbSetExtensionRequest: {
+            install?: boolean;
+            name: string;
+        };
+        DbUpdateImageRequest: {
+            /** @description The target LTS series for MySQL or MariaDB. */
+            version: string;
+        };
+        DbUpdateImageResponse: {
+            image: string;
+        };
+        DbVersionResponse: components["schemas"]["PGVersionInfo"] | components["schemas"]["MySQLVersionInfo"] | components["schemas"]["RedisVersionInfo"];
+        DbWriteDocumentRequest: {
+            document?: string;
+            id?: string;
+            /** @enum {string} */
+            op: "insert" | "replace" | "delete";
+            table: string;
+        };
+        DbWriteDocumentResponse: {
+            id: unknown;
+        };
+        DbWriteKeyRequest: {
+            key: string;
+            /** @enum {string} */
+            op: "set" | "create" | "delete" | "expire";
+            /** Format: int64 */
+            ttl?: number;
+            value?: string;
         };
         DeleteServiceRequest: {
             /** @description The service's name, typed to confirm. */
@@ -255,9 +1197,446 @@ export interface components {
         };
         /** @enum {string} */
         DeploymentStatus: "waiting" | "queued" | "building" | "deploying" | "active" | "failed" | "crashed" | "removed" | "cancelled" | "skipped";
+        DiscardServiceChangesRequest: {
+            /** @default true */
+            settings?: boolean;
+            /** @default true */
+            variables?: boolean;
+        };
+        Domain: {
+            cloudflare?: components["schemas"]["DomainCloudflare"];
+            cloudflareZone?: string;
+            /** Format: date-time */
+            createdAt: string;
+            dns: components["schemas"]["DomainDNS"];
+            /** Format: uuid */
+            environmentId: string;
+            hostname: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "generated" | "custom";
+            records?: components["schemas"]["DNSRecord"][];
+            /** Format: uuid */
+            serviceId: string;
+            /** @enum {string} */
+            status: "pending" | "active" | "error";
+            statusDetail: string;
+            targetPort: null | number;
+        };
+        DomainCloudflare: {
+            /** Format: date-time */
+            appliedAt: string;
+            created: components["schemas"]["CfRecord"][] | null;
+            previous: components["schemas"]["CfRecord"][] | null;
+            zone: string;
+            zoneId: string;
+        };
+        DomainDNS: {
+            /** Format: date-time */
+            certExpiresAt: null | string;
+            /** Format: date-time */
+            checkedAt: null | string;
+            detail: string;
+            dnsHost?: string;
+            found: string[];
+            provider?: string;
+            /** @enum {string} */
+            state: "unchecked" | "local" | "missing" | "elsewhere" | "proxied" | "ready" | "live" | "error";
+        };
+        DrillAccepted: {
+            /** @enum {string} */
+            status: "running";
+        };
+        EngineHealth: {
+            connections: {
+                /** Format: int64 */
+                current: number;
+                /** Format: int64 */
+                max: number;
+            };
+            /** @enum {string} */
+            engine: "mysql" | "mongo";
+            findings: components["schemas"]["Finding"][];
+            long: components["schemas"]["LongOp"][];
+            numbers: components["schemas"]["HealthNumber"][];
+            objects: components["schemas"]["HealthObject"][];
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: int64 */
+            uptimeSeconds: number;
+            version: string;
+        };
+        Finding: {
+            action?: string;
+            detail?: string;
+            /** @enum {string} */
+            level: "good" | "info" | "warning" | "critical";
+            title: string;
+        };
+        HTTPLogEntry: {
+            /** Format: int64 */
+            bytes: number;
+            clientIp: string;
+            /** Format: double */
+            durationMs: number;
+            host: string;
+            method: string;
+            node?: string;
+            path: string;
+            proto: string;
+            requestId?: string;
+            status: number;
+            /** Format: date-time */
+            ts: string;
+            userAgent?: string;
+        };
+        HTTPLogs: {
+            entries: components["schemas"]["HTTPLogEntry"][];
+            warnings: string[] | null;
+        };
+        HTTPMetricPoint: {
+            /** Format: double */
+            avgMs: number;
+            /** Format: double */
+            errorRate: number;
+            /** Format: double */
+            p50Ms: number;
+            /** Format: double */
+            p95Ms: number;
+            /** Format: double */
+            p99Ms: number;
+            requests: number;
+            status2xx: number;
+            status3xx: number;
+            status4xx: number;
+            status5xx: number;
+            /** Format: date-time */
+            ts: string;
+        };
+        HTTPMetrics: {
+            points: components["schemas"]["HTTPMetricPoint"][] | null;
+            /** Format: date-time */
+            since: string;
+            step: string;
+            summary: components["schemas"]["HTTPMetricPoint"];
+            warnings: string[] | null;
+        };
+        HealthNumber: {
+            hint?: string;
+            label: string;
+            value: string;
+        };
+        HealthObject: {
+            /** Format: int64 */
+            bytes: number;
+            hasPk: boolean;
+            /** Format: int64 */
+            indexBytes: number;
+            name: string;
+            /** Format: int64 */
+            rows: number;
+            schema: string;
+        };
+        ImportCount: {
+            name: string;
+            /** Format: int64 */
+            source: number;
+            /** Format: int64 */
+            target: number;
+        };
+        ImportDBResult: {
+            counts: components["schemas"]["ImportCount"][] | null;
+            warnings?: string[];
+        };
+        ImportDataRequest: {
+            /** @description Connection URL of the database to copy. */
+            sourceUrl: string;
+        };
+        ListMonitorsResponse: {
+            metrics: {
+                [key: string]: string;
+            };
+            monitors: components["schemas"]["Monitor"][];
+        };
+        LongOp: {
+            id: string;
+            query: string;
+            /** Format: int64 */
+            seconds: number;
+            state: string;
+        };
+        MetricPoint: {
+            /** Format: double */
+            cpuPercent: number;
+            diskFree?: number;
+            diskTotal?: number;
+            load1?: number;
+            /** Format: int64 */
+            memoryBytes: number;
+            /** Format: int64 */
+            memoryTotal: number;
+            replicas?: number;
+            /** Format: date-time */
+            ts: string;
+        };
+        MetricSeries: {
+            points: components["schemas"]["MetricPoint"][];
+            /** Format: date-time */
+            since: string;
+            step: string;
+        };
+        MirrorStats: {
+            deleted: number;
+            objects: number;
+            uploaded: number;
+        };
+        MongoDocumentResponse: {
+            [key: string]: unknown;
+        };
+        MongoPage: {
+            documents: components["schemas"]["MongoDocumentResponse"][];
+            exact: boolean;
+            /** Format: int64 */
+            total: number;
+        };
+        MongoResult: {
+            more: boolean;
+            result: unknown;
+        };
+        Monitor: {
+            /** @enum {string} */
+            comparison: "above" | "below";
+            /** Format: date-time */
+            createdAt: string;
+            durationMinutes: number;
+            enabled: boolean;
+            /** Format: uuid */
+            environmentId: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            lastCheckedAt: null | string;
+            lastValue: null | number;
+            metric: string;
+            name: string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            serviceId: string;
+            /** @enum {string} */
+            state: "ok" | "alerting";
+            /** Format: date-time */
+            stateChangedAt: null | string;
+            /** Format: double */
+            threshold: number;
+        };
+        MoveServiceRequest: {
+            /** Format: uuid */
+            nodeId: string;
+        };
+        MoveServiceResponse: {
+            node: string;
+            /** @enum {string} */
+            status: "moving";
+        };
+        MySQLRecovery: {
+            /** Format: date-time */
+            earliest: null | string;
+            enabled: boolean;
+            error?: string;
+            /** Format: date-time */
+            latest: null | string;
+            /** Format: date-time */
+            shippedAt: null | string;
+        };
+        MySQLVersionInfo: {
+            /** @enum {string} */
+            flavor: "mysql" | "mariadb";
+            image: string;
+            support?: components["schemas"]["Support"];
+            upgrades: string[];
+            version: string;
+        };
         NetworkingConfig: {
             aliases?: string[];
             port?: number;
+        };
+        OpenAPISpec: {
+            [key: string]: unknown;
+        };
+        PGHealth: {
+            cache: {
+                /** Format: int64 */
+                commits: number;
+                /** Format: int64 */
+                deadlocks: number;
+                /** Format: int64 */
+                hit: number;
+                /** Format: int64 */
+                read: number;
+                /** Format: int64 */
+                rollbacks: number;
+                /** Format: int64 */
+                tempBytes: number;
+            };
+            connections: {
+                active: number;
+                idle: number;
+                idleInTransaction: number;
+                total: number;
+                waiting: number;
+            };
+            database: string;
+            /** Format: int64 */
+            databaseBytes: number;
+            findings: components["schemas"]["Finding"][];
+            longQueries: {
+                pid: number;
+                query: string;
+                /** Format: int64 */
+                seconds: number;
+                state: string;
+            }[];
+            maxConnections: number;
+            preload: string;
+            startedAt: string;
+            statements: {
+                /** Format: int64 */
+                calls: number;
+                /** Format: double */
+                meanMs: number;
+                query: string;
+                /** Format: int64 */
+                rows: number;
+                /** Format: double */
+                totalMs: number;
+            }[] | null;
+            statementsInstalled: boolean;
+            tables: {
+                /** Format: int64 */
+                bytes: number;
+                /** Format: int64 */
+                dataBytes: number;
+                /** Format: int64 */
+                dead: number;
+                /** Format: int64 */
+                idxScans: number;
+                /** Format: int64 */
+                indexBytes: number;
+                lastAnalyze: null | string;
+                lastVacuum: null | string;
+                name: string;
+                /** Format: int64 */
+                rows: number;
+                schema: string;
+                /** Format: int64 */
+                seqScans: number;
+            }[];
+            unusedIndexes: {
+                /** Format: int64 */
+                bytes: number;
+                name: string;
+                schema: string;
+                table: string;
+            }[];
+            version: string;
+            /** Format: int64 */
+            xidAge: number;
+        };
+        PGVersionInfo: {
+            codePoint: boolean;
+            collation: string;
+            /** Format: int64 */
+            freeBytes: number;
+            image: string;
+            keepLocale: string;
+            major: string;
+            /** Format: int64 */
+            needBytes: number;
+            pgdata: string;
+            rebuild: null | components["schemas"]["Rebuild"];
+            serveraImage: boolean;
+            /** Format: int64 */
+            sizeBytes: number;
+            support?: components["schemas"]["Support"];
+            targets: string[];
+            updateImage: string;
+            version: string;
+        };
+        PasswordRotation: {
+            error?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** Format: uuid */
+            id: string;
+            redeployed: string[] | null;
+            /** Format: uuid */
+            serviceId: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** @enum {string} */
+            status: "running" | "succeeded" | "failed";
+            steps: string[] | null;
+            updatedVariables: string[] | null;
+        };
+        PatchVariablesRequest: {
+            remove?: string[];
+            set?: {
+                [key: string]: string;
+            };
+        };
+        PendingResponse: {
+            /** @enum {string} */
+            status: "pending";
+        };
+        PgColumn: {
+            default: null | string;
+            generated: boolean;
+            name: string;
+            nullable: boolean;
+            pk: boolean;
+            type: string;
+        };
+        PgExtension: {
+            category: string;
+            comment: null | string;
+            declared: boolean;
+            installed: null | string;
+            name: string;
+            preload: boolean;
+            version: string;
+        };
+        PgTable: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            estimate: number;
+            hasPk: boolean;
+            /** @enum {string} */
+            kind: "table" | "partitioned" | "view" | "materialized" | "foreign";
+            name: string;
+            schema: string;
+        };
+        PitrRequest: {
+            /** Format: date-time */
+            targetTime: string;
+        };
+        PreviousData: {
+            docker: string;
+            name: string;
+            node: string;
+        };
+        PromoteStandbyRequest: {
+            /** @description The database's name, to confirm promotion. */
+            confirmName: string;
+        };
+        PromoteStandbyResponse: {
+            /** Format: uuid */
+            deployment: string;
+            node: string;
+            previousVolume: string;
+            replayed: string;
         };
         PutConfigRequest: {
             backup: components["schemas"]["BackupConfig"];
@@ -267,10 +1646,212 @@ export interface components {
             networking: components["schemas"]["NetworkingConfig"];
             source: components["schemas"]["SourceConfig"];
         };
+        Rebuild: {
+            /** Format: date-time */
+            createdAt: string;
+            detail: string;
+            doc: components["schemas"]["RebuildDoc"];
+            /** Format: uuid */
+            environmentId: string;
+            /** Format: date-time */
+            finishedAt: null | string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            serviceId: string;
+            /** @enum {string} */
+            status: "running" | "failed" | "switched" | "rolled-back" | "finished";
+            /** @enum {string} */
+            step: "checking" | "read-only" | "copying" | "verifying" | "switching" | "rolling-back" | "";
+            /** Format: date-time */
+            switchedAt: null | string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        RebuildDoc: {
+            archive: string;
+            counts?: components["schemas"]["ImportCount"][];
+            /** Format: uuid */
+            deployment?: string;
+            fromCollation: string;
+            fromImage: string;
+            fromInitdb: string;
+            fromMajor: string;
+            fromPgdata: string;
+            fromPrefix: string;
+            fromVersion: string;
+            /** Format: int64 */
+            rows: number;
+            /** Format: int64 */
+            sizeBytes: number;
+            tables: number;
+            toCollation: string;
+            toImage: string;
+            toInitdb: string;
+            toMajor: string;
+            toPgdata: string;
+            toPrefix: string;
+            toVersion?: string;
+        };
+        RecoveryInfo: {
+            /** @description Postgres: whether the running deployment archives WAL. */
+            archiving?: boolean;
+            binlog?: components["schemas"]["MySQLRecovery"];
+            /** Format: date-time */
+            earliest?: null | string;
+            /**
+             * Format: date-time
+             * @description MySQL or MariaDB: the last binary log event copied out.
+             */
+            latest?: null | string;
+            offsite: boolean;
+            /** @description Whether point-in-time recovery is enabled. */
+            pitr: boolean;
+            /** @description Postgres: how far back recovery reaches, in days. */
+            pitrDays?: number;
+            /** @description Postgres: whether point-in-time recovery is enabled in the settings. */
+            pitrSetting?: boolean;
+            walShipping?: null | components["schemas"]["WALStatus"];
+        };
+        RedisHealth: {
+            findings: components["schemas"]["Finding"][];
+            info: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            /** Format: int64 */
+            slowLog: number;
+        };
+        RedisKey: {
+            hex: string;
+            key: components["schemas"]["RedisValue"];
+            preview: components["schemas"]["RedisValue"];
+            /** Format: int64 */
+            size: number;
+            /** Format: int64 */
+            ttl: number;
+            type: string;
+        };
+        RedisKeyDetail: {
+            entries?: {
+                fields: [
+                    components["schemas"]["RedisValue"],
+                    components["schemas"]["RedisValue"]
+                ][] | null;
+                id: string;
+            }[];
+            fields?: [
+                components["schemas"]["RedisValue"],
+                components["schemas"]["RedisValue"]
+            ][];
+            items?: components["schemas"]["RedisValue"][];
+            /** Format: int64 */
+            memory: number;
+            partial: boolean;
+            /** Format: int64 */
+            size: number;
+            /** Format: int64 */
+            ttl: number;
+            type: string;
+            value?: components["schemas"]["RedisValue"];
+        };
+        RedisKeys: {
+            cursor: string;
+            keys: components["schemas"]["RedisKey"][];
+            /** Format: int64 */
+            total: number;
+        };
+        RedisReply: {
+            reply: unknown;
+            text?: string;
+        };
+        RedisValue: {
+            base64?: string;
+            bytes: number;
+            /** @enum {string} */
+            kind: "text" | "binary" | "image";
+            mime?: string;
+            text?: string;
+        };
+        RedisVersionInfo: {
+            image: string;
+            modules: string[];
+            server: string;
+            support?: components["schemas"]["Support"];
+            updateImage: string;
+            version: string;
+        };
+        ResetBucketCredentialsResponse: {
+            accessKeyId: string;
+            redeployed: string[] | null;
+            secretAccessKey: string;
+        };
         Resources: {
             /** Format: double */
             cpus?: number;
             memoryMB?: number;
+        };
+        RestoreDrill: {
+            /** Format: uuid */
+            backupId: null | string;
+            detail: string;
+            /** Format: int64 */
+            durationMs: number;
+            /** Format: uuid */
+            environmentId: string;
+            /** Format: date-time */
+            finishedAt: null | string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            rows: number;
+            /** Format: uuid */
+            serviceId: string;
+            source: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** @enum {string} */
+            status: "running" | "succeeded" | "failed";
+            tables: number;
+            trigger: string;
+        };
+        ResultSet: {
+            columns: string[];
+            cut: [
+                number,
+                number
+            ][];
+            rows: (null | string)[][];
+            status?: string;
+            truncated: boolean;
+        };
+        RowChange: {
+            key?: {
+                [key: string]: string;
+            };
+            /** @enum {string} */
+            op: "update" | "delete" | "insert";
+            values?: {
+                [key: string]: null | string;
+            };
+        };
+        RowsPage: {
+            columns: components["schemas"]["PgColumn"][];
+            cut: [
+                number,
+                number
+            ][];
+            exact: boolean;
+            rows: (null | string)[][];
+            status?: string;
+            /** Format: int64 */
+            total: number;
+            truncated: boolean;
+        };
+        RunCronResponse: {
+            /** @enum {string} */
+            status: "started";
         };
         Service: {
             /** Format: double */
@@ -291,6 +1872,16 @@ export interface components {
             standbyOf?: string;
             template: string;
         };
+        /** @enum {string} */
+        ServiceChangeSection: "source" | "build" | "deploy" | "networking" | "database" | "backup";
+        ServiceChanges: {
+            /** Format: uuid */
+            deploymentId: null | string;
+            settings: components["schemas"]["ServiceChangeSection"][];
+            shared: components["schemas"]["VariableChange"][];
+            variables: components["schemas"]["VariableChange"][];
+            variablesRestorable: boolean;
+        };
         ServiceConfig: {
             backup: components["schemas"]["BackupConfig"];
             build: components["schemas"]["BuildConfig"];
@@ -298,6 +1889,18 @@ export interface components {
             deploy: components["schemas"]["DeployConfig"];
             networking: components["schemas"]["NetworkingConfig"];
             source: components["schemas"]["SourceConfig"];
+        };
+        ServiceVariables: {
+            /** @description Names of the variables Servera provides. */
+            provided: string[];
+            resolved: {
+                [key: string]: string;
+            };
+            variables: components["schemas"]["Variable"][];
+            warnings: string[];
+        };
+        SetTakeoverRequest: {
+            automatic: boolean;
         };
         SourceConfig: {
             autoDeploy: boolean;
@@ -310,11 +1913,121 @@ export interface components {
             waitForCI?: boolean;
             watchPaths?: string[];
         };
+        StandbyStatus: {
+            canAdd: boolean;
+            /** Format: int64 */
+            lagBytes: number;
+            /** Format: double */
+            lagSeconds: number;
+            node?: string;
+            previous: components["schemas"]["PreviousData"][];
+            primaryLost: boolean;
+            primaryNode?: string;
+            reason?: string;
+            standby?: components["schemas"]["Service"];
+            state: string;
+            /** @enum {string} */
+            sync?: "sync" | "async";
+            takeover: null | components["schemas"]["TakeoverView"];
+        };
+        Support: {
+            cycle: string;
+            eol?: string;
+            latest?: string;
+            /** @enum {string} */
+            state: "supported" | "ending" | "ended" | "unknown";
+        };
+        TCPProxy: {
+            applicationPort: number;
+            /** Format: date-time */
+            createdAt: string;
+            domain: string;
+            /** Format: uuid */
+            environmentId: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The database protocol the proxy speaks TLS for. Empty for raw TCP.
+             * @enum {string}
+             */
+            protocol: "postgres" | "mysql" | "redis" | "mongo" | "";
+            publicPort: number;
+            requireTls: boolean;
+            /** Format: uuid */
+            serviceId: string;
+        };
+        TakeoverView: {
+            automatic: boolean;
+            available: boolean;
+            epoch?: number;
+            fenced?: string[];
+            fresh: boolean;
+            mode?: string;
+            primary?: string;
+            /** Format: date-time */
+            readAt?: string;
+            reason?: string;
+            voters: components["schemas"]["TakeoverVoter"][];
+        };
+        TakeoverVoter: {
+            name: string;
+            /** Format: uuid */
+            nodeId: string;
+            online: boolean;
+            reason?: string;
+            voting: boolean;
+        };
         UpdateServiceRequest: {
             canvasX?: number;
             canvasY?: number;
             icon?: string;
             name?: string;
+        };
+        Variable: {
+            /** Format: uuid */
+            environmentId: string;
+            /** Format: uuid */
+            id: string;
+            key: string;
+            /** Format: uuid */
+            serviceId: null | string;
+            /** Format: date-time */
+            updatedAt: string;
+            value: string;
+        };
+        VariableChange: {
+            /** @enum {string} */
+            change: "added" | "edited" | "removed";
+            key: string;
+        };
+        Volume: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            environmentId: string;
+            /** Format: uuid */
+            id: string;
+            mountPath: string;
+            /** Format: uuid */
+            movedFromNode: null | string;
+            name: string;
+            /** Format: uuid */
+            nodeId: null | string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            serviceId: null | string;
+            /** Format: int64 */
+            usedBytes: number;
+        };
+        WALStatus: {
+            archiveBytes: null | number;
+            lastError: string;
+            lastShipped: string;
+            /** Format: date-time */
+            lastShippedAt: null | string;
+            /** Format: date-time */
+            updatedAt: string;
         };
         WorkloadStatus: {
             /** Format: double */
@@ -461,6 +2174,34 @@ export interface operations {
             };
         };
     };
+    getOpenAPI: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenAPISpec"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     createService: {
         parameters: {
             query?: never;
@@ -470,7 +2211,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateServiceRequest"];
             };
@@ -534,7 +2275,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["DeleteServiceRequest"];
             };
@@ -566,7 +2307,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateServiceRequest"];
             };
@@ -579,6 +2320,393 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Service"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listBackups: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backup"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createBackup: {
+        parameters: {
+            query: {
+                environment: string;
+                /** @description Set to true to wait for the result instead of starting background work. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backup"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listDrills: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrill"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createDrill: {
+        parameters: {
+            query: {
+                environment: string;
+                /** @description Set to true to wait for the result instead of starting background work. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrill"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrillAccepted"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createBaseBackup: {
+        parameters: {
+            query: {
+                environment: string;
+                /** @description Set to true to wait for the result instead of starting background work. */
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backup"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getBucket: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BucketInfo"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    resetBucketCredentials: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetBucketCredentialsResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    mirrorBucketNow: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MirrorStats"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    restoreBucketNow: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getServiceChanges: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceChanges"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    discardServiceChanges: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DiscardServiceChangesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceChanges"];
                 };
             };
             default: {
@@ -634,7 +2762,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["PutConfigRequest"];
             };
@@ -647,6 +2775,800 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceConfig"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runCronNow: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunCronResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbAction: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DbActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DbActionResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbDatabases: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbDocument: {
+        parameters: {
+            query: {
+                environment: string;
+                /** @description Collection as database.collection. */
+                table: string;
+                /** @description Document _id as Extended JSON. */
+                id: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MongoDocumentResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbDocuments: {
+        parameters: {
+            query: {
+                environment: string;
+                /** @description Collection as database.collection. */
+                table: string;
+                /** @description MongoDB filter expression. */
+                filter?: string;
+                /** @description MongoDB sort expression. */
+                sort?: string;
+                skip?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MongoPage"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbWriteDocument: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DbWriteDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DbWriteDocumentResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbExtensions: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PgExtension"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbSetExtension: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DbSetExtensionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DbActionResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbHealth: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DbHealthResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbKey: {
+        parameters: {
+            query: {
+                environment: string;
+                /** @description Hex-encoded key bytes. */
+                key: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedisKeyDetail"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbWriteKey: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DbWriteKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbKeys: {
+        parameters: {
+            query: {
+                environment: string;
+                pattern?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedisKeys"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    passwordRotationStatus: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordRotation"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbQuery: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DbQueryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DbQueryResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbRebuild: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DbRebuildRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rebuild"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbRebuildFinish: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rebuild"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbRebuildRollback: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rebuild"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    resetDatabasePassword: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordRotation"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbRows: {
+        parameters: {
+            query: {
+                environment: string;
+                /** @description Table as schema.name. */
+                table: string;
+                offset?: number;
+                limit?: number;
+                /** @description Column to sort by. */
+                sort?: string;
+                desc?: boolean;
+                /** @description Return full cell values. */
+                full?: boolean;
+                /** @description JSON array of filters with c (column), op (eq, neq, contains, gt, lt, null or notnull) and optional v (value). */
+                filters?: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowsPage"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbApplyRows: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DbApplyRowsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DbApplyRowsResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbTables: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PgTable"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbUpdateImage: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DbUpdateImageRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DbUpdateImageResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dbVersion: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DbVersionResponse"];
                 };
             };
             default: {
@@ -718,6 +3640,874 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Deployment"];
                 };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listDomains: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Domain"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createDomain: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDomainRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Domain"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    httpLogs: {
+        parameters: {
+            query: {
+                environment: string;
+                /** @description A limit outside 1-5000 gives the default. */
+                limit?: number;
+                /** @description An RFC 3339 timestamp or a duration ago, like 30m. */
+                since?: string;
+                /** @description An RFC 3339 timestamp or a duration ago, like 5m. */
+                until?: string;
+                method?: string;
+                /** @description A status code or filter like 404, 5xx, >=400, <500, or 500..599. */
+                status?: string;
+                /** @description A substring of the request URI. */
+                path?: string;
+                requestId?: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPLogs"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    httpMetrics: {
+        parameters: {
+            query: {
+                environment: string;
+                /** @description An RFC 3339 timestamp or a duration ago, like 30m. Limited to 24 hours of history. */
+                since?: string;
+                /** @description A duration of at least 1m. Defaults to 1m for up to three hours of history and 5m for longer windows. */
+                step?: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPMetrics"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    applyImageUpdate: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    importData: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportDataRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportDBResult"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    serviceMetrics: {
+        parameters: {
+            query: {
+                environment: string;
+                /** @description An RFC 3339 timestamp or a duration ago, like 24h. Limited to seven days of history. */
+                since?: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricSeries"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listMonitors: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListMonitorsResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createMonitor: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMonitorRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Monitor"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    moveService: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveServiceRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveServiceResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    pitr: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PitrRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Service"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recoveryInfo: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryInfo"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getStandby: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandbyStatus"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addStandby: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AddStandbyRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandbyStatus"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeStandby: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandbyStatus"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    promoteStandby: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoteStandbyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoteStandbyResponse"] | null;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setTakeover: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTakeoverRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandbyStatus"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listTCPProxies: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TCPProxy"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createTCPProxy: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTCPProxyRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TCPProxy"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createUpload: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: {
+                /** @description Hex-encoded SHA-256 checksum of the uploaded archive. */
+                "X-Content-SHA256"?: string;
+                /** @description Deployment message, truncated to 200 characters. */
+                "X-Servera-Message"?: string;
+            };
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/gzip": string;
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getVariables: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceVariables"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    patchVariables: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchVariablesRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listVolumes: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Volume"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createVolume: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVolumeRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Volume"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteVolume: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+                volumeID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: {
                 headers: {

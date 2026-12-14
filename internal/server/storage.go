@@ -484,9 +484,28 @@ func (s *Server) runBucketJanitor(ctx context.Context) {
 
 // ---- API ----------------------------------------------------------------------------------------
 
+type bucketInfo struct {
+	Bucket          string            `json:"bucket"`
+	Endpoint        string            `json:"endpoint"`
+	Region          string            `json:"region"`
+	URLStyle        string            `json:"urlStyle" enum:"path"`
+	CreatedAt       time.Time         `json:"createdAt"`
+	AccessKeyID     *string           `json:"accessKeyId,omitempty" description:"Available to project members and admins."`
+	SecretAccessKey *string           `json:"secretAccessKey,omitempty" description:"Available to project members and admins."`
+	Objects         *int64            `json:"objects,omitempty"`
+	SizeBytes       *int64            `json:"sizeBytes,omitempty"`
+	Backup          *bucketBackupInfo `json:"backup,omitempty" description:"The off-site copy and the last restore from it."`
+}
+
+type resetBucketCredentialsResponse struct {
+	AccessKeyID     string   `json:"accessKeyId"`
+	SecretAccessKey string   `json:"secretAccessKey"`
+	Redeployed      []string `json:"redeployed"`
+}
+
 // GET /services/{id}/bucket?environment=  credentials (members) and usage.
 func (s *Server) getBucket(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "viewer", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -504,24 +523,24 @@ func (s *Server) getBucket(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	out := map[string]any{"bucket": b.BucketName, "endpoint": s.storageEndpoint(), "region": storageRegion,
-		"urlStyle": "path", "createdAt": b.CreatedAt}
+	out := bucketInfo{
+		Bucket: b.BucketName, Endpoint: s.storageEndpoint(), Region: storageRegion,
+		URLStyle: "path", CreatedAt: b.CreatedAt,
+	}
 	if s.authorizeProject(r, sv.ProjectID, "member") == nil {
-		out["accessKeyId"], out["secretAccessKey"] = b.AccessKeyID, b.Secret
+		out.AccessKeyID, out.SecretAccessKey = &b.AccessKeyID, &b.Secret
 	}
 	if info, err := s.garage.bucketInfo(r.Context(), b.GarageBucketID); err == nil {
-		out["objects"], out["sizeBytes"] = info.Objects, info.Bytes
+		out.Objects, out.SizeBytes = &info.Objects, &info.Bytes
 	}
-	if st := s.store.bucketBackupStatus(r.Context(), sv.ID, env.ID); st != nil {
-		out["backup"] = st
-	}
+	out.Backup = s.store.bucketBackupStatus(r.Context(), sv.ID, env.ID)
 	writeJSON(w, http.StatusOK, out)
 }
 
 // POST /services/{id}/bucket/credentials?environment=  issues a new key, revokes the old one
 // and redeploys the services that reference the bucket.
 func (s *Server) resetBucketCredentials(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "admin", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -555,7 +574,9 @@ func (s *Server) resetBucketCredentials(w http.ResponseWriter, r *http.Request) 
 	}
 	redeployed := s.redeployReferencing(r.Context(), sv, env.ID, "bucket-credentials")
 	s.audit(r, &sv.ProjectID, "bucket.credentials.reset", "service", &sv.ID, map[string]any{"environment": env.ID, "redeployed": redeployed})
-	writeJSON(w, http.StatusOK, map[string]any{"accessKeyId": key.AccessKeyID, "secretAccessKey": *key.SecretAccessKey, "redeployed": redeployed})
+	writeJSON(w, http.StatusOK, resetBucketCredentialsResponse{
+		AccessKeyID: key.AccessKeyID, SecretAccessKey: *key.SecretAccessKey, Redeployed: redeployed,
+	})
 }
 
 // redeployReferencing redeploys the active services whose variables reference sv.

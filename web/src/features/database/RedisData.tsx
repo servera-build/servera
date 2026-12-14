@@ -301,7 +301,7 @@ function KeySheet({
                 {d.entries.map((e) => (
                   <div key={e.id}>
                     <p className="mb-1 font-mono text-micro text-fg-subtle">{e.id}</p>
-                    <PairTable left="Field" right="Value" pairs={e.fields} />
+                    <PairTable left="Field" right="Value" pairs={e.fields ?? []} />
                   </div>
                 ))}
               </div>

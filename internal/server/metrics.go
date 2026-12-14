@@ -31,6 +31,17 @@ type MetricPoint struct {
 	Replicas    *int      `json:"replicas,omitempty"`
 }
 
+type serviceMetricsRequest struct {
+	serviceEnvParams
+	Since string `query:"since" json:"-" default:"1h" description:"An RFC 3339 timestamp or a duration ago, like 24h. Limited to seven days of history."`
+}
+
+type MetricSeries struct {
+	Since  time.Time     `json:"since"`
+	Step   string        `json:"step"`
+	Points []MetricPoint `json:"points" nullable:"false"`
+}
+
 func (s *Server) runMetricsSampler(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
@@ -170,9 +181,8 @@ func metricWindow(r *http.Request) (time.Time, time.Duration, error) {
 	return since, step, nil
 }
 
-// GET /services/{id}/metrics?environment=&since=24h
 func (s *Server) serviceMetrics(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "viewer", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -187,7 +197,7 @@ func (s *Server) serviceMetrics(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"since": since, "step": step.String(), "points": pts})
+	writeJSON(w, http.StatusOK, MetricSeries{Since: since, Step: step.String(), Points: pts})
 }
 
 // GET /nodes/{id}/metrics?since=24h
@@ -211,5 +221,5 @@ func (s *Server) nodeMetrics(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"since": since, "step": step.String(), "points": pts})
+	writeJSON(w, http.StatusOK, MetricSeries{Since: since, Step: step.String(), Points: pts})
 }

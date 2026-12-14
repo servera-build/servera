@@ -190,96 +190,29 @@ export type DeploymentDetail = Schemas['DeploymentDetail']
 
 // ---- variables, volumes, domains, backups ----
 
-export interface Variable {
-  id: UUID
-  environmentId: UUID
-  serviceId: UUID | null
-  key: string
-  value: string
-  updatedAt: ISODate
-}
+export type Variable = Schemas['Variable']
 
-export interface ServiceVariables {
-  variables: Variable[]
-  resolved: Record<string, string>
-  warnings: string[]
-  /** Names of the variables Servera provides (values in resolved). */
-  provided?: string[]
-}
+export type ServiceVariables = Schemas['ServiceVariables']
 
 export interface SharedVariables {
   variables: Variable[]
 }
 
 /** One difference between a deployment's variables and the current ones; never a value. */
-export interface VariableChange {
-  key: string
-  change: 'added' | 'edited' | 'removed'
-}
+export type VariableChange = Schemas['VariableChange']
 
 /** What a service changed since its deployment (internal/server/changes.go). */
-export interface ServiceChanges {
-  deploymentId: UUID | null
-  variables: VariableChange[]
-  shared: VariableChange[]
-  settings: Array<'source' | 'build' | 'deploy' | 'networking' | 'database' | 'backup'>
-  /** The deployment kept a copy of its variables, so variable changes can be discarded. */
-  variablesRestorable: boolean
-}
+export type ServiceChanges = Schemas['ServiceChanges']
 
-export interface VariablesPatch {
-  set?: Record<string, string>
-  remove?: string[]
-}
+export type VariablesPatch = Schemas['PatchVariablesRequest']
 
-export interface Volume {
-  id: UUID
-  projectId: UUID
-  environmentId: UUID
-  serviceId: UUID | null
-  name: string
-  mountPath: string
-  nodeId: UUID | null
-  usedBytes: number
-  createdAt: ISODate
-}
+export type Volume = Schemas['Volume']
 
-export interface HTTPMetricPoint {
-  ts: ISODate
-  requests: number
-  status2xx: number
-  status3xx: number
-  status4xx: number
-  status5xx: number
-  errorRate: number
-  avgMs: number
-  p50Ms: number
-  p95Ms: number
-  p99Ms: number
-}
+export type HTTPMetricPoint = Schemas['HTTPMetricPoint']
 
-export interface HTTPMetrics {
-  since: ISODate
-  step: string
-  summary: HTTPMetricPoint
-  points: HTTPMetricPoint[]
-  warnings: string[] | null
-}
+export type HTTPMetrics = Schemas['HTTPMetrics']
 
-export interface HTTPLogEntry {
-  ts: ISODate
-  node?: string
-  host: string
-  method: string
-  path: string
-  proto: string
-  status: number
-  durationMs: number
-  bytes: number
-  clientIp: string
-  userAgent?: string
-  requestId?: string
-}
+export type HTTPLogEntry = Schemas['HTTPLogEntry']
 
 export interface Webhook {
   id: UUID
@@ -328,30 +261,9 @@ export interface WebhookDelivery {
   createdAt: ISODate
 }
 
-export interface Monitor {
-  id: UUID
-  name: string
-  metric: string
-  comparison: 'above' | 'below' | string
-  threshold: number
-  durationMinutes: number
-  enabled: boolean
-  state: 'ok' | 'alerting' | string
-  lastValue: number | null
-  lastCheckedAt: ISODate | null
-  stateChangedAt: ISODate | null
-}
+export type Monitor = Schemas['Monitor']
 
-export interface PasswordRotation {
-  id: UUID
-  status: 'running' | 'succeeded' | 'failed' | string
-  steps: string[]
-  error?: string
-  redeployed: string[]
-  updatedVariables: string[]
-  startedAt: ISODate
-  finishedAt?: ISODate
-}
+export type PasswordRotation = Schemas['PasswordRotation']
 
 export interface APIToken {
   id: UUID
@@ -364,19 +276,7 @@ export interface APIToken {
   expiresAt: ISODate | null
 }
 
-export interface RestoreDrill {
-  id: UUID
-  backupId: UUID | null
-  trigger: string
-  status: 'running' | 'succeeded' | 'failed' | string
-  detail: string
-  source: string
-  tables: number
-  rows: number
-  durationMs: number
-  startedAt: ISODate
-  finishedAt: ISODate | null
-}
+export type RestoreDrill = Schemas['RestoreDrill']
 
 export interface NotificationChannel {
   id: UUID
@@ -400,111 +300,27 @@ export interface NotificationSettings {
   activeAlerts: { key: string; message: string; since: ISODate }[]
 }
 
-export interface TCPProxy {
-  id: UUID
-  serviceId: UUID
-  environmentId: UUID
-  applicationPort: number
-  publicPort: number
-  domain: string
-  createdAt: ISODate
-  /** Clients that do not negotiate TLS are refused (ADR 0037). */
-  requireTls: boolean
-  /** The database protocol the proxy speaks TLS for; empty for raw TCP. */
-  protocol: '' | 'postgres' | 'mysql' | 'redis' | 'mongo'
-}
+export type TCPProxy = Schemas['TCPProxy']
 
-export interface Domain {
-  id: UUID
-  serviceId: UUID
-  environmentId: UUID
-  hostname: string
-  kind: 'generated' | 'custom' | string
-  targetPort: number | null
-  status: string
-  statusDetail: string
-  createdAt: ISODate
-  /** Where its DNS was last found to point and whether a certificate answered. */
-  dns: DomainDNS
-  /** Records to create at the DNS provider (custom domains with a public certificate). */
-  records?: DNSRecord[]
-  /** Set once the domain was set up through Cloudflare's API (ADR 0023). */
-  cloudflare?: DomainCloudflare
-  /** The Cloudflare zone holding the domain, when the connected token can edit it. */
-  cloudflareZone?: string
-}
+export type Domain = Schemas['Domain']
 
-export type DomainDNSState = 'unchecked' | 'local' | 'missing' | 'elsewhere' | 'proxied' | 'ready' | 'live' | 'error'
+export type DomainDNSState = DomainDNS['state']
 
-export interface DomainDNS {
-  state: DomainDNSState
-  detail: string
-  found: string[]
-  provider?: string
-  /** A known DNS provider serving the domain's zone ("Cloudflare"), found from its nameservers. */
-  dnsHost?: string
-  checkedAt: ISODate | null
-  certExpiresAt: ISODate | null
-}
+export type DomainDNS = Schemas['DomainDNS']
 
-export interface DNSRecord {
-  type: string
-  name: string
-  value: string
-}
+export type DNSRecord = Schemas['DNSRecord']
 
-export type BackupKind = 'logical' | 'base' | 'volume'
-export type OffsiteStatus = 'none' | 'pending' | 'uploaded' | 'failed'
+export type BackupKind = Backup['kind']
+export type OffsiteStatus = Backup['offsiteStatus']
 
-export interface Backup {
-  id: UUID
-  serviceId: UUID
-  environmentId: UUID
-  kind: BackupKind | string
-  trigger: string
-  status: 'pending' | 'running' | 'succeeded' | 'failed' | string
-  statusDetail: string
-  location: string
-  sizeBytes: number
-  sha256: string
-  createdAt: ISODate
-  finishedAt: ISODate | null
-  offsiteKey?: string
-  offsiteStatus?: OffsiteStatus | string
-  offsiteDetail?: string
-  offsiteAt?: ISODate | null
-}
+export type Backup = Schemas['Backup']
 
 /** Response of POST /services/{id}/backups and /base-backups without ?wait=true. */
-export interface BackupAccepted {
-  status: 'pending'
-}
+export type BackupAccepted = Schemas['PendingResponse']
 
-export interface WALShipping {
-  lastShipped: string
-  lastShippedAt: ISODate | null
-  lastError: string
-  updatedAt: ISODate
-  /** The local archive's size when its agent last measured it (ADR 0047). */
-  archiveBytes?: number | null
-}
+export type WALShipping = Schemas['WALStatus']
 
-export interface RecoveryInfo {
-  /** The settings ask for point-in-time recovery and the start command can archive. */
-  pitr: boolean
-  /** Postgres: false when point-in-time recovery was turned off (ADR 0047). */
-  pitrSetting?: boolean
-  /** Postgres: how far back recovery reaches, in days. */
-  pitrDays?: number
-  /** Postgres: whether the running deployment archives; differs from pitr until the next deploy. */
-  archiving?: boolean
-  earliest?: ISODate | null
-  walShipping?: WALShipping | null
-  offsite: boolean
-  /** MySQL and MariaDB (ADR 0036): the last event of the binary log copied out. */
-  latest?: ISODate | null
-  binlog?: { enabled: boolean; error?: string; shippedAt?: ISODate | null } | null
-}
+export type RecoveryInfo = Schemas['RecoveryInfo']
 
 // ---- off-site backup target (internal/offsite/offsite.go) ----
 
@@ -615,22 +431,9 @@ export interface StorageHealth {
   smartCheckedAt?: ISODate
 }
 
-export interface MetricPoint {
-  ts: ISODate
-  cpuPercent: number
-  memoryBytes: number
-  memoryTotal: number
-  diskFree?: number
-  diskTotal?: number
-  load1?: number
-  replicas?: number
-}
+export type MetricPoint = Schemas['MetricPoint']
 
-export interface MetricSeries {
-  since: ISODate
-  step: string
-  points: MetricPoint[]
-}
+export type MetricSeries = Schemas['MetricSeries']
 
 export interface ClusterNode {
   id: UUID
@@ -662,10 +465,7 @@ export interface DrainResult {
   needsVolumeMove: string[]
 }
 
-export interface MoveResult {
-  status: string
-  node: string
-}
+export type MoveResult = Schemas['MoveServiceResponse']
 
 export interface Template {
   key: string
@@ -940,25 +740,7 @@ export interface GitConnection {
 }
 
 /** An environment's S3 bucket of a bucket service (credentials only for members). */
-export interface BucketInfo {
-  bucket: string
-  endpoint: string
-  region: string
-  urlStyle: string
-  createdAt: string
-  accessKeyId?: string
-  secretAccessKey?: string
-  objects?: number
-  sizeBytes?: number
-  /** The off-site copy (backup target) and the last restore from it. */
-  backup?: {
-    mirroredAt: string | null
-    mirrorError: string
-    mirroredObjects: number
-    restoreState: '' | 'running' | 'succeeded' | 'failed'
-    restoreDetail: string
-  }
-}
+export type BucketInfo = Schemas['BucketInfo']
 
 // ---- observability ---------------------------------------------------------------------------
 
@@ -1092,22 +874,9 @@ export interface VersionInfo {
 }
 
 /** A Cloudflare DNS record as Servera reads and writes it. */
-export interface CloudflareRecord {
-  id?: string
-  type: string
-  name: string
-  content: string
-  proxied: boolean
-  ttl: number
-}
+export type CloudflareRecord = Schemas['CfRecord']
 
-export interface DomainCloudflare {
-  zone: string
-  zoneId: string
-  appliedAt: ISODate
-  created: CloudflareRecord[]
-  previous: CloudflareRecord[]
-}
+export type DomainCloudflare = Schemas['DomainCloudflare']
 
 /** What Set Up with Cloudflare would change, for the owner to confirm. */
 export interface CloudflarePlan {
@@ -1150,41 +919,14 @@ export interface TwoStepSetup {
 
 // ---- database browser (ADR 0026) ----------------------------------------------------------------
 
-export interface DBTable {
-  schema: string
-  name: string
-  kind: 'table' | 'partitioned' | 'view' | 'materialized' | 'foreign'
-  /** The planner's row estimate; -1 when the table was never analyzed. */
-  estimate: number
-  bytes: number
-  hasPk: boolean
-}
+export type DBTable = Schemas['PgTable']
 
-export interface DBColumn {
-  name: string
-  type: string
-  nullable: boolean
-  default: string | null
-  pk: boolean
-  generated: boolean
-}
+export type DBColumn = Schemas['PgColumn']
 
 /** A result: column names and rows of text values; null is NULL. */
-export interface DBResultSet {
-  columns: string[]
-  rows: Array<Array<string | null>>
-  /** Cells shortened for the page, as [row, column]. */
-  cut: Array<[number, number]>
-  truncated: boolean
-  /** The command tag of a statement without rows ("UPDATE 3"). */
-  status?: string
-}
+export type DBResultSet = Schemas['ResultSet']
 
-export interface DBRowsPage extends Omit<DBResultSet, 'columns'> {
-  columns: DBColumn[]
-  total: number
-  exact: boolean
-}
+export type DBRowsPage = Schemas['RowsPage']
 
 export interface DBFilter {
   c: string
@@ -1192,205 +934,48 @@ export interface DBFilter {
   v?: string
 }
 
-export interface DBRowChange {
-  op: 'update' | 'delete' | 'insert'
-  key?: Record<string, string>
-  values?: Record<string, string | null>
-}
+export type DBRowChange = Schemas['RowChange']
 
-export interface DBFinding {
-  level: 'good' | 'info' | 'warning' | 'critical'
-  title: string
-  detail?: string
-  /** vacuum | enable-statements | cancel:<pid> */
-  action?: string
-}
+export type DBFinding = Schemas['Finding']
 
-export interface PGHealth {
-  version: string
-  startedAt: string
-  database: string
-  databaseBytes: number
-  maxConnections: number
-  connections: { total: number; active: number; idle: number; idleInTransaction: number; waiting: number }
-  cache: { hit: number; read: number; commits: number; rollbacks: number; deadlocks: number; tempBytes: number }
-  xidAge: number
-  preload: string
-  statementsInstalled: boolean
-  tables: Array<{
-    schema: string
-    name: string
-    rows: number
-    dead: number
-    bytes: number
-    dataBytes: number
-    indexBytes: number
-    seqScans: number
-    idxScans: number
-    lastVacuum: string | null
-    lastAnalyze: string | null
-  }>
-  unusedIndexes: Array<{ schema: string; name: string; table: string; bytes: number }>
-  longQueries: Array<{ pid: number; seconds: number; state: string; query: string }>
-  statements: Array<{ query: string; calls: number; totalMs: number; meanMs: number; rows: number }> | null
-  findings: DBFinding[]
-}
+export type PGHealth = Schemas['PGHealth']
 
 /** MySQL, MariaDB and MongoDB health: findings, then the numbers they come from. */
-export interface EngineHealth {
-  engine: 'mysql' | 'mongo'
-  version: string
-  uptimeSeconds: number
-  sizeBytes: number
-  connections: { current: number; max: number }
-  numbers: Array<{ label: string; value: string; hint?: string }>
-  /** The largest tables or collections. */
-  objects: Array<{ schema: string; name: string; rows: number; bytes: number; indexBytes: number; hasPk: boolean }>
-  long: Array<{ id: string; seconds: number; state: string; query: string }>
-  findings: DBFinding[]
-}
+export type EngineHealth = Schemas['EngineHealth']
 
 /** A MongoDB document as relaxed Extended JSON ({"$oid": …}, {"$date": …}). */
-export type MongoDocument = Record<string, unknown>
+export type MongoDocument = Schemas['MongoDocumentResponse']
 
-export interface MongoPage {
-  /** A document too large for a page is {_id, $serveraTooLarge: its size}; its detail reads it whole. */
-  documents: MongoDocument[]
-  total: number
-  exact: boolean
-}
+export type MongoPage = Schemas['MongoPage']
 
 /** A mongosh expression's value; a cursor is read up to 200 documents. */
-export interface MongoResult {
-  result: unknown
-  more: boolean
-}
+export type MongoResult = Schemas['MongoResult']
 
-export interface RedisHealth {
-  info: Record<string, Record<string, string>>
-  slowLog: number
-  findings: DBFinding[]
-}
+export type RedisHealth = Schemas['RedisHealth']
 
-export interface DBExtension {
-  name: string
-  version: string
-  installed: string | null
-  comment: string | null
-  category: string
-  /** Loaded when PostgreSQL starts: turning it on takes a deploy. */
-  preload: boolean
-  /** The service asks for it; Servera creates it after each deploy if missing. */
-  declared: boolean
-}
+export type DBExtension = Schemas['PgExtension']
 
 /** A Redis value as the browser shows it: text, or what kind of bytes it holds. */
-export interface RedisValue {
-  text?: string
-  kind: 'text' | 'binary' | 'image'
-  mime?: string
-  base64?: string
-  bytes: number
-}
+export type RedisValue = Schemas['RedisValue']
 
-export interface RedisKey {
-  key: RedisValue
-  hex: string
-  type: 'string' | 'hash' | 'list' | 'set' | 'zset' | 'stream' | string
-  /** Milliseconds; -1 never expires. */
-  ttl: number
-  size: number
-  preview: RedisValue
-}
+export type RedisKey = Schemas['RedisKey']
 
-export interface RedisKeys {
-  cursor: string
-  total: number
-  keys: RedisKey[]
-}
+export type RedisKeys = Schemas['RedisKeys']
 
-export interface RedisKeyDetail {
-  type: string
-  ttl: number
-  size: number
-  memory: number
-  value?: RedisValue
-  items?: RedisValue[]
-  fields?: Array<[RedisValue, RedisValue]>
-  entries?: Array<{ id: string; fields: Array<[RedisValue, RedisValue]> }>
-  partial: boolean
-}
+export type RedisKeyDetail = Schemas['RedisKeyDetail']
 
 /** A rebuild of a Postgres database onto another image, major or collation (ADR 0027). */
-export interface DBRebuild {
-  id: UUID
-  status: 'running' | 'failed' | 'switched' | 'rolled-back' | 'finished'
-  step: '' | 'checking' | 'read-only' | 'copying' | 'verifying' | 'switching' | 'rolling-back'
-  detail: string
-  doc: {
-    fromImage: string
-    toImage: string
-    fromMajor: string
-    toMajor: string
-    fromVersion: string
-    fromCollation: string
-    toCollation: string
-    sizeBytes: number
-    tables: number
-    rows: number
-  }
-  createdAt: string
-  updatedAt: string
-  switchedAt: string | null
-  finishedAt: string | null
-}
+export type DBRebuild = Schemas['Rebuild']
 
 /** What a running Postgres is, and what it can be rebuilt to. */
-export interface PGVersionInfo {
-  major: string
-  version: string
-  image: string
-  serveraImage: boolean
-  collation: string
-  codePoint: boolean
-  keepLocale: string
-  sizeBytes: number
-  freeBytes: number
-  needBytes: number
-  targets: string[]
-  updateImage: string
-  rebuild: DBRebuild | null
-  support?: Support
-}
+export type PGVersionInfo = Schemas['PGVersionInfo']
 
-export interface RedisVersionInfo {
-  server: 'valkey' | 'redis'
-  version: string
-  image: string
-  /** Loaded modules, as MODULE LIST names them (json, search, bf, ldap). */
-  modules: string[]
-  /** Valkey's bundle to move to, else "". */
-  updateImage: string
-  support?: Support
-}
+export type RedisVersionInfo = Schemas['RedisVersionInfo']
 
-export interface MySQLVersionInfo {
-  flavor: 'mysql' | 'mariadb'
-  version: string
-  image: string
-  /** LTS releases it can be upgraded to in place, newest first. */
-  upgrades: string[]
-  support?: Support
-}
+export type MySQLVersionInfo = Schemas['MySQLVersionInfo']
 
 /** How long a running release is supported, from the version catalog (ADR 0029). */
-export interface Support {
-  cycle: string
-  /** Last day of support, YYYY-MM-DD; absent when none is announced. */
-  eol?: string
-  state: 'supported' | 'ending' | 'ended' | 'unknown'
-  latest?: string
-}
+export type Support = Schemas['Support']
 
 /** A newer image for the tag a service runs (ADR 0029). */
 export interface ImageUpdate {
@@ -1404,56 +989,16 @@ export interface ImageUpdate {
   foundAt: string
 }
 
-export interface DBActionResult {
-  pendingDeploy: boolean
-  message: string
-}
+export type DBActionResult = Schemas['DbActionResponse']
 
 // ---- high availability (ADR 0032) ----------------------------------------------------------------
 
 /** GET /services/{id}/standby: a Postgres database's standby and how it follows. */
-export interface StandbyStatus {
-  standby?: Service
-  node?: string
-  state: 'none' | 'copying' | 'streaming' | 'catching-up' | 'disconnected' | 'needs-copy' | string
-  sync?: 'sync' | 'async'
-  lagBytes: number
-  lagSeconds: number
-  primaryNode?: string
-  canAdd: boolean
-  reason?: string
-  primaryLost: boolean
-  /** Data volumes failovers left on lost servers, kept until removed by hand. */
-  previous: Array<{ name: string; node: string; docker: string }>
-  /** Automatic takeover (ADR 0033). */
-  takeover?: TakeoverView | null
-}
+export type StandbyStatus = Schemas['StandbyStatus']
 
-export interface TakeoverVoter {
-  nodeId: UUID
-  name: string
-  online: boolean
-  /** Its agent serves its voter. */
-  voting: boolean
-  reason?: string
-}
+export type TakeoverVoter = Schemas['TakeoverVoter']
 
-export interface TakeoverView {
-  automatic: boolean
-  /** It can be turned on now; reason says why not. */
-  available: boolean
-  reason?: string
-  /** What the register said when last read: sync (the standby may take over) or alone. */
-  mode?: 'sync' | 'alone' | string
-  epoch?: number
-  primary?: string
-  readAt?: string
-  /** Read in the last 15 seconds; otherwise mode is the last known, not the current one. */
-  fresh: boolean
-  voters: TakeoverVoter[]
-  /** Servers that stopped this database because they were cut off or replaced. */
-  fenced?: string[]
-}
+export type TakeoverView = Schemas['TakeoverView']
 
 // ---- Docker Compose import (ADR 0038) ----
 

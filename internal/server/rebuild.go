@@ -56,8 +56,8 @@ type Rebuild struct {
 	ID            uuid.UUID  `json:"id"`
 	ServiceID     uuid.UUID  `json:"serviceId"`
 	EnvironmentID uuid.UUID  `json:"environmentId"`
-	Status        string     `json:"status"` // running | failed | switched | rolled-back | finished
-	Step          string     `json:"step"`   // checking | read-only | copying | verifying | switching | rolling-back
+	Status        string     `json:"status" enum:"running,failed,switched,rolled-back,finished"`
+	Step          string     `json:"step" enum:"checking,read-only,copying,verifying,switching,rolling-back,"`
 	Detail        string     `json:"detail"`
 	Doc           rebuildDoc `json:"doc"`
 	CreatedAt     time.Time  `json:"createdAt"`
@@ -162,15 +162,15 @@ type PGVersionInfo struct {
 	// Support is how long the running release is supported (ADR 0029), when the catalog knows it.
 	Support      *catalog.Support `json:"support,omitempty"`
 	ServeraImage bool             `json:"serveraImage"`
-	Collation    string           `json:"collation"`   // e.g. C.UTF-8 (builtin), en_US.utf8
-	CodePoint    bool             `json:"codePoint"`   // sorts by code point (builtin or C, or any locale on Alpine's musl)
-	KeepLocale   string           `json:"keepLocale"`  // a libc locale a rebuild can keep, else ""
-	SizeBytes    int64            `json:"sizeBytes"`   // every database
-	FreeBytes    int64            `json:"freeBytes"`   // on the volume
-	NeedBytes    int64            `json:"needBytes"`   // free space a rebuild needs
-	Targets      []string         `json:"targets"`     // majors it can be rebuilt to
-	UpdateImage  string           `json:"updateImage"` // a newer Servera image of the same major, else ""
-	Rebuild      *Rebuild         `json:"rebuild"`     // the open rebuild, or the last one
+	Collation    string           `json:"collation"`                // e.g. C.UTF-8 (builtin), en_US.utf8
+	CodePoint    bool             `json:"codePoint"`                // sorts by code point (builtin or C, or any locale on Alpine's musl)
+	KeepLocale   string           `json:"keepLocale"`               // a libc locale a rebuild can keep, else ""
+	SizeBytes    int64            `json:"sizeBytes"`                // every database
+	FreeBytes    int64            `json:"freeBytes"`                // on the volume
+	NeedBytes    int64            `json:"needBytes"`                // free space a rebuild needs
+	Targets      []string         `json:"targets" nullable:"false"` // majors it can be rebuilt to
+	UpdateImage  string           `json:"updateImage"`              // a newer Servera image of the same major, else ""
+	Rebuild      *Rebuild         `json:"rebuild"`                  // the open rebuild, or the last one
 	PGData       string           `json:"pgdata"`
 }
 
@@ -252,16 +252,22 @@ func olderMinor(imageVersion, dbVersion string) (bool, string) {
 
 // ---- starting a rebuild ----------------------------------------------------------------------
 
-type rebuildInput struct {
-	Version   string `json:"version"`   // the major to run, e.g. "18"
-	Collation string `json:"collation"` // "codepoint" (default) or "keep"
+type dbRebuildRequest struct {
+	serviceEnvParams
+	Version   string `json:"version,omitempty"`                          // the major to run, e.g. "18"
+	Collation string `json:"collation,omitempty" enum:"codepoint,keep,"` // "codepoint" (default) or "keep"
 	// Image is a custom image to rebuild onto instead of Servera's (ADR 0027): its own major
 	// decides, and Version, when given, must match it.
-	Image string `json:"image"`
+	Image string `json:"image,omitempty"`
 }
 
 // GET /services/{id}/database/version
-func (s *Server) dbVersion(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbVersion(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if t.engine == "mysql" {
 		info, err := s.mysqlVersionInfo(r.Context(), t)
 		if err != nil {
@@ -293,12 +299,17 @@ func (s *Server) dbVersion(w http.ResponseWriter, r *http.Request, t *dbTarget) 
 }
 
 // POST /services/{id}/database/rebuild
-func (s *Server) dbRebuild(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbRebuild(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := needEngine(t, "postgres"); err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in rebuildInput
+	var in dbRebuildRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
@@ -313,7 +324,7 @@ func (s *Server) dbRebuild(w http.ResponseWriter, r *http.Request, t *dbTarget) 
 	writeJSON(w, http.StatusAccepted, rb)
 }
 
-func (s *Server) startRebuild(ctx context.Context, t *dbTarget, in rebuildInput, by *uuid.UUID) (Rebuild, error) {
+func (s *Server) startRebuild(ctx context.Context, t *dbTarget, in dbRebuildRequest, by *uuid.UUID) (Rebuild, error) {
 	if t.sv.StandbyOf != nil {
 		return Rebuild{}, conflictError{errors.New("a standby is rebuilt from its database, not on its own")}
 	}
@@ -686,7 +697,12 @@ func (s *Server) pgRemoveDir(ctx context.Context, t *dbTarget, dir string) {
 // ---- Roll Back and Finish -------------------------------------------------------------------
 
 // POST /services/{id}/database/rebuild/rollback
-func (s *Server) dbRebuildRollback(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbRebuildRollback(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	rb, err := s.store.LatestRebuild(r.Context(), t.sv.ID, t.env.ID)
 	if err != nil || rb.Status != "switched" {
 		s.fail(w, conflictError{errors.New("there is no rebuild to roll back")})
@@ -713,7 +729,12 @@ func (s *Server) dbRebuildRollback(w http.ResponseWriter, r *http.Request, t *db
 }
 
 // POST /services/{id}/database/rebuild/finish
-func (s *Server) dbRebuildFinish(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbRebuildFinish(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	rb, err := s.store.LatestRebuild(r.Context(), t.sv.ID, t.env.ID)
 	if err != nil || rb.Status != "switched" || rb.Step != "" {
 		s.fail(w, conflictError{errors.New("there is no rebuild to finish")})
@@ -732,7 +753,12 @@ func (s *Server) dbRebuildFinish(w http.ResponseWriter, r *http.Request, t *dbTa
 
 // POST /services/{id}/database/update-image: a newer Servera image of the same major, as a change
 // to deploy.
-func (s *Server) dbUpdateImage(w http.ResponseWriter, r *http.Request, t *dbTarget) {
+func (s *Server) dbUpdateImage(w http.ResponseWriter, r *http.Request) {
+	t, err := s.dbTarget(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if t.engine == "mysql" {
 		s.mysqlUpgradeImage(w, r, t)
 		return
@@ -762,7 +788,7 @@ func (s *Server) dbUpdateImage(w http.ResponseWriter, r *http.Request, t *dbTarg
 		return
 	}
 	s.audit(r, &t.sv.ProjectID, "database.update_image", "service", &t.sv.ID, map[string]string{"image": info.UpdateImage})
-	writeJSON(w, http.StatusOK, map[string]string{"image": info.UpdateImage})
+	writeJSON(w, http.StatusOK, dbUpdateImageResponse{Image: info.UpdateImage})
 }
 
 // recoverRebuilds runs at start: a rebuild that was copying when the server stopped did not

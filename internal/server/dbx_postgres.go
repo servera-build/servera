@@ -90,10 +90,15 @@ func sections(out string) map[string]string {
 
 // ResultSet is a query's result: column names and rows of text values (nil is NULL).
 type ResultSet struct {
-	Columns []string    `json:"columns"`
-	Rows    [][]*string `json:"rows"`
+	Columns []string `json:"columns" nullable:"false"`
+	resultRows
+}
+
+// resultRows is shared by query results and table pages, which describe columns differently.
+type resultRows struct {
+	Rows [][]*string `json:"rows" nullable:"false"`
 	// Cut lists the cells shortened to cellLimit characters, as [row, column].
-	Cut       [][2]int `json:"cut"`
+	Cut       [][2]int `json:"cut" nullable:"false"`
 	Truncated bool     `json:"truncated"` // the output was longer than the browser takes
 	// Status is the command tag of a statement that returns no rows ("UPDATE 3").
 	Status string `json:"status,omitempty"`
@@ -103,7 +108,7 @@ var commandTag = regexp.MustCompile(`^[A-Z]+( [A-Z]+)*( \d+)*$`)
 
 // parseCSV reads psql's CSV output: a header and rows, or a lone command tag.
 func parseCSV(out string, limit int) (*ResultSet, error) {
-	rs := &ResultSet{Columns: []string{}, Rows: [][]*string{}, Cut: [][2]int{}}
+	rs := &ResultSet{Columns: []string{}, resultRows: resultRows{Rows: [][]*string{}, Cut: [][2]int{}}}
 	trimmed := strings.TrimSpace(out)
 	if trimmed == "" {
 		return rs, nil
@@ -146,7 +151,7 @@ func parseCSV(out string, limit int) (*ResultSet, error) {
 type pgTable struct {
 	Schema   string `json:"schema"`
 	Name     string `json:"name"`
-	Kind     string `json:"kind"`     // table | partitioned | view | materialized | foreign
+	Kind     string `json:"kind" enum:"table,partitioned,view,materialized,foreign"`
 	Estimate int64  `json:"estimate"` // rows, from the planner's statistics (-1: never analyzed)
 	Bytes    int64  `json:"bytes"`
 	HasPK    bool   `json:"hasPk"`
@@ -183,8 +188,8 @@ type pgColumn struct {
 
 // RowsPage is one page of a table with what the grid needs to show and edit it.
 type RowsPage struct {
-	Columns []pgColumn `json:"columns"`
-	ResultSet
+	Columns []pgColumn `json:"columns" nullable:"false"`
+	resultRows
 	// Total is the number of rows that match; Exact is false when counting took too long and
 	// Total is the planner's estimate.
 	Total int64 `json:"total"`
@@ -330,7 +335,7 @@ commit;
 		return nil, err
 	}
 	rs.Truncated = truncated
-	page := &RowsPage{Columns: cols, ResultSet: *rs}
+	page := &RowsPage{Columns: cols, resultRows: rs.resultRows}
 	if n, err := parseInt64(sec["count"]); err == nil {
 		page.Total, page.Exact = n, true
 	} else if ts, err := s.pgTables(ctx, t); err == nil {
@@ -414,7 +419,7 @@ func (s *Server) pgQuery(ctx context.Context, t *dbTarget, sql string, write boo
 // RowChange is one edit from the grid: a row (by its primary key) updated or deleted, or a new
 // row. A nil value is NULL.
 type RowChange struct {
-	Op     string             `json:"op"` // update | delete | insert
+	Op     string             `json:"op" enum:"update,delete,insert"`
 	Key    map[string]string  `json:"key,omitempty"`
 	Values map[string]*string `json:"values,omitempty"`
 }
@@ -555,19 +560,19 @@ type PGHealth struct {
 		IdxScans    int64   `json:"idxScans"`
 		LastVacuum  *string `json:"lastVacuum"`
 		LastAnalyze *string `json:"lastAnalyze"`
-	} `json:"tables"`
+	} `json:"tables" nullable:"false"`
 	UnusedIndexes []struct {
 		Schema string `json:"schema"`
 		Name   string `json:"name"`
 		Table  string `json:"table"`
 		Bytes  int64  `json:"bytes"`
-	} `json:"unusedIndexes"`
+	} `json:"unusedIndexes" nullable:"false"`
 	LongQueries []struct {
 		PID     int    `json:"pid"`
 		Seconds int64  `json:"seconds"`
 		State   string `json:"state"`
 		Query   string `json:"query"`
-	} `json:"longQueries"`
+	} `json:"longQueries" nullable:"false"`
 	// Statements are the queries that took the most time (pg_stat_statements), when available.
 	Statements []struct {
 		Query   string  `json:"query"`
@@ -576,12 +581,12 @@ type PGHealth struct {
 		MeanMS  float64 `json:"meanMs"`
 		Rows    int64   `json:"rows"`
 	} `json:"statements"`
-	Findings []Finding `json:"findings"`
+	Findings []Finding `json:"findings" nullable:"false"`
 }
 
 // Finding is one verdict of a health check, in words, with what to do about it.
 type Finding struct {
-	Level  string `json:"level"` // good | info | warning | critical
+	Level  string `json:"level" enum:"good,info,warning,critical"`
 	Title  string `json:"title"`
 	Detail string `json:"detail,omitempty"`
 	// Action is what the dashboard offers: vacuum, enable-statements, cancel:<pid>, …

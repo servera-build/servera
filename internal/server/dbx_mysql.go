@@ -461,17 +461,13 @@ func (s *Server) myRows(ctx context.Context, t *dbTarget, q rowsQuery) (*RowsPag
 	if err != nil {
 		return nil, err
 	}
-	rs := ResultSet{Columns: []string{}, Rows: [][]*string{}, Cut: [][2]int{}, Truncated: truncated}
-	for _, c := range cols {
-		rs.Columns = append(rs.Columns, c.Name)
-	}
+	page := &RowsPage{resultRows: resultRows{Rows: [][]*string{}, Cut: [][2]int{}, Truncated: truncated}}
 	if len(sets) > 0 {
-		rs.Rows = sets[len(sets)-1].Rows
+		page.Rows = sets[len(sets)-1].Rows
 	}
 	if !q.Full {
-		cutCells(&rs, cellLimit)
+		cutCells(&page.resultRows, cellLimit)
 	}
-	page := &RowsPage{ResultSet: rs}
 	for _, c := range cols {
 		page.Columns = append(page.Columns, c.pgColumn)
 	}
@@ -501,7 +497,7 @@ func (s *Server) myRows(ctx context.Context, t *dbTarget, q rowsQuery) (*RowsPag
 }
 
 // cutCells shortens long values on a page; the row's detail reads them whole.
-func cutCells(rs *ResultSet, limit int) {
+func cutCells(rs *resultRows, limit int) {
 	for i, row := range rs.Rows {
 		for j, v := range row {
 			if v != nil && utf8.RuneCountInString(*v) > limit {
@@ -653,7 +649,7 @@ func (s *Server) myQuery(ctx context.Context, t *dbTarget, sql string, write boo
 		}
 		return nil, err
 	}
-	rs := &ResultSet{Columns: []string{}, Rows: [][]*string{}, Cut: [][2]int{}, Truncated: truncated}
+	rs := &ResultSet{Columns: []string{}, resultRows: resultRows{Rows: [][]*string{}, Cut: [][2]int{}, Truncated: truncated}}
 	mark := -1
 	for i, set := range sets {
 		if len(set.Columns) == 1 && set.Columns[0] == mysqlMark {
@@ -675,7 +671,7 @@ func (s *Server) myQuery(ctx context.Context, t *dbTarget, sql string, write boo
 			rs.Status = "OK"
 		}
 	}
-	cutCells(rs, cellLimit)
+	cutCells(&rs.resultRows, cellLimit)
 	return rs, nil
 }
 

@@ -30,7 +30,7 @@ type RestoreDrill struct {
 	EnvironmentID uuid.UUID  `json:"environmentId"`
 	BackupID      *uuid.UUID `json:"backupId"`
 	Trigger       string     `json:"trigger"`
-	Status        string     `json:"status"`
+	Status        string     `json:"status" enum:"running,succeeded,failed"`
 	Detail        string     `json:"detail"`
 	Source        string     `json:"source"`
 	Tables        int        `json:"tables"`
@@ -212,7 +212,7 @@ func (s *Server) scheduleDrills(ctx context.Context) {
 // ---- API ----------------------------------------------------------------------------------------
 
 func (s *Server) listDrills(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "viewer", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -225,9 +225,13 @@ func (s *Server) listDrills(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ds)
 }
 
+type drillAccepted struct {
+	Status string `json:"status" enum:"running"`
+}
+
 // POST /services/{id}/backups/drills?environment=&wait=true
 func (s *Server) createDrill(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -239,7 +243,7 @@ func (s *Server) createDrill(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, &sv.ProjectID, "backup.drill", "service", &sv.ID, nil)
 	if r.URL.Query().Get("wait") != "true" {
 		go func() { _, _ = s.runRestoreDrill(context.Background(), sv.ID, env.ID, "manual") }()
-		writeJSON(w, http.StatusAccepted, map[string]string{"status": "running"})
+		writeJSON(w, http.StatusAccepted, drillAccepted{Status: "running"})
 		return
 	}
 	d, err := s.runRestoreDrill(context.WithoutCancel(r.Context()), sv.ID, env.ID, "manual")

@@ -110,9 +110,24 @@ func (s *Server) nodeNames(ctx context.Context) map[uuid.UUID]string {
 	return names
 }
 
-// GET /services/{id}/http-logs?environment=&limit=&since=&until=&method=&status=&path=&requestId=
+type httpLogsRequest struct {
+	serviceEnvParams
+	Limit     int    `query:"limit" json:"-" minimum:"1" maximum:"5000" default:"200" description:"A limit outside 1-5000 gives the default."`
+	Since     string `query:"since" json:"-" description:"An RFC 3339 timestamp or a duration ago, like 30m."`
+	Until     string `query:"until" json:"-" description:"An RFC 3339 timestamp or a duration ago, like 5m."`
+	Method    string `query:"method" json:"-"`
+	Status    string `query:"status" json:"-" description:"A status code or filter like 404, 5xx, >=400, <500, or 500..599."`
+	Path      string `query:"path" json:"-" description:"A substring of the request URI."`
+	RequestID string `query:"requestId" json:"-"`
+}
+
+type HTTPLogs struct {
+	Entries  []protocol.HTTPLogEntry `json:"entries" nullable:"false"`
+	Warnings []string                `json:"warnings"`
+}
+
 func (s *Server) httpLogs(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "viewer", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -155,7 +170,7 @@ func (s *Server) httpLogs(w http.ResponseWriter, r *http.Request) {
 	if len(entries) > req.Limit {
 		entries = entries[:req.Limit]
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "warnings": problems})
+	writeJSON(w, http.StatusOK, HTTPLogs{Entries: entries, Warnings: problems})
 }
 
 // HTTPMetricPoint is one step of the merged metrics series.
@@ -260,9 +275,22 @@ func mergeHTTPMetrics(buckets []protocol.HTTPMetricBucket, since time.Time, step
 	return summary, points
 }
 
-// GET /services/{id}/http-metrics?environment=&since=1h&step=1m
+type httpMetricsRequest struct {
+	serviceEnvParams
+	Since string `query:"since" json:"-" default:"1h" description:"An RFC 3339 timestamp or a duration ago, like 30m. Limited to 24 hours of history."`
+	Step  string `query:"step" json:"-" description:"A duration of at least 1m. Defaults to 1m for up to three hours of history and 5m for longer windows."`
+}
+
+type HTTPMetrics struct {
+	Since    time.Time         `json:"since"`
+	Step     string            `json:"step"`
+	Summary  HTTPMetricPoint   `json:"summary"`
+	Points   []HTTPMetricPoint `json:"points"`
+	Warnings []string          `json:"warnings"`
+}
+
 func (s *Server) httpMetrics(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "viewer", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -293,5 +321,5 @@ func (s *Server) httpMetrics(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	summary, points := mergeHTTPMetrics(all, since, step, time.Now())
-	writeJSON(w, http.StatusOK, map[string]any{"since": since, "step": step.String(), "summary": summary, "points": points, "warnings": problems})
+	writeJSON(w, http.StatusOK, HTTPMetrics{Since: since, Step: step.String(), Summary: summary, Points: points, Warnings: problems})
 }

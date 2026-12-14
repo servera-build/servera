@@ -1277,7 +1277,7 @@ function PasswordSetting({ ctx }: { ctx: ServicePanelContext }) {
             <span className={cn('size-2 rounded-full', r.status === 'failed' ? 'bg-danger' : r.status === 'running' ? 'bg-warning animate-pulse-dot' : 'bg-success')} />
             Last rotation {r.status === 'running' ? 'running' : r.status} · {relativeTime(r.startedAt)}
           </p>
-          {r.steps.length > 0 && <p className="mt-1 text-caption text-fg-muted">{r.steps.join(' · ')}</p>}
+          {!!r.steps?.length && <p className="mt-1 text-caption text-fg-muted">{r.steps.join(' · ')}</p>}
           {r.error && <p className="mt-1 text-caption text-danger">{r.error}</p>}
         </div>
       )}

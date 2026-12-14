@@ -14,22 +14,37 @@ import (
 // deploy (docs/design/experience.md, "Change"). Names only, never values.
 type ServiceChanges struct {
 	DeploymentID *uuid.UUID       `json:"deploymentId"`
-	Variables    []VariableChange `json:"variables"`
-	Shared       []VariableChange `json:"shared"`
-	// Settings lists the changed sections: source, build, deploy, networking.
-	Settings []string `json:"settings"`
+	Variables    []VariableChange `json:"variables" nullable:"false"`
+	Shared       []VariableChange `json:"shared" nullable:"false"`
+	// Settings lists the changed sections.
+	Settings []serviceChangeSection `json:"settings" nullable:"false"`
 	// VariablesRestorable: the deployment kept a snapshot, so variable changes can be discarded.
 	VariablesRestorable bool `json:"variablesRestorable"`
 }
 
-// settingsSections are the parts of a service's configuration a deploy applies.
-var settingsSections = []string{"source", "build", "deploy", "networking"}
+type serviceChangeSection string
 
-func configSections(c any) map[string]string {
+const (
+	changeSource     serviceChangeSection = "source"
+	changeBuild      serviceChangeSection = "build"
+	changeDeploy     serviceChangeSection = "deploy"
+	changeNetworking serviceChangeSection = "networking"
+	changeDatabase   serviceChangeSection = "database"
+	changeBackup     serviceChangeSection = "backup"
+)
+
+func (serviceChangeSection) Enum() []any {
+	return []any{changeSource, changeBuild, changeDeploy, changeNetworking, changeDatabase, changeBackup}
+}
+
+// settingsSections are the parts of a service's configuration restored by discarding changes.
+var settingsSections = []serviceChangeSection{changeSource, changeBuild, changeDeploy, changeNetworking}
+
+func configSections(c any) map[serviceChangeSection]string {
 	raw, _ := json.Marshal(c)
-	var m map[string]json.RawMessage
+	var m map[serviceChangeSection]json.RawMessage
 	_ = json.Unmarshal(raw, &m)
-	out := map[string]string{}
+	out := map[serviceChangeSection]string{}
 	for _, k := range settingsSections {
 		out[k] = string(m[k])
 	}
@@ -51,7 +66,7 @@ func (s *Server) pendingDeployment(ctx context.Context, serviceID, envID uuid.UU
 }
 
 func (s *Server) serviceChanges(ctx context.Context, sv Service, envID uuid.UUID) (ServiceChanges, *VariablesSnapshot, error) {
-	out := ServiceChanges{Variables: []VariableChange{}, Shared: []VariableChange{}, Settings: []string{}}
+	out := ServiceChanges{Variables: []VariableChange{}, Shared: []VariableChange{}, Settings: []serviceChangeSection{}}
 	dep, err := s.pendingDeployment(ctx, sv.ID, envID)
 	if err != nil || dep == nil || sv.Kind == "bucket" {
 		return out, nil, err
@@ -75,11 +90,11 @@ func (s *Server) serviceChanges(ctx context.Context, sv Service, envID uuid.UUID
 	}
 	// Declared extensions need a deploy only when the libraries loaded at start change (ADR 0027).
 	if !slices.Equal(pgPreloads(inst.Config), pgPreloads(base)) {
-		out.Settings = append(out.Settings, "database")
+		out.Settings = append(out.Settings, changeDatabase)
 	}
 	// Turning point-in-time recovery on or off changes the start command (ADR 0047).
 	if engineOf(sv.Template) == "postgres" && inst.Config.Backup.PITROn() != base.Backup.PITROn() {
-		out.Settings = append(out.Settings, "backup")
+		out.Settings = append(out.Settings, changeBackup)
 	}
 	vars, err := s.store.ListVariables(ctx, envID, nil, true)
 	if err != nil {
@@ -112,7 +127,7 @@ func (s *Server) serviceChanges(ctx context.Context, sv Service, envID uuid.UUID
 }
 
 func (s *Server) getServiceChanges(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -125,18 +140,21 @@ func (s *Server) getServiceChanges(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+type discardServiceChangesRequest struct {
+	serviceEnvParams
+	Variables *bool `json:"variables,omitempty" default:"true"`
+	Settings  *bool `json:"settings,omitempty" default:"true"`
+}
+
 // discardServiceChanges puts a service's own variables and its settings back to what its
 // deployment uses. Shared variables are left alone: they belong to every service.
 func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	in := struct {
-		Variables *bool `json:"variables"`
-		Settings  *bool `json:"settings"`
-	}{}
+	var in discardServiceChangesRequest
 	if r.ContentLength != 0 {
 		if err := decode(r, &in); err != nil {
 			s.fail(w, err)

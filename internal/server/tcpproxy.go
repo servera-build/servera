@@ -39,7 +39,7 @@ type TCPProxy struct {
 	Domain string `json:"domain"`
 	// Protocol is filled in by the API: the database protocol the proxy speaks TLS for, or ""
 	// for a raw TCP proxy, which forwards bytes as they come.
-	Protocol string `json:"protocol"`
+	Protocol string `json:"protocol" enum:"postgres,mysql,redis,mongo," description:"The database protocol the proxy speaks TLS for. Empty for raw TCP."`
 }
 
 const tcpProxyCols = `id,service_id,environment_id,application_port,public_port,created_at,require_tls`
@@ -252,7 +252,7 @@ func (s *Server) planTCPProxies(ctx context.Context, plan []planDeployment, node
 // ---- API ------------------------------------------------------------------------------------
 
 func (s *Server) listTCPProxies(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "viewer", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -276,15 +276,18 @@ func (s *Server) listTCPProxies(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+type createTCPProxyRequest struct {
+	serviceEnvParams
+	ApplicationPort int `json:"applicationPort,omitempty" minimum:"0" maximum:"65535" description:"The service port. For a service template, zero or omission uses its default port."`
+}
+
 func (s *Server) createTCPProxy(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in struct {
-		ApplicationPort int `json:"applicationPort"`
-	}
+	var in createTCPProxyRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return

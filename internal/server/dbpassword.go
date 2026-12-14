@@ -35,7 +35,7 @@ import (
 type passwordRotation struct {
 	ID          uuid.UUID  `json:"id"`
 	ServiceID   uuid.UUID  `json:"serviceId"`
-	Status      string     `json:"status"` // running | succeeded | failed
+	Status      string     `json:"status" enum:"running,succeeded,failed"`
 	Steps       []string   `json:"steps"`
 	Error       string     `json:"error,omitempty"`
 	Redeployed  []string   `json:"redeployed"`
@@ -173,7 +173,7 @@ func (s *Server) redeployActive(ctx context.Context, serviceID, envID uuid.UUID,
 
 // POST /services/{id}/database/reset-password?environment=
 func (s *Server) resetDatabasePassword(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "admin", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -354,7 +354,7 @@ func (s *Server) rotatePassword(ctx context.Context, sv Service, env Environment
 
 // GET /services/{id}/database/password-rotation?environment=
 func (s *Server) passwordRotationStatus(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "viewer", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return

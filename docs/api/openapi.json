@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Servera API",
-    "description": "The routes described so far (ADR 0046). Each operation's x-servera-access is the least project role that may call it.",
+    "description": "The routes described so far (ADR 0046). Each operation's x-servera-access is public or the least project role that may call it.",
     "version": "v1"
   },
   "servers": [
@@ -166,6 +166,35 @@
         "x-servera-access": "member"
       }
     },
+    "/openapi.json": {
+      "get": {
+        "description": "The OpenAPI 3.1 document for this version of Servera.",
+        "operationId": "getOpenAPI",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAPISpec"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "public"
+      }
+    },
     "/projects/{projectID}/services": {
       "post": {
         "description": "A database or a bucket is deployed at once in every environment; an app when deploy is true.",
@@ -188,7 +217,8 @@
                 "$ref": "#/components/schemas/CreateServiceRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "default": {
@@ -275,7 +305,8 @@
                 "$ref": "#/components/schemas/DeleteServiceRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "default": {
@@ -315,7 +346,8 @@
                 "$ref": "#/components/schemas/UpdateServiceRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "default": {
@@ -334,6 +366,606 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Service"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/backups": {
+      "get": {
+        "description": "",
+        "operationId": "listBackups",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Backup"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      },
+      "post": {
+        "description": "Starts a background backup, or returns the completed backup with wait=true.",
+        "operationId": "createBackup",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Set to true to wait for the result instead of starting background work.",
+            "schema": {
+              "description": "Set to true to wait for the result instead of starting background work.",
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/backups/drills": {
+      "get": {
+        "description": "",
+        "operationId": "listDrills",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestoreDrill"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      },
+      "post": {
+        "description": "Starts a restore drill in the background. With wait=true, waits for the drill record.",
+        "operationId": "createDrill",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Set to true to wait for the result instead of starting background work.",
+            "schema": {
+              "description": "Set to true to wait for the result instead of starting background work.",
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreDrill"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrillAccepted"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/base-backups": {
+      "post": {
+        "description": "Starts a Postgres base backup in the background. With wait=true, waits for the backup record.",
+        "operationId": "createBaseBackup",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Set to true to wait for the result instead of starting background work.",
+            "schema": {
+              "description": "Set to true to wait for the result instead of starting background work.",
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/bucket": {
+      "get": {
+        "description": "Credentials are returned only to project members and admins.",
+        "operationId": "getBucket",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BucketInfo"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      }
+    },
+    "/services/{serviceID}/bucket/credentials": {
+      "post": {
+        "description": "",
+        "operationId": "resetBucketCredentials",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetBucketCredentialsResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/bucket/mirror": {
+      "post": {
+        "description": "",
+        "operationId": "mirrorBucketNow",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MirrorStats"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/bucket/restore": {
+      "post": {
+        "description": "",
+        "operationId": "restoreBucketNow",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted"
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/changes": {
+      "get": {
+        "description": "",
+        "operationId": "getServiceChanges",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceChanges"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/changes/discard": {
+      "post": {
+        "description": "Restores the service's own variables and settings to their deployed values. An empty or omitted body discards both.",
+        "operationId": "discardServiceChanges",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardServiceChangesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceChanges"
                 }
               }
             }
@@ -420,7 +1052,8 @@
                 "$ref": "#/components/schemas/PutConfigRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "default": {
@@ -439,6 +1072,1357 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ServiceConfig"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/cron/run": {
+      "post": {
+        "description": "",
+        "operationId": "runCronNow",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCronResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/database/actions": {
+      "post": {
+        "description": "",
+        "operationId": "dbAction",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DbActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DbActionResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/database/databases": {
+      "get": {
+        "description": "",
+        "operationId": "dbDatabases",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/database/document": {
+      "get": {
+        "description": "",
+        "operationId": "dbDocument",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "table",
+            "in": "query",
+            "description": "Collection as database.collection.",
+            "required": true,
+            "schema": {
+              "description": "Collection as database.collection.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "description": "Document _id as Extended JSON.",
+            "required": true,
+            "schema": {
+              "description": "Document _id as Extended JSON.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MongoDocumentResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/database/documents": {
+      "get": {
+        "description": "",
+        "operationId": "dbDocuments",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "table",
+            "in": "query",
+            "description": "Collection as database.collection.",
+            "required": true,
+            "schema": {
+              "description": "Collection as database.collection.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "description": "MongoDB filter expression.",
+            "schema": {
+              "description": "MongoDB filter expression.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "MongoDB sort expression.",
+            "schema": {
+              "description": "MongoDB sort expression.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MongoPage"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      },
+      "post": {
+        "description": "",
+        "operationId": "dbWriteDocument",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DbWriteDocumentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DbWriteDocumentResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/database/extensions": {
+      "get": {
+        "description": "",
+        "operationId": "dbExtensions",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PgExtension"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      },
+      "post": {
+        "description": "",
+        "operationId": "dbSetExtension",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DbSetExtensionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DbActionResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/database/health": {
+      "get": {
+        "description": "The health report depends on the database engine.",
+        "operationId": "dbHealth",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DbHealthResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/database/key": {
+      "get": {
+        "description": "",
+        "operationId": "dbKey",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "description": "Hex-encoded key bytes.",
+            "required": true,
+            "schema": {
+              "description": "Hex-encoded key bytes.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedisKeyDetail"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      },
+      "post": {
+        "description": "",
+        "operationId": "dbWriteKey",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DbWriteKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/database/keys": {
+      "get": {
+        "description": "",
+        "operationId": "dbKeys",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pattern",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedisKeys"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/database/password-rotation": {
+      "get": {
+        "description": "",
+        "operationId": "passwordRotationStatus",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordRotation"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      }
+    },
+    "/services/{serviceID}/database/query": {
+      "post": {
+        "description": "The result shape depends on the database engine. Enabling writes needs the project's admin.",
+        "operationId": "dbQuery",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DbQueryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DbQueryResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/database/rebuild": {
+      "post": {
+        "description": "",
+        "operationId": "dbRebuild",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DbRebuildRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rebuild"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/database/rebuild/finish": {
+      "post": {
+        "description": "",
+        "operationId": "dbRebuildFinish",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rebuild"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/database/rebuild/rollback": {
+      "post": {
+        "description": "",
+        "operationId": "dbRebuildRollback",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rebuild"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/database/reset-password": {
+      "post": {
+        "description": "",
+        "operationId": "resetDatabasePassword",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordRotation"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/database/rows": {
+      "get": {
+        "description": "",
+        "operationId": "dbRows",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "table",
+            "in": "query",
+            "description": "Table as schema.name.",
+            "required": true,
+            "schema": {
+              "description": "Table as schema.name.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Column to sort by.",
+            "schema": {
+              "description": "Column to sort by.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "desc",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "full",
+            "in": "query",
+            "description": "Return full cell values.",
+            "schema": {
+              "description": "Return full cell values.",
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "filters",
+            "in": "query",
+            "description": "JSON array of filters with c (column), op (eq, neq, contains, gt, lt, null or notnull) and optional v (value).",
+            "schema": {
+              "description": "JSON array of filters with c (column), op (eq, neq, contains, gt, lt, null or notnull) and optional v (value).",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowsPage"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      },
+      "post": {
+        "description": "",
+        "operationId": "dbApplyRows",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DbApplyRowsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DbApplyRowsResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/database/tables": {
+      "get": {
+        "description": "",
+        "operationId": "dbTables",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PgTable"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/database/update-image": {
+      "post": {
+        "description": "Stages a database image change for the next deploy. MySQL and MariaDB require a version in the body.",
+        "operationId": "dbUpdateImage",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DbUpdateImageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DbUpdateImageResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/database/version": {
+      "get": {
+        "description": "The version and upgrade information depends on the database engine.",
+        "operationId": "dbVersion",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DbVersionResponse"
                 }
               }
             }
@@ -566,10 +2550,1471 @@
         },
         "x-servera-access": "member"
       }
+    },
+    "/services/{serviceID}/domains": {
+      "get": {
+        "description": "",
+        "operationId": "listDomains",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Domain"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      },
+      "post": {
+        "description": "Choosing a custom hostname under the installation's base domain requires an instance admin.",
+        "operationId": "createDomain",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDomainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domain"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/http-logs": {
+      "get": {
+        "description": "",
+        "operationId": "httpLogs",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "A limit outside 1-5000 gives the default.",
+            "schema": {
+              "default": 200,
+              "description": "A limit outside 1-5000 gives the default.",
+              "maximum": 5000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "An RFC 3339 timestamp or a duration ago, like 30m.",
+            "schema": {
+              "description": "An RFC 3339 timestamp or a duration ago, like 30m.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "An RFC 3339 timestamp or a duration ago, like 5m.",
+            "schema": {
+              "description": "An RFC 3339 timestamp or a duration ago, like 5m.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "A status code or filter like 404, 5xx, \u003e=400, \u003c500, or 500..599.",
+            "schema": {
+              "description": "A status code or filter like 404, 5xx, \u003e=400, \u003c500, or 500..599.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A substring of the request URI.",
+            "schema": {
+              "description": "A substring of the request URI.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPLogs"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      }
+    },
+    "/services/{serviceID}/http-metrics": {
+      "get": {
+        "description": "",
+        "operationId": "httpMetrics",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "An RFC 3339 timestamp or a duration ago, like 30m. Limited to 24 hours of history.",
+            "schema": {
+              "default": "1h",
+              "description": "An RFC 3339 timestamp or a duration ago, like 30m. Limited to 24 hours of history.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "step",
+            "in": "query",
+            "description": "A duration of at least 1m. Defaults to 1m for up to three hours of history and 5m for longer windows.",
+            "schema": {
+              "description": "A duration of at least 1m. Defaults to 1m for up to three hours of history and 5m for longer windows.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPMetrics"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      }
+    },
+    "/services/{serviceID}/image-update": {
+      "post": {
+        "description": "Updating a database image requires the project's admin.",
+        "operationId": "applyImageUpdate",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deployment"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/import-data": {
+      "post": {
+        "description": "Replaces the database with a copy from a connection URL after taking a safety backup.",
+        "operationId": "importData",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportDataRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportDBResult"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/metrics": {
+      "get": {
+        "description": "",
+        "operationId": "serviceMetrics",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "An RFC 3339 timestamp or a duration ago, like 24h. Limited to seven days of history.",
+            "schema": {
+              "default": "1h",
+              "description": "An RFC 3339 timestamp or a duration ago, like 24h. Limited to seven days of history.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricSeries"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      }
+    },
+    "/services/{serviceID}/monitors": {
+      "get": {
+        "description": "",
+        "operationId": "listMonitors",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListMonitorsResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      },
+      "post": {
+        "description": "",
+        "operationId": "createMonitor",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMonitorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Monitor"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/move": {
+      "post": {
+        "description": "Moving to a node that takes no new services requires an instance admin.",
+        "operationId": "moveService",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveServiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveServiceResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/pitr": {
+      "post": {
+        "description": "Restores a database into a new service at the requested time.",
+        "operationId": "pitr",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PitrRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Service"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/recovery": {
+      "get": {
+        "description": "",
+        "operationId": "recoveryInfo",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryInfo"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      }
+    },
+    "/services/{serviceID}/standby": {
+      "get": {
+        "description": "",
+        "operationId": "getStandby",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandbyStatus"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      },
+      "post": {
+        "description": "Also requires an instance admin.",
+        "operationId": "addStandby",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddStandbyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandbyStatus"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      },
+      "delete": {
+        "description": "Also requires an instance admin.",
+        "operationId": "removeStandby",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandbyStatus"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/standby/promote": {
+      "post": {
+        "description": "Also requires an instance admin. Promotion is refused while the primary is connected.",
+        "operationId": "promoteStandby",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoteStandbyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PromoteStandbyResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/standby/takeover": {
+      "post": {
+        "description": "Also requires an instance admin.",
+        "operationId": "setTakeover",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTakeoverRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandbyStatus"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/services/{serviceID}/tcp-proxies": {
+      "get": {
+        "description": "",
+        "operationId": "listTCPProxies",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TCPProxy"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      },
+      "post": {
+        "description": "",
+        "operationId": "createTCPProxy",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTCPProxyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TCPProxy"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/uploads": {
+      "post": {
+        "description": "Queues a source deployment from a gzipped tar archive up to 1 GiB.",
+        "operationId": "createUpload",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Content-SHA256",
+            "in": "header",
+            "description": "Hex-encoded SHA-256 checksum of the uploaded archive.",
+            "schema": {
+              "description": "Hex-encoded SHA-256 checksum of the uploaded archive.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Servera-Message",
+            "in": "header",
+            "description": "Deployment message, truncated to 200 characters.",
+            "schema": {
+              "description": "Deployment message, truncated to 200 characters.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/gzip": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deployment"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/variables": {
+      "get": {
+        "description": "",
+        "operationId": "getVariables",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceVariables"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      },
+      "patch": {
+        "description": "",
+        "operationId": "patchVariables",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchVariablesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/volumes": {
+      "get": {
+        "description": "",
+        "operationId": "listVolumes",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Volume"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      },
+      "post": {
+        "description": "",
+        "operationId": "createVolume",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVolumeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Volume"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/volumes/{volumeID}": {
+      "delete": {
+        "description": "Stops exposing the volume to the service. 409 while the service is running.",
+        "operationId": "deleteVolume",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "volumeID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "admin"
+      }
     }
   },
   "components": {
     "schemas": {
+      "AddStandbyRequest": {
+        "properties": {
+          "nodeId": {
+            "description": "When omitted, Servera selects a server for the standby.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApiError": {
         "properties": {
           "code": {
@@ -581,6 +4026,115 @@
         },
         "required": [
           "error"
+        ],
+        "type": "object"
+      },
+      "Backup": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "logical",
+              "base",
+              "volume"
+            ],
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "nodeId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "offsiteAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "offsiteDetail": {
+            "type": "string"
+          },
+          "offsiteKey": {
+            "type": "string"
+          },
+          "offsiteStatus": {
+            "enum": [
+              "none",
+              "pending",
+              "uploaded",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "statusDetail": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "serviceId",
+          "environmentId",
+          "kind",
+          "trigger",
+          "status",
+          "statusDetail",
+          "location",
+          "sizeBytes",
+          "sha256",
+          "createdAt",
+          "finishedAt",
+          "offsiteKey",
+          "offsiteStatus",
+          "offsiteDetail",
+          "offsiteAt",
+          "nodeId"
         ],
         "type": "object"
       },
@@ -607,6 +4161,93 @@
         },
         "type": "object"
       },
+      "BucketBackupInfo": {
+        "properties": {
+          "mirrorError": {
+            "type": "string"
+          },
+          "mirroredAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mirroredObjects": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "restoreDetail": {
+            "type": "string"
+          },
+          "restoreState": {
+            "enum": [
+              "running",
+              "succeeded",
+              "failed",
+              ""
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mirroredAt",
+          "mirrorError",
+          "mirroredObjects",
+          "restoreState",
+          "restoreDetail"
+        ],
+        "type": "object"
+      },
+      "BucketInfo": {
+        "properties": {
+          "accessKeyId": {
+            "description": "Available to project members and admins.",
+            "type": "string"
+          },
+          "backup": {
+            "$ref": "#/components/schemas/BucketBackupInfo",
+            "description": "The off-site copy and the last restore from it."
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "objects": {
+            "type": "integer"
+          },
+          "region": {
+            "type": "string"
+          },
+          "secretAccessKey": {
+            "description": "Available to project members and admins.",
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "urlStyle": {
+            "enum": [
+              "path"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "endpoint",
+          "region",
+          "urlStyle",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "BuildConfig": {
         "properties": {
           "buildCommand": {
@@ -631,6 +4272,90 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "CfRecord": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "proxied": {
+            "type": "boolean"
+          },
+          "ttl": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "content",
+          "proxied",
+          "ttl"
+        ],
+        "type": "object"
+      },
+      "CreateDomainRequest": {
+        "properties": {
+          "hostname": {
+            "description": "Leave empty for a Servera-generated hostname.",
+            "type": "string"
+          },
+          "targetPort": {
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CreateMonitorRequest": {
+        "properties": {
+          "comparison": {
+            "default": "above",
+            "enum": [
+              "above",
+              "below",
+              ""
+            ],
+            "type": "string"
+          },
+          "durationMinutes": {
+            "default": 5,
+            "description": "Zero uses the default duration.",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "enabled": {
+            "default": true,
+            "type": "boolean"
+          },
+          "metric": {
+            "description": "A metric from the list monitors response.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Defaults to a name using the metric, comparison and threshold.",
+            "type": "string"
+          },
+          "threshold": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric",
+          "threshold"
+        ],
         "type": "object"
       },
       "CreateServiceRequest": {
@@ -669,6 +4394,48 @@
         },
         "type": "object"
       },
+      "CreateTCPProxyRequest": {
+        "properties": {
+          "applicationPort": {
+            "description": "The service port. For a service template, zero or omission uses its default port.",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CreateVolumeRequest": {
+        "properties": {
+          "mountPath": {
+            "description": "An absolute path within the container.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mountPath"
+        ],
+        "type": "object"
+      },
+      "DNSRecord": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "value"
+        ],
+        "type": "object"
+      },
       "DatabaseConfig": {
         "properties": {
           "extensions": {
@@ -678,6 +4445,246 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "DbActionRequest": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "DbActionResponse": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "pendingDeploy": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pendingDeploy",
+          "message"
+        ],
+        "type": "object"
+      },
+      "DbApplyRowsRequest": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/RowChange"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          },
+          "table": {
+            "description": "Table as schema.name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table",
+          "changes"
+        ],
+        "type": "object"
+      },
+      "DbApplyRowsResponse": {
+        "properties": {
+          "applied": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "applied"
+        ],
+        "type": "object"
+      },
+      "DbHealthResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/PGHealth"
+          },
+          {
+            "$ref": "#/components/schemas/EngineHealth"
+          },
+          {
+            "$ref": "#/components/schemas/RedisHealth"
+          }
+        ],
+        "type": "object"
+      },
+      "DbQueryRequest": {
+        "properties": {
+          "database": {
+            "description": "Database that db refers to in a MongoDB expression.",
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "write": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "DbQueryResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ResultSet"
+          },
+          {
+            "$ref": "#/components/schemas/MongoResult"
+          },
+          {
+            "$ref": "#/components/schemas/RedisReply"
+          }
+        ],
+        "type": "object"
+      },
+      "DbRebuildRequest": {
+        "properties": {
+          "collation": {
+            "enum": [
+              "codepoint",
+              "keep",
+              ""
+            ],
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DbSetExtensionRequest": {
+        "properties": {
+          "install": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "DbUpdateImageRequest": {
+        "properties": {
+          "version": {
+            "description": "The target LTS series for MySQL or MariaDB.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
+      "DbUpdateImageResponse": {
+        "properties": {
+          "image": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "image"
+        ],
+        "type": "object"
+      },
+      "DbVersionResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/PGVersionInfo"
+          },
+          {
+            "$ref": "#/components/schemas/MySQLVersionInfo"
+          },
+          {
+            "$ref": "#/components/schemas/RedisVersionInfo"
+          }
+        ],
+        "type": "object"
+      },
+      "DbWriteDocumentRequest": {
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "insert",
+              "replace",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "table",
+          "op"
+        ],
+        "type": "object"
+      },
+      "DbWriteDocumentResponse": {
+        "properties": {
+          "id": {}
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "DbWriteKeyRequest": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "set",
+              "create",
+              "delete",
+              "expire"
+            ],
+            "type": "string"
+          },
+          "ttl": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "key"
+        ],
         "type": "object"
       },
       "DeleteServiceRequest": {
@@ -943,6 +4950,947 @@
         ],
         "type": "string"
       },
+      "DiscardServiceChangesRequest": {
+        "properties": {
+          "settings": {
+            "default": true,
+            "type": "boolean"
+          },
+          "variables": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Domain": {
+        "properties": {
+          "cloudflare": {
+            "$ref": "#/components/schemas/DomainCloudflare"
+          },
+          "cloudflareZone": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dns": {
+            "$ref": "#/components/schemas/DomainDNS"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "generated",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/DNSRecord"
+            },
+            "type": "array"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "active",
+              "error"
+            ],
+            "type": "string"
+          },
+          "statusDetail": {
+            "type": "string"
+          },
+          "targetPort": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "serviceId",
+          "environmentId",
+          "hostname",
+          "kind",
+          "targetPort",
+          "status",
+          "statusDetail",
+          "createdAt",
+          "dns"
+        ],
+        "type": "object"
+      },
+      "DomainCloudflare": {
+        "properties": {
+          "appliedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created": {
+            "items": {
+              "$ref": "#/components/schemas/CfRecord"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "previous": {
+            "items": {
+              "$ref": "#/components/schemas/CfRecord"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "zone": {
+            "type": "string"
+          },
+          "zoneId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "zoneId",
+          "appliedAt",
+          "created",
+          "previous"
+        ],
+        "type": "object"
+      },
+      "DomainDNS": {
+        "properties": {
+          "certExpiresAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checkedAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "dnsHost": {
+            "type": "string"
+          },
+          "found": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "unchecked",
+              "local",
+              "missing",
+              "elsewhere",
+              "proxied",
+              "ready",
+              "live",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "detail",
+          "found",
+          "checkedAt",
+          "certExpiresAt"
+        ],
+        "type": "object"
+      },
+      "DrillAccepted": {
+        "properties": {
+          "status": {
+            "enum": [
+              "running"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "EngineHealth": {
+        "properties": {
+          "connections": {
+            "properties": {
+              "current": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "max": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "current",
+              "max"
+            ],
+            "type": "object"
+          },
+          "engine": {
+            "enum": [
+              "mysql",
+              "mongo"
+            ],
+            "type": "string"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array"
+          },
+          "long": {
+            "items": {
+              "$ref": "#/components/schemas/LongOp"
+            },
+            "type": "array"
+          },
+          "numbers": {
+            "items": {
+              "$ref": "#/components/schemas/HealthNumber"
+            },
+            "type": "array"
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/HealthObject"
+            },
+            "type": "array"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uptimeSeconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine",
+          "version",
+          "uptimeSeconds",
+          "sizeBytes",
+          "connections",
+          "numbers",
+          "objects",
+          "long",
+          "findings"
+        ],
+        "type": "object"
+      },
+      "Finding": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "good",
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "title"
+        ],
+        "type": "object"
+      },
+      "HTTPLogEntry": {
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "clientIp": {
+            "type": "string"
+          },
+          "durationMs": {
+            "format": "double",
+            "type": "number"
+          },
+          "host": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "proto": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "userAgent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ts",
+          "host",
+          "method",
+          "path",
+          "proto",
+          "status",
+          "durationMs",
+          "bytes",
+          "clientIp"
+        ],
+        "type": "object"
+      },
+      "HTTPLogs": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/HTTPLogEntry"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "entries",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "HTTPMetricPoint": {
+        "properties": {
+          "avgMs": {
+            "format": "double",
+            "type": "number"
+          },
+          "errorRate": {
+            "format": "double",
+            "type": "number"
+          },
+          "p50Ms": {
+            "format": "double",
+            "type": "number"
+          },
+          "p95Ms": {
+            "format": "double",
+            "type": "number"
+          },
+          "p99Ms": {
+            "format": "double",
+            "type": "number"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "status2xx": {
+            "type": "integer"
+          },
+          "status3xx": {
+            "type": "integer"
+          },
+          "status4xx": {
+            "type": "integer"
+          },
+          "status5xx": {
+            "type": "integer"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ts",
+          "requests",
+          "status2xx",
+          "status3xx",
+          "status4xx",
+          "status5xx",
+          "errorRate",
+          "avgMs",
+          "p50Ms",
+          "p95Ms",
+          "p99Ms"
+        ],
+        "type": "object"
+      },
+      "HTTPMetrics": {
+        "properties": {
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/HTTPMetricPoint"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/HTTPMetricPoint"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "since",
+          "step",
+          "summary",
+          "points",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "HealthNumber": {
+        "properties": {
+          "hint": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "HealthObject": {
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hasPk": {
+            "type": "boolean"
+          },
+          "indexBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "schema": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "name",
+          "rows",
+          "bytes",
+          "indexBytes",
+          "hasPk"
+        ],
+        "type": "object"
+      },
+      "ImportCount": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "target": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "target"
+        ],
+        "type": "object"
+      },
+      "ImportDBResult": {
+        "properties": {
+          "counts": {
+            "items": {
+              "$ref": "#/components/schemas/ImportCount"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "counts"
+        ],
+        "type": "object"
+      },
+      "ImportDataRequest": {
+        "properties": {
+          "sourceUrl": {
+            "description": "Connection URL of the database to copy.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceUrl"
+        ],
+        "type": "object"
+      },
+      "ListMonitorsResponse": {
+        "properties": {
+          "metrics": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "monitors": {
+            "items": {
+              "$ref": "#/components/schemas/Monitor"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "monitors",
+          "metrics"
+        ],
+        "type": "object"
+      },
+      "LongOp": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "seconds",
+          "state",
+          "query"
+        ],
+        "type": "object"
+      },
+      "MetricPoint": {
+        "properties": {
+          "cpuPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "diskFree": {
+            "type": "integer"
+          },
+          "diskTotal": {
+            "type": "integer"
+          },
+          "load1": {
+            "type": "number"
+          },
+          "memoryBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "memoryTotal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "replicas": {
+            "type": "integer"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ts",
+          "cpuPercent",
+          "memoryBytes",
+          "memoryTotal"
+        ],
+        "type": "object"
+      },
+      "MetricSeries": {
+        "properties": {
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/MetricPoint"
+            },
+            "type": "array"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "since",
+          "step",
+          "points"
+        ],
+        "type": "object"
+      },
+      "MirrorStats": {
+        "properties": {
+          "deleted": {
+            "type": "integer"
+          },
+          "objects": {
+            "type": "integer"
+          },
+          "uploaded": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "objects",
+          "uploaded",
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "MongoDocumentResponse": {
+        "additionalProperties": {},
+        "type": "object"
+      },
+      "MongoPage": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/MongoDocumentResponse"
+            },
+            "type": "array"
+          },
+          "exact": {
+            "type": "boolean"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "documents",
+          "total",
+          "exact"
+        ],
+        "type": "object"
+      },
+      "MongoResult": {
+        "properties": {
+          "more": {
+            "type": "boolean"
+          },
+          "result": {}
+        },
+        "required": [
+          "result",
+          "more"
+        ],
+        "type": "object"
+      },
+      "Monitor": {
+        "properties": {
+          "comparison": {
+            "enum": [
+              "above",
+              "below"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lastCheckedAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastValue": {
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "metric": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "alerting"
+            ],
+            "type": "string"
+          },
+          "stateChangedAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "threshold": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "serviceId",
+          "environmentId",
+          "name",
+          "metric",
+          "comparison",
+          "threshold",
+          "durationMinutes",
+          "enabled",
+          "state",
+          "lastValue",
+          "lastCheckedAt",
+          "stateChangedAt",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "MoveServiceRequest": {
+        "properties": {
+          "nodeId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nodeId"
+        ],
+        "type": "object"
+      },
+      "MoveServiceResponse": {
+        "properties": {
+          "node": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "moving"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "node"
+        ],
+        "type": "object"
+      },
+      "MySQLRecovery": {
+        "properties": {
+          "earliest": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "latest": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "shippedAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "earliest",
+          "latest",
+          "shippedAt"
+        ],
+        "type": "object"
+      },
+      "MySQLVersionInfo": {
+        "properties": {
+          "flavor": {
+            "enum": [
+              "mysql",
+              "mariadb"
+            ],
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "support": {
+            "$ref": "#/components/schemas/Support"
+          },
+          "upgrades": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "flavor",
+          "version",
+          "image",
+          "upgrades"
+        ],
+        "type": "object"
+      },
       "NetworkingConfig": {
         "properties": {
           "aliases": {
@@ -955,6 +5903,646 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "OpenAPISpec": {
+        "additionalProperties": {},
+        "type": "object"
+      },
+      "PGHealth": {
+        "properties": {
+          "cache": {
+            "properties": {
+              "commits": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "deadlocks": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "hit": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "read": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "rollbacks": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "tempBytes": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "hit",
+              "read",
+              "commits",
+              "rollbacks",
+              "deadlocks",
+              "tempBytes"
+            ],
+            "type": "object"
+          },
+          "connections": {
+            "properties": {
+              "active": {
+                "type": "integer"
+              },
+              "idle": {
+                "type": "integer"
+              },
+              "idleInTransaction": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "waiting": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "active",
+              "idle",
+              "idleInTransaction",
+              "waiting"
+            ],
+            "type": "object"
+          },
+          "database": {
+            "type": "string"
+          },
+          "databaseBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array"
+          },
+          "longQueries": {
+            "items": {
+              "properties": {
+                "pid": {
+                  "type": "integer"
+                },
+                "query": {
+                  "type": "string"
+                },
+                "seconds": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "pid",
+                "seconds",
+                "state",
+                "query"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "maxConnections": {
+            "type": "integer"
+          },
+          "preload": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "statements": {
+            "items": {
+              "properties": {
+                "calls": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "meanMs": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "query": {
+                  "type": "string"
+                },
+                "rows": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "totalMs": {
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "query",
+                "calls",
+                "totalMs",
+                "meanMs",
+                "rows"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "statementsInstalled": {
+            "type": "boolean"
+          },
+          "tables": {
+            "items": {
+              "properties": {
+                "bytes": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "dataBytes": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "dead": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "idxScans": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "indexBytes": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "lastAnalyze": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "lastVacuum": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "rows": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "schema": {
+                  "type": "string"
+                },
+                "seqScans": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "schema",
+                "name",
+                "rows",
+                "dead",
+                "bytes",
+                "dataBytes",
+                "indexBytes",
+                "seqScans",
+                "idxScans",
+                "lastVacuum",
+                "lastAnalyze"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "unusedIndexes": {
+            "items": {
+              "properties": {
+                "bytes": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "schema": {
+                  "type": "string"
+                },
+                "table": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "schema",
+                "name",
+                "table",
+                "bytes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "string"
+          },
+          "xidAge": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "startedAt",
+          "database",
+          "databaseBytes",
+          "maxConnections",
+          "connections",
+          "cache",
+          "xidAge",
+          "preload",
+          "statementsInstalled",
+          "tables",
+          "unusedIndexes",
+          "longQueries",
+          "statements",
+          "findings"
+        ],
+        "type": "object"
+      },
+      "PGVersionInfo": {
+        "properties": {
+          "codePoint": {
+            "type": "boolean"
+          },
+          "collation": {
+            "type": "string"
+          },
+          "freeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "image": {
+            "type": "string"
+          },
+          "keepLocale": {
+            "type": "string"
+          },
+          "major": {
+            "type": "string"
+          },
+          "needBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pgdata": {
+            "type": "string"
+          },
+          "rebuild": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Rebuild"
+              }
+            ]
+          },
+          "serveraImage": {
+            "type": "boolean"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "support": {
+            "$ref": "#/components/schemas/Support"
+          },
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updateImage": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "major",
+          "version",
+          "image",
+          "serveraImage",
+          "collation",
+          "codePoint",
+          "keepLocale",
+          "sizeBytes",
+          "freeBytes",
+          "needBytes",
+          "targets",
+          "updateImage",
+          "rebuild",
+          "pgdata"
+        ],
+        "type": "object"
+      },
+      "PasswordRotation": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "redeployed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "updatedVariables": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "serviceId",
+          "status",
+          "steps",
+          "redeployed",
+          "updatedVariables",
+          "startedAt"
+        ],
+        "type": "object"
+      },
+      "PatchVariablesRequest": {
+        "properties": {
+          "remove": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "set": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "PendingResponse": {
+        "properties": {
+          "status": {
+            "enum": [
+              "pending"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "PgColumn": {
+        "properties": {
+          "default": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "generated": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nullable": {
+            "type": "boolean"
+          },
+          "pk": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "nullable",
+          "default",
+          "pk",
+          "generated"
+        ],
+        "type": "object"
+      },
+      "PgExtension": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "comment": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "declared": {
+            "type": "boolean"
+          },
+          "installed": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "preload": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "installed",
+          "comment",
+          "category",
+          "preload",
+          "declared"
+        ],
+        "type": "object"
+      },
+      "PgTable": {
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "estimate": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hasPk": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "table",
+              "partitioned",
+              "view",
+              "materialized",
+              "foreign"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "name",
+          "kind",
+          "estimate",
+          "bytes",
+          "hasPk"
+        ],
+        "type": "object"
+      },
+      "PitrRequest": {
+        "properties": {
+          "targetTime": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "targetTime"
+        ],
+        "type": "object"
+      },
+      "PreviousData": {
+        "properties": {
+          "docker": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "node",
+          "docker"
+        ],
+        "type": "object"
+      },
+      "PromoteStandbyRequest": {
+        "properties": {
+          "confirmName": {
+            "description": "The database's name, to confirm promotion.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmName"
+        ],
+        "type": "object"
+      },
+      "PromoteStandbyResponse": {
+        "properties": {
+          "deployment": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "previousVolume": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "replayed",
+          "previousVolume",
+          "deployment"
+        ],
         "type": "object"
       },
       "PutConfigRequest": {
@@ -987,6 +6575,495 @@
         ],
         "type": "object"
       },
+      "Rebuild": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "doc": {
+            "$ref": "#/components/schemas/RebuildDoc"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "failed",
+              "switched",
+              "rolled-back",
+              "finished"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "checking",
+              "read-only",
+              "copying",
+              "verifying",
+              "switching",
+              "rolling-back",
+              ""
+            ],
+            "type": "string"
+          },
+          "switchedAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "serviceId",
+          "environmentId",
+          "status",
+          "step",
+          "detail",
+          "doc",
+          "createdAt",
+          "updatedAt",
+          "switchedAt",
+          "finishedAt"
+        ],
+        "type": "object"
+      },
+      "RebuildDoc": {
+        "properties": {
+          "archive": {
+            "type": "string"
+          },
+          "counts": {
+            "items": {
+              "$ref": "#/components/schemas/ImportCount"
+            },
+            "type": "array"
+          },
+          "deployment": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "fromCollation": {
+            "type": "string"
+          },
+          "fromImage": {
+            "type": "string"
+          },
+          "fromInitdb": {
+            "type": "string"
+          },
+          "fromMajor": {
+            "type": "string"
+          },
+          "fromPgdata": {
+            "type": "string"
+          },
+          "fromPrefix": {
+            "type": "string"
+          },
+          "fromVersion": {
+            "type": "string"
+          },
+          "rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tables": {
+            "type": "integer"
+          },
+          "toCollation": {
+            "type": "string"
+          },
+          "toImage": {
+            "type": "string"
+          },
+          "toInitdb": {
+            "type": "string"
+          },
+          "toMajor": {
+            "type": "string"
+          },
+          "toPgdata": {
+            "type": "string"
+          },
+          "toPrefix": {
+            "type": "string"
+          },
+          "toVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fromImage",
+          "toImage",
+          "fromMajor",
+          "toMajor",
+          "fromVersion",
+          "fromPgdata",
+          "toPgdata",
+          "fromInitdb",
+          "toInitdb",
+          "fromCollation",
+          "toCollation",
+          "fromPrefix",
+          "toPrefix",
+          "archive",
+          "sizeBytes",
+          "tables",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "RecoveryInfo": {
+        "properties": {
+          "archiving": {
+            "description": "Postgres: whether the running deployment archives WAL.",
+            "type": "boolean"
+          },
+          "binlog": {
+            "$ref": "#/components/schemas/MySQLRecovery"
+          },
+          "earliest": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latest": {
+            "description": "MySQL or MariaDB: the last binary log event copied out.",
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "offsite": {
+            "type": "boolean"
+          },
+          "pitr": {
+            "description": "Whether point-in-time recovery is enabled.",
+            "type": "boolean"
+          },
+          "pitrDays": {
+            "description": "Postgres: how far back recovery reaches, in days.",
+            "type": "integer"
+          },
+          "pitrSetting": {
+            "description": "Postgres: whether point-in-time recovery is enabled in the settings.",
+            "type": "boolean"
+          },
+          "walShipping": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WALStatus"
+              }
+            ]
+          }
+        },
+        "required": [
+          "pitr",
+          "offsite"
+        ],
+        "type": "object"
+      },
+      "RedisHealth": {
+        "properties": {
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array"
+          },
+          "info": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "object"
+          },
+          "slowLog": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "info",
+          "slowLog",
+          "findings"
+        ],
+        "type": "object"
+      },
+      "RedisKey": {
+        "properties": {
+          "hex": {
+            "type": "string"
+          },
+          "key": {
+            "$ref": "#/components/schemas/RedisValue"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/RedisValue"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ttl": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "hex",
+          "type",
+          "ttl",
+          "size",
+          "preview"
+        ],
+        "type": "object"
+      },
+      "RedisKeyDetail": {
+        "properties": {
+          "entries": {
+            "items": {
+              "properties": {
+                "fields": {
+                  "items": {
+                    "items": {
+                      "$ref": "#/components/schemas/RedisValue"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "fields"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "fields": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/RedisValue"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RedisValue"
+            },
+            "type": "array"
+          },
+          "memory": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ttl": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/RedisValue"
+          }
+        },
+        "required": [
+          "type",
+          "ttl",
+          "size",
+          "memory",
+          "partial"
+        ],
+        "type": "object"
+      },
+      "RedisKeys": {
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/RedisKey"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cursor",
+          "total",
+          "keys"
+        ],
+        "type": "object"
+      },
+      "RedisReply": {
+        "properties": {
+          "reply": {},
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reply"
+        ],
+        "type": "object"
+      },
+      "RedisValue": {
+        "properties": {
+          "base64": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "binary",
+              "image"
+            ],
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "RedisVersionInfo": {
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "modules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "server": {
+            "type": "string"
+          },
+          "support": {
+            "$ref": "#/components/schemas/Support"
+          },
+          "updateImage": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "server",
+          "version",
+          "image",
+          "modules",
+          "updateImage"
+        ],
+        "type": "object"
+      },
+      "ResetBucketCredentialsResponse": {
+        "properties": {
+          "accessKeyId": {
+            "type": "string"
+          },
+          "redeployed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "secretAccessKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accessKeyId",
+          "secretAccessKey",
+          "redeployed"
+        ],
+        "type": "object"
+      },
       "Resources": {
         "properties": {
           "cpus": {
@@ -997,6 +7074,230 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "RestoreDrill": {
+        "properties": {
+          "backupId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "durationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "tables": {
+            "type": "integer"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "serviceId",
+          "environmentId",
+          "backupId",
+          "trigger",
+          "status",
+          "detail",
+          "source",
+          "tables",
+          "rows",
+          "durationMs",
+          "startedAt",
+          "finishedAt"
+        ],
+        "type": "object"
+      },
+      "ResultSet": {
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cut": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "status": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "cut",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "RowChange": {
+        "properties": {
+          "key": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "op": {
+            "enum": [
+              "update",
+              "delete",
+              "insert"
+            ],
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "op"
+        ],
+        "type": "object"
+      },
+      "RowsPage": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/PgColumn"
+            },
+            "type": "array"
+          },
+          "cut": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "exact": {
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "status": {
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "cut",
+          "truncated",
+          "total",
+          "exact"
+        ],
+        "type": "object"
+      },
+      "RunCronResponse": {
+        "properties": {
+          "status": {
+            "enum": [
+              "started"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
         "type": "object"
       },
       "Service": {
@@ -1055,6 +7356,57 @@
         ],
         "type": "object"
       },
+      "ServiceChangeSection": {
+        "enum": [
+          "source",
+          "build",
+          "deploy",
+          "networking",
+          "database",
+          "backup"
+        ],
+        "type": "string"
+      },
+      "ServiceChanges": {
+        "properties": {
+          "deploymentId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceChangeSection"
+            },
+            "type": "array"
+          },
+          "shared": {
+            "items": {
+              "$ref": "#/components/schemas/VariableChange"
+            },
+            "type": "array"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/VariableChange"
+            },
+            "type": "array"
+          },
+          "variablesRestorable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deploymentId",
+          "variables",
+          "shared",
+          "settings",
+          "variablesRestorable"
+        ],
+        "type": "object"
+      },
       "ServiceConfig": {
         "properties": {
           "backup": {
@@ -1082,6 +7434,53 @@
           "deploy",
           "networking",
           "backup"
+        ],
+        "type": "object"
+      },
+      "ServiceVariables": {
+        "properties": {
+          "provided": {
+            "description": "Names of the variables Servera provides.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resolved": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/Variable"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "variables",
+          "resolved",
+          "warnings",
+          "provided"
+        ],
+        "type": "object"
+      },
+      "SetTakeoverRequest": {
+        "properties": {
+          "automatic": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "automatic"
         ],
         "type": "object"
       },
@@ -1126,6 +7525,230 @@
         ],
         "type": "object"
       },
+      "StandbyStatus": {
+        "properties": {
+          "canAdd": {
+            "type": "boolean"
+          },
+          "lagBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lagSeconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "node": {
+            "type": "string"
+          },
+          "previous": {
+            "items": {
+              "$ref": "#/components/schemas/PreviousData"
+            },
+            "type": "array"
+          },
+          "primaryLost": {
+            "type": "boolean"
+          },
+          "primaryNode": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "standby": {
+            "$ref": "#/components/schemas/Service"
+          },
+          "state": {
+            "type": "string"
+          },
+          "sync": {
+            "enum": [
+              "sync",
+              "async"
+            ],
+            "type": "string"
+          },
+          "takeover": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TakeoverView"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "lagBytes",
+          "lagSeconds",
+          "canAdd",
+          "primaryLost",
+          "previous",
+          "takeover"
+        ],
+        "type": "object"
+      },
+      "Support": {
+        "properties": {
+          "cycle": {
+            "type": "string"
+          },
+          "eol": {
+            "type": "string"
+          },
+          "latest": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "supported",
+              "ending",
+              "ended",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "cycle",
+          "state"
+        ],
+        "type": "object"
+      },
+      "TCPProxy": {
+        "properties": {
+          "applicationPort": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "protocol": {
+            "description": "The database protocol the proxy speaks TLS for. Empty for raw TCP.",
+            "enum": [
+              "postgres",
+              "mysql",
+              "redis",
+              "mongo",
+              ""
+            ],
+            "type": "string"
+          },
+          "publicPort": {
+            "type": "integer"
+          },
+          "requireTls": {
+            "type": "boolean"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "serviceId",
+          "environmentId",
+          "applicationPort",
+          "publicPort",
+          "createdAt",
+          "requireTls",
+          "domain",
+          "protocol"
+        ],
+        "type": "object"
+      },
+      "TakeoverView": {
+        "properties": {
+          "automatic": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "epoch": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fenced": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fresh": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "primary": {
+            "type": "string"
+          },
+          "readAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "voters": {
+            "items": {
+              "$ref": "#/components/schemas/TakeoverVoter"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "automatic",
+          "available",
+          "fresh",
+          "voters"
+        ],
+        "type": "object"
+      },
+      "TakeoverVoter": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "nodeId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "voting": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "nodeId",
+          "name",
+          "online",
+          "voting"
+        ],
+        "type": "object"
+      },
       "UpdateServiceRequest": {
         "properties": {
           "canvasX": {
@@ -1141,6 +7764,163 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Variable": {
+        "properties": {
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "environmentId",
+          "serviceId",
+          "key",
+          "value",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "VariableChange": {
+        "properties": {
+          "change": {
+            "enum": [
+              "added",
+              "edited",
+              "removed"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "change"
+        ],
+        "type": "object"
+      },
+      "Volume": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mountPath": {
+            "type": "string"
+          },
+          "movedFromNode": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "nodeId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "usedBytes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "environmentId",
+          "serviceId",
+          "name",
+          "mountPath",
+          "nodeId",
+          "usedBytes",
+          "createdAt",
+          "movedFromNode"
+        ],
+        "type": "object"
+      },
+      "WALStatus": {
+        "properties": {
+          "archiveBytes": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "lastShipped": {
+            "type": "string"
+          },
+          "lastShippedAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lastShipped",
+          "lastShippedAt",
+          "lastError",
+          "updatedAt",
+          "archiveBytes"
+        ],
         "type": "object"
       },
       "WorkloadStatus": {

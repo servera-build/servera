@@ -670,6 +670,15 @@ const defaultPidsLimit = 4096
 
 func int64Ptr(v int64) *int64 { return &v }
 
+// finishedJob says a container that exited did its work: it is not restarted, it exited cleanly,
+// and nothing waits for its port. A port alone does not make it a server: a service with no
+// published port takes the one its image exposes, so a one-shot job that runs the app's own image
+// (a template's admin setup) has one, and it would otherwise fail when it finishes within the
+// seconds a running container needs to count as healthy.
+func finishedJob(w protocol.Workload, exitCode int) bool {
+	return w.Restart == "never" && exitCode == 0 && !w.WaitForPort
+}
+
 func (r *Runtime) waitHealthy(ctx context.Context, w protocol.Workload) error {
 	// Redirects are not followed: the agent must not fetch whatever URL an app points it to
 	// (cloud metadata, the node's own services). A redirect counts as healthy, like Kubernetes.
@@ -682,7 +691,7 @@ func (r *Runtime) waitHealthy(ctx context.Context, w protocol.Workload) error {
 		if err == nil && insp.Container.State != nil {
 			st := insp.Container.State
 			if st.Status == container.StateExited || st.Status == container.StateDead {
-				if w.Restart == "never" && st.ExitCode == 0 && w.Port == 0 {
+				if finishedJob(w, st.ExitCode) {
 					return nil // a job that finished successfully
 				}
 				lastErr = fmt.Errorf("container exited with code %d", st.ExitCode)

@@ -10,7 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc -b",
     "preview": "vite preview",
-    "openapi": "openapi-typescript ../docs/api/openapi.json -o src/lib/openapi.gen.ts"
+    "openapi": "openapi-typescript ../docs/api/openapi.json --array-length --default-non-nullable=false -o src/lib/openapi.gen.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.1",

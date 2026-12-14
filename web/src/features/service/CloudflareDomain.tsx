@@ -88,7 +88,8 @@ export function CloudflareDomain({ d, live, onDomain }: { d: Domain; live: boole
 
   const cf = d.cloudflare
   if (cf) {
-    const proxied = cf.created.some((r) => r.proxied)
+    const proxied = cf.created?.some((r) => r.proxied)
+    const previous = cf.previous ?? []
     return (
       <div className="flex flex-col gap-2.5 rounded-control bg-surface-2/60 p-3 shadow-[inset_0_0_0_1px_var(--border)]">
         <div className="flex items-start gap-2.5">
@@ -120,7 +121,7 @@ export function CloudflareDomain({ d, live, onDomain }: { d: Domain; live: boole
               Turn On Proxy
             </Button>
           )}
-          {cf.previous.length > 0 && (
+          {previous.length > 0 && (
             <Button size="sm" icon={<Undo2 className="size-3.5" />} onClick={() => setConfirmBack(true)}>
               Move Back
             </Button>
@@ -137,7 +138,7 @@ export function CloudflareDomain({ d, live, onDomain }: { d: Domain; live: boole
           onConfirm={() => back.mutate()}
         >
           <ul className="flex flex-col gap-1.5 rounded-control p-3 shadow-[inset_0_0_0_1px_var(--border)]">
-            {cf.previous.map((r) => (
+            {previous.map((r) => (
               <li key={(r.id ?? '') + r.content}>
                 <RecordLine r={r} />
               </li>

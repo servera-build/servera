@@ -82,6 +82,35 @@ belong to their owners and only name the app a template deploys.
 
 | Template | Mark |
 | --- | --- |
+| n8n | Simple Icons 16.40.0 |
+| Uptime Kuma | Simple Icons 16.40.0 |
+| Umami | Simple Icons 16.40.0 |
+| Metabase | Simple Icons 16.40.0 |
+| Gitea | Simple Icons 16.40.0 |
+| Ghost | Simple Icons 16.40.0 |
+| WordPress | Simple Icons 16.40.0 |
+| Directus | Simple Icons 16.40.0 |
+| Vaultwarden | Simple Icons 16.40.0 |
+| Grafana | Simple Icons 16.40.0 |
+| Nextcloud | Simple Icons 16.40.0 |
+| Mattermost | Simple Icons 16.40.0 |
+| listmonk | Simple Icons 16.40.0 |
+| Paperless-ngx | Simple Icons 16.40.0 |
+| Keycloak | Simple Icons 16.40.0 |
+| Meilisearch | Simple Icons 16.40.0 |
+| Ghostfolio | Simple Icons 16.40.0 |
+| Excalidraw | Simple Icons 16.40.0 |
+| FreshRSS | Simple Icons 16.40.0 |
+| Firefly III | Simple Icons 16.40.0 |
+| HedgeDoc | Simple Icons 16.40.0 |
+| Actual Budget | Simple Icons 16.40.0 |
+| Mealie | Simple Icons 16.40.0 |
+| BookStack | Simple Icons 16.40.0 |
+| Wallabag | Simple Icons 16.40.0 |
+| Audiobookshelf | Simple Icons 16.40.0 |
+| Matomo | Simple Icons 16.40.0 |
+| Joplin Server | Simple Icons 16.40.0 |
+| Baserow | Simple Icons 16.40.0 |
 | n8n, Uptime Kuma, Umami, Metabase, Gitea, Ghost, WordPress, Directus, Vaultwarden, Grafana | Simple Icons 16.40.0 |
 | Nextcloud, Mattermost, listmonk, Paperless-ngx, Keycloak, Meilisearch, Ghostfolio, Excalidraw, FreshRSS, Firefly III, HedgeDoc, Actual Budget, Mealie, BookStack, Wallabag | Simple Icons 16.40.0 |
 | Nextcloud, Mattermost, listmonk, Paperless-ngx, Keycloak, Meilisearch, Ghostfolio, Excalidraw, FreshRSS, Firefly III, HedgeDoc | Simple Icons 16.40.0 |
@@ -102,7 +131,6 @@ belong to their owners and only name the app a template deploys.
 | Shlink | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/shlink.svg) (Apache-2.0), drawn as a one-colour mark |
 | Stirling-PDF | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/stirling-pdf.svg) (Apache-2.0) |
 | Pocket ID | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/pocket-id.svg) (Apache-2.0), drawn as one shape so it shows as a one-colour mark |
-| Joplin Server | Simple Icons 16.40.0 |
 
 ## Adding a template
 
@@ -116,7 +144,8 @@ belong to their owners and only name the app a template deploys.
    waits for every service to go live and requests the app on its domain. CI runs the same on your
    pull request, and the whole catalog every night.
 5. Add a line to the template list in [new-project.md](../docs/guides/new-project.md) and to
-   `CHANGELOG.md`, and the mark's source to the table above.
+   `CHANGELOG.md`, and the mark's source as a row of its own in the table above (one row per
+   template, so two pull requests that add templates never edit the same line).
 
 One template per pull request. If the app needs something only an account can set up (a first
 user, an admin token), say in its description or the guide how to get in.

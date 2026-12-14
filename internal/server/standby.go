@@ -134,7 +134,7 @@ type StandbyStatus struct {
 	// database no longer has the WAL it needs).
 	State string `json:"state"`
 	// Sync: "sync" when no committed transaction can be lost on failover, else "async".
-	Sync        string  `json:"sync,omitempty"`
+	Sync        string  `json:"sync,omitempty" enum:"sync,async"`
 	LagBytes    int64   `json:"lagBytes"`
 	LagSeconds  float64 `json:"lagSeconds"`
 	PrimaryNode string  `json:"primaryNode,omitempty"`
@@ -145,7 +145,7 @@ type StandbyStatus struct {
 	// promoted.
 	PrimaryLost bool `json:"primaryLost"`
 	// Previous are the data volumes a failover left on lost servers, kept until removed by hand.
-	Previous []PreviousData `json:"previous"`
+	Previous []PreviousData `json:"previous" nullable:"false"`
 	// Takeover is automatic takeover (ADR 0033).
 	Takeover *TakeoverView `json:"takeover"`
 }
@@ -178,7 +178,7 @@ func (s *Server) standbyTarget(r *http.Request, min string) (*dbTarget, error) {
 
 // GET /services/{id}/standby: the database's standby and how it follows.
 func (s *Server) getStandby(w http.ResponseWriter, r *http.Request) {
-	t, err := s.standbyTarget(r, "viewer")
+	t, err := s.standbyTarget(r, routeAccess(r))
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -292,20 +292,23 @@ func (s *Server) standbyNode(ctx context.Context, primary, want uuid.UUID) (uuid
 	return s.leastLoaded(candidates), nil
 }
 
+type addStandbyRequest struct {
+	serviceEnvParams
+	NodeID uuid.UUID `json:"nodeId,omitempty" description:"When omitted, Servera selects a server for the standby."`
+}
+
 // POST /services/{id}/standby {nodeId?}: add a standby (installation owner).
 func (s *Server) addStandby(w http.ResponseWriter, r *http.Request) {
 	if !s.isInstanceAdmin(r) {
 		s.fail(w, errForbidden)
 		return
 	}
-	t, err := s.standbyTarget(r, "admin")
+	t, err := s.standbyTarget(r, routeAccess(r))
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in struct {
-		NodeID uuid.UUID `json:"nodeId"`
-	}
+	var in addStandbyRequest
 	if r.ContentLength > 0 {
 		if err := decode(r, &in); err != nil {
 			s.fail(w, err)
@@ -428,7 +431,7 @@ func (s *Server) removeStandby(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, errForbidden)
 		return
 	}
-	t, err := s.standbyTarget(r, "admin")
+	t, err := s.standbyTarget(r, routeAccess(r))
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -504,6 +507,18 @@ func (s *Server) deleteServiceNow(ctx context.Context, sv Service, _ uuid.UUID) 
 // lost one.
 const promoteSafeAfter = 30 * time.Second
 
+type promoteStandbyRequest struct {
+	serviceEnvParams
+	ConfirmName string `json:"confirmName" description:"The database's name, to confirm promotion."`
+}
+
+type promoteStandbyResponse struct {
+	Node           string    `json:"node"`
+	Replayed       string    `json:"replayed"`
+	PreviousVolume string    `json:"previousVolume"`
+	Deployment     uuid.UUID `json:"deployment"`
+}
+
 // POST /services/{id}/standby/promote {confirmName}: the database's server is lost; its standby
 // becomes the database (installation owner). The person confirms that the server is really off.
 func (s *Server) promoteStandby(w http.ResponseWriter, r *http.Request) {
@@ -511,14 +526,12 @@ func (s *Server) promoteStandby(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, errForbidden)
 		return
 	}
-	t, err := s.standbyTarget(r, "admin")
+	t, err := s.standbyTarget(r, routeAccess(r))
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in struct {
-		ConfirmName string `json:"confirmName"`
-	}
+	var in promoteStandbyRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
@@ -541,7 +554,7 @@ func (s *Server) promoteStandby(w http.ResponseWriter, r *http.Request) {
 // database's previous data. It refuses while the database's server is connected: two primaries must
 // never take writes. With automatic takeover on, it goes through the register (ADR 0033): refused
 // while the database may commit without its standby, and promoted through the standby's gate.
-func (s *Server) failoverToStandby(ctx context.Context, t *dbTarget) (map[string]any, error) {
+func (s *Server) failoverToStandby(ctx context.Context, t *dbTarget) (*promoteStandbyResponse, error) {
 	sb, err := s.store.StandbyOf(ctx, t.sv.ID, t.env.ID)
 	if err != nil {
 		return nil, errors.New("this database has no standby")
@@ -585,7 +598,7 @@ func (s *Server) failoverToStandby(ctx context.Context, t *dbTarget) (map[string
 // completeTakeover follows the promotion of the standby st (ADR 0032): it forgets the primary it
 // followed, hands its volume to the database t, whose old deployment and volume stay with the lost
 // server, and runs the database on the standby's server, unchanged.
-func (s *Server) completeTakeover(ctx context.Context, t *dbTarget, sb Service, st *dbTarget, trigger string) (map[string]any, error) {
+func (s *Server) completeTakeover(ctx context.Context, t *dbTarget, sb Service, st *dbTarget, trigger string) (*promoteStandbyResponse, error) {
 	prev := t.dep
 	target := *st.dep.NodeID
 	// 1. What the standby has: the last write it received and replayed.
@@ -629,7 +642,9 @@ SELECT pg_is_in_recovery();
 	if n, err := s.store.GetNode(ctx, target); err == nil {
 		name = n.Name
 	}
-	return map[string]any{"node": name, "replayed": strings.TrimSpace(info), "previousVolume": previous, "deployment": d.ID}, nil
+	return &promoteStandbyResponse{
+		Node: name, Replayed: strings.TrimSpace(info), PreviousVolume: previous, Deployment: d.ID,
+	}, nil
 }
 
 // failoverBaseWait is how long the database may take to run on its new server before the base

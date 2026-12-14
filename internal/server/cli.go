@@ -198,8 +198,14 @@ const maxUploadBytes = 1 << 30 // 1 GiB
 
 func (s *Server) uploadDir() string { return filepath.Join(s.cfg.DataDir, "uploads") }
 
+type createUploadRequest struct {
+	serviceEnvParams
+	ContentSHA256 string `header:"X-Content-SHA256" json:"-" description:"Hex-encoded SHA-256 checksum of the uploaded archive."`
+	Message       string `header:"X-Servera-Message" json:"-" description:"Deployment message, truncated to 200 characters."`
+}
+
 func (s *Server) createUpload(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return

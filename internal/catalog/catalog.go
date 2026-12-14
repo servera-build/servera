@@ -65,7 +65,7 @@ type Support struct {
 	Cycle string `json:"cycle"`
 	EOL   string `json:"eol,omitempty"`
 	// State is "supported", "ending" (within six months) or "ended"; "unknown" without a date.
-	State  string `json:"state"`
+	State  string `json:"state" enum:"supported,ending,ended,unknown"`
 	Latest string `json:"latest,omitempty"`
 }
 

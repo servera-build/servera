@@ -14,6 +14,16 @@ servera token revoke 01a2b3c4 -y
 Use a token with `SERVERA_URL` and `SERVERA_TOKEN`, or `servera login <url> --token <token>`.
 The value is shown once; Servera stores only its SHA-256 hash.
 
+## API reference
+
+`GET /api/v1/openapi.json` returns the OpenAPI 3.1 document built into the running version of
+Servera. You can download it without signing in. It covers services, their configuration and
+deployments, including the database browser, backups and metrics. Other route groups are being
+added. Live log streams and the terminal WebSocket are outside the document.
+
+Each operation's `x-servera-access` gives the minimum project role or `public`. Check the
+description for additional requirements, such as a database query that enables writes.
+
 ## Scopes
 
 | Option | Effect |

@@ -35,11 +35,11 @@ const (
 
 // DomainDNS is the result of a check.
 type DomainDNS struct {
-	State string `json:"state"`
+	State string `json:"state" enum:"unchecked,local,missing,elsewhere,proxied,ready,live,error"`
 	// Detail says what was found, or what failed, in a sentence.
 	Detail string `json:"detail"`
 	// Found lists the records seen ("CNAME api.up.railway.app.", "A 203.0.113.7").
-	Found []string `json:"found"`
+	Found []string `json:"found" nullable:"false"`
 	// Provider names a known host the records point at (Railway, Cloudflare, …).
 	Provider string `json:"provider,omitempty"`
 	// DNSHost names a known DNS provider that serves the domain's zone ("Cloudflare"), so the

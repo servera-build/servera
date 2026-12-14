@@ -237,9 +237,9 @@ func (s *Server) routes() http.Handler {
 		r.Post("/cli/login", s.cliLoginStart)
 		r.Get("/cli/login/{deviceCode}", s.cliLoginPoll)
 
+		s.mountDeclared(r, r.With(s.requireAuth))
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
-			s.mountDeclared(r) // the routes the OpenAPI document describes (routes.go)
 			r.Get("/me", s.me)
 			r.Get("/me/security", s.getAccountSecurity)
 			r.Post("/me/password", s.changePassword)
@@ -255,11 +255,6 @@ func (s *Server) routes() http.Handler {
 			r.Post("/system/upgrade/nodes", s.startNodeUpgrades)
 			r.Post("/system/image-gc", s.imageGCNow)
 			r.Post("/system/volume-gc", s.volumeGCNow)
-			r.Get("/services/{serviceID}/standby", s.getStandby)
-			r.Post("/services/{serviceID}/standby", s.addStandby)
-			r.Delete("/services/{serviceID}/standby", s.removeStandby)
-			r.Post("/services/{serviceID}/standby/promote", s.promoteStandby)
-			r.Post("/services/{serviceID}/standby/takeover", s.setTakeover)
 			r.Get("/setup/checklist", s.getChecklist)
 			r.Put("/setup/checklist", s.putChecklist)
 			r.Post("/system/version/check", s.postVersionCheck)
@@ -351,30 +346,11 @@ func (s *Server) routes() http.Handler {
 			r.Get("/projects/{projectID}/shared-variables", s.getSharedVariables)
 			r.Patch("/projects/{projectID}/shared-variables", s.patchSharedVariables)
 
-			r.Get("/services/{serviceID}/variables", s.getVariables)
-			r.Patch("/services/{serviceID}/variables", s.patchVariables)
-			r.Get("/services/{serviceID}/changes", s.getServiceChanges)
-			r.Post("/services/{serviceID}/changes/discard", s.discardServiceChanges)
-			r.Post("/services/{serviceID}/image-update", s.applyImageUpdate)
 			r.Post("/image-updates/check", s.checkImagesNow)
-			r.Get("/services/{serviceID}/domains", s.listDomains)
-			r.Post("/services/{serviceID}/domains", s.createDomain)
-			r.Get("/services/{serviceID}/volumes", s.listVolumes)
-			r.Post("/services/{serviceID}/volumes", s.createVolume)
-			r.Get("/services/{serviceID}/backups", s.listBackups)
-			r.Post("/services/{serviceID}/backups", s.createBackup)
 			r.Get("/services/{serviceID}/logs", s.runtimeLogs)
-			r.Post("/services/{serviceID}/import-data", s.importData)
-			r.Post("/services/{serviceID}/base-backups", s.createBaseBackup)
-			r.Post("/services/{serviceID}/pitr", s.pitr)
-			r.Post("/services/{serviceID}/move", s.moveService)
-			r.Post("/services/{serviceID}/uploads", s.createUpload)
 			r.Get("/services/{serviceID}/exec", s.execWS)
-			r.Delete("/services/{serviceID}/volumes/{volumeID}", s.deleteVolume)
-			r.Post("/services/{serviceID}/cron/run", s.runCronNow)
 			r.Delete("/projects/{projectID}/environments/{environmentID}", s.deleteEnvironment)
 			r.Patch("/projects/{projectID}/environments/{environmentID}", s.renameEnvironment)
-			r.Get("/services/{serviceID}/recovery", s.recoveryInfo)
 
 			r.Get("/deployments/{deploymentID}/logs", s.deploymentLogs)
 			r.Delete("/domains/{domainID}", s.deleteDomain)
@@ -392,31 +368,15 @@ func (s *Server) routes() http.Handler {
 			r.Delete("/webhooks/{webhookID}", s.deleteWebhook)
 			r.Post("/webhooks/{webhookID}/test", s.testWebhook)
 			r.Get("/webhooks/{webhookID}/deliveries", s.listWebhookDeliveries)
-			r.Get("/services/{serviceID}/monitors", s.listMonitors)
-			r.Post("/services/{serviceID}/monitors", s.createMonitor)
 			r.Patch("/monitors/{monitorID}", s.updateMonitor)
 			r.Delete("/monitors/{monitorID}", s.deleteMonitor)
-			r.Post("/services/{serviceID}/database/reset-password", s.resetDatabasePassword)
-			s.dbxRoutes(r)
-			r.Get("/services/{serviceID}/database/password-rotation", s.passwordRotationStatus)
-			r.Get("/services/{serviceID}/bucket", s.getBucket)
-			r.Post("/services/{serviceID}/bucket/credentials", s.resetBucketCredentials)
-			r.Post("/services/{serviceID}/bucket/mirror", s.mirrorBucketNow)
-			r.Post("/services/{serviceID}/bucket/restore", s.restoreBucketNow)
-			r.Get("/services/{serviceID}/backups/drills", s.listDrills)
-			r.Post("/services/{serviceID}/backups/drills", s.createDrill)
 			r.Get("/settings/notifications", s.listChannels)
 			r.Post("/settings/notifications", s.createChannel)
 			r.Patch("/settings/notifications/{channelID}", s.updateChannel)
 			r.Delete("/settings/notifications/{channelID}", s.deleteChannel)
 			r.Post("/settings/notifications/{channelID}/test", s.testChannel)
 			r.Put("/settings/smtp", s.putSMTP)
-			r.Get("/services/{serviceID}/metrics", s.serviceMetrics)
 			r.Get("/nodes/{nodeID}/metrics", s.nodeMetrics)
-			r.Get("/services/{serviceID}/http-logs", s.httpLogs)
-			r.Get("/services/{serviceID}/http-metrics", s.httpMetrics)
-			r.Get("/services/{serviceID}/tcp-proxies", s.listTCPProxies)
-			r.Post("/services/{serviceID}/tcp-proxies", s.createTCPProxy)
 			r.Patch("/tcp-proxies/{proxyID}", s.updateTCPProxy)
 			r.Delete("/tcp-proxies/{proxyID}", s.deleteTCPProxy)
 			r.Post("/backups/{backupID}/restore", s.restore)
@@ -1397,8 +1357,8 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 var varKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 type variablesPatch struct {
-	Set    map[string]string `json:"set"`
-	Remove []string          `json:"remove"`
+	Set    map[string]string `json:"set,omitempty"`
+	Remove []string          `json:"remove,omitempty"`
 }
 
 func (p variablesPatch) validate() error {
@@ -1413,8 +1373,15 @@ func (p variablesPatch) validate() error {
 	return nil
 }
 
+type serviceVariables struct {
+	Variables []Variable        `json:"variables" nullable:"false"`
+	Resolved  map[string]string `json:"resolved" nullable:"false"`
+	Warnings  []string          `json:"warnings" nullable:"false"`
+	Provided  []string          `json:"provided" nullable:"false" description:"Names of the variables Servera provides."`
+}
+
 func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -1450,16 +1417,21 @@ func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	slices.Sort(provided)
-	writeJSON(w, http.StatusOK, map[string]any{"variables": vars, "resolved": resolved, "warnings": warnings, "provided": provided})
+	writeJSON(w, http.StatusOK, serviceVariables{Variables: vars, Resolved: resolved, Warnings: warnings, Provided: provided})
+}
+
+type patchVariablesRequest struct {
+	serviceEnvParams
+	variablesPatch
 }
 
 func (s *Server) patchVariables(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in variablesPatch
+	var in patchVariablesRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
@@ -1823,7 +1795,7 @@ func (s *Server) deploymentLogs(w http.ResponseWriter, r *http.Request) {
 var hostnameRe = regexp.MustCompile(`^(?i)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$`)
 
 func (s *Server) listDomains(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "viewer", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -1838,16 +1810,19 @@ func (s *Server) listDomains(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ds)
 }
 
+type createDomainRequest struct {
+	serviceEnvParams
+	Hostname   string `json:"hostname,omitempty" description:"Leave empty for a Servera-generated hostname."`
+	TargetPort *int   `json:"targetPort,omitempty" minimum:"1" maximum:"65535"`
+}
+
 func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in struct {
-		Hostname   string `json:"hostname"`
-		TargetPort *int   `json:"targetPort"`
-	}
+	var in createDomainRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
@@ -1932,7 +1907,7 @@ func (s *Server) deleteDomain(w http.ResponseWriter, r *http.Request) {
 // ---- volumes & backups ----------------------------------------------------------------
 
 func (s *Server) listVolumes(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "viewer", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -1945,15 +1920,18 @@ func (s *Server) listVolumes(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, vols)
 }
 
+type createVolumeRequest struct {
+	serviceEnvParams
+	MountPath string `json:"mountPath" description:"An absolute path within the container."`
+}
+
 func (s *Server) createVolume(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in struct {
-		MountPath string `json:"mountPath"`
-	}
+	var in createVolumeRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
@@ -1978,7 +1956,7 @@ func (s *Server) createVolume(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "viewer", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -1991,8 +1969,17 @@ func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, bs)
 }
 
+type serviceWaitParams struct {
+	serviceEnvParams
+	Wait bool `query:"wait" json:"-" description:"Set to true to wait for the result instead of starting background work."`
+}
+
+type pendingResponse struct {
+	Status string `json:"status" enum:"pending"`
+}
+
 func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -2015,7 +2002,7 @@ func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 				s.log.Warn("manual backup failed", "service", sv.ID, "err", err)
 			}
 		}()
-		writeJSON(w, http.StatusAccepted, map[string]string{"status": "pending"})
+		writeJSON(w, http.StatusAccepted, pendingResponse{Status: "pending"})
 		return
 	}
 	b, err := s.runBackup(r.Context(), sv.ID, env.ID, "manual")
@@ -2054,17 +2041,20 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type importDataRequest struct {
+	serviceEnvParams
+	SourceURL string `json:"sourceUrl" description:"Connection URL of the database to copy."`
+}
+
 // importData copies a whole database from an external URL into a database service,
 // after taking a safety backup of the current contents.
 func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "admin", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in struct {
-		SourceURL string `json:"sourceUrl"`
-	}
+	var in importDataRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return

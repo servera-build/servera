@@ -9,3 +9,8 @@ import "embed"
 //
 //go:embed *.md adr/*.md architecture/*.md guides/*.md
 var FS embed.FS
+
+// OpenAPI is the API reference shipped with this version of the control plane.
+//
+//go:embed api/openapi.json
+var OpenAPI []byte

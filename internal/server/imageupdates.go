@@ -236,7 +236,7 @@ func (s *Server) listImageUpdates(w http.ResponseWriter, r *http.Request) {
 // database restarts on it after the checks of ADR 0027, so it needs an admin, as its other image
 // changes do.
 func (s *Server) applyImageUpdate(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return

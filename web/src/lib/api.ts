@@ -1,5 +1,6 @@
 // The only module that talks to the Servera HTTP API. Everything else goes through
 // the typed functions exported here (usually via the TanStack Query hooks in queries.ts).
+import type { components, operations } from './openapi.gen'
 import type { References } from './references'
 import type {
   AccountSecurity,
@@ -48,7 +49,6 @@ import type {
   Monitor,
   PasswordRotation,
   HTTPMetrics,
-  HTTPLogEntry,
   Environment,
   ImportPlan,
   ImportRequest,
@@ -64,10 +64,8 @@ import type {
   DBRowsPage,
   DBFilter,
   DBRowChange,
-  DBResultSet,
   MongoDocument,
   MongoPage,
-  PGHealth,
   DBActionResult,
   DBExtension,
   DBRebuild,
@@ -78,7 +76,6 @@ import type {
   RedisKeys,
   RedisKeyDetail,
   Migration,
-  MigrationCopy,
   CutoverPlan,
   RecoveryInfo,
   RecoveryKey,
@@ -95,6 +92,8 @@ import type {
   GitHubRepo,
   GitHubStatus,
   BucketInfo, VersionInfo, UpgradeInfo, Stack, CloudflareStatus, CloudflarePlan, SetupChecklist, StandbyStatus } from './types'
+
+type Schemas = components['schemas']
 
 export const API_BASE = '/api/v1'
 
@@ -288,10 +287,12 @@ export const api = {
     request<References>('GET', `/projects/${projectId}/references`, { query: env(environmentId) }),
   arrangeCanvas: (projectId: UUID, environmentId: UUID) =>
     request<{ before: Record<UUID, { x: number; y: number }> }>('POST', `/projects/${projectId}/arrange`, { query: env(environmentId) }),
-  updateService: (id: UUID, input: { name?: string; icon?: string; canvasX?: number; canvasY?: number }) =>
+  updateService: (id: UUID, input: Schemas['UpdateServiceRequest']) =>
     request<Service>('PATCH', `/services/${id}`, { body: input }),
   deleteService: (id: UUID, confirmName: string, skipFinalBackup = false) =>
-    request<void>('DELETE', `/services/${id}`, { body: { confirmName, skipFinalBackup } }),
+    request<void>('DELETE', `/services/${id}`, {
+      body: { confirmName, skipFinalBackup } satisfies Schemas['DeleteServiceRequest'],
+    }),
   config: (id: UUID, environmentId: UUID) =>
     request<ServiceConfig>('GET', `/services/${id}/config`, { query: env(environmentId) }),
   observability: (projectId: UUID, environmentId: UUID, metric: ObsMetric, since: string, services?: UUID[]) =>
@@ -345,10 +346,10 @@ export const api = {
     request<{ blocks: DashboardBlock[] }>('PUT', `/projects/${projectId}/dashboard`, { query: env(environmentId), body: { blocks } }),
   serviceChanges: (id: UUID, environmentId: UUID) =>
     request<ServiceChanges>('GET', `/services/${id}/changes`, { query: env(environmentId) }),
-  discardChanges: (id: UUID, environmentId: UUID, what?: { variables?: boolean; settings?: boolean }) =>
+  discardChanges: (id: UUID, environmentId: UUID, what?: Schemas['DiscardServiceChangesRequest']) =>
     request<ServiceChanges>('POST', `/services/${id}/changes/discard`, { query: env(environmentId), body: what ?? {} }),
   /** A cron job's run outside its schedule. */
-  runCron: (id: UUID, environmentId: UUID) => request<{ status: string }>('POST', `/services/${id}/cron/run`, { query: env(environmentId) }),
+  runCron: (id: UUID, environmentId: UUID) => request<Schemas['RunCronResponse']>('POST', `/services/${id}/cron/run`, { query: env(environmentId) }),
   putConfig: (id: UUID, environmentId: UUID, config: ServiceConfig) =>
     request<ServiceConfig>('PUT', `/services/${id}/config`, { query: env(environmentId), body: config }),
   variables: (id: UUID, environmentId: UUID) =>
@@ -361,7 +362,7 @@ export const api = {
     request<Deployment>('POST', `/services/${id}/deployments`, { query: env(environmentId) }),
   domains: (id: UUID, environmentId: UUID) =>
     request<Domain[]>('GET', `/services/${id}/domains`, { query: env(environmentId) }),
-  createDomain: (id: UUID, environmentId: UUID, input: { hostname?: string; targetPort?: number }) =>
+  createDomain: (id: UUID, environmentId: UUID, input: Schemas['CreateDomainRequest']) =>
     request<Domain>('POST', `/services/${id}/domains`, { query: env(environmentId), body: input }),
   deleteDomain: (domainId: UUID) => request<void>('DELETE', `/domains/${domainId}`),
   version: () => request<VersionInfo>('GET', '/system/version'),
@@ -373,12 +374,21 @@ export const api = {
   setChecklistDismissed: (dismissed: boolean) => request<SetupChecklist>('PUT', '/setup/checklist', { body: { dismissed } }),
   standby: (id: UUID, environmentId: UUID) => request<StandbyStatus>('GET', `/services/${id}/standby`, { query: env(environmentId) }),
   addStandby: (id: UUID, environmentId: UUID, nodeId?: UUID) =>
-    request<StandbyStatus>('POST', `/services/${id}/standby`, { query: env(environmentId), body: nodeId ? { nodeId } : {} }),
+    request<StandbyStatus>('POST', `/services/${id}/standby`, {
+      query: env(environmentId),
+      body: (nodeId ? { nodeId } : {}) satisfies Schemas['AddStandbyRequest'],
+    }),
   removeStandby: (id: UUID, environmentId: UUID) => request<StandbyStatus>('DELETE', `/services/${id}/standby`, { query: env(environmentId) }),
   setTakeover: (id: UUID, environmentId: UUID, automatic: boolean) =>
-    request<StandbyStatus>('POST', `/services/${id}/standby/takeover`, { query: env(environmentId), body: { automatic } }),
+    request<StandbyStatus>('POST', `/services/${id}/standby/takeover`, {
+      query: env(environmentId),
+      body: { automatic } satisfies Schemas['SetTakeoverRequest'],
+    }),
   promoteStandby: (id: UUID, environmentId: UUID, confirmName: string) =>
-    request<{ node: string; previousVolume: string }>('POST', `/services/${id}/standby/promote`, { query: env(environmentId), body: { confirmName } }),
+    request<operations['promoteStandby']['responses'][200]['content']['application/json']>('POST', `/services/${id}/standby/promote`, {
+      query: env(environmentId),
+      body: { confirmName } satisfies Schemas['PromoteStandbyRequest'],
+    }),
   setOffsiteNoticeDismissed: (dismissed: boolean) =>
     request<SetupChecklist>('PUT', '/setup/checklist', { body: { offsiteNoticeDismissed: dismissed } }),
   cloudflare: () => request<CloudflareStatus>('GET', '/settings/cloudflare'),
@@ -393,7 +403,7 @@ export const api = {
   httpMetrics: (id: UUID, environmentId: UUID, since: string) =>
     request<HTTPMetrics>('GET', `/services/${id}/http-metrics`, { query: { ...env(environmentId), since } }),
   httpLogs: (id: UUID, environmentId: UUID, limit = 50) =>
-    request<{ entries: HTTPLogEntry[]; warnings: string[] | null }>('GET', `/services/${id}/http-logs`, {
+    request<Schemas['HTTPLogs']>('GET', `/services/${id}/http-logs`, {
       query: { ...env(environmentId), limit: String(limit) },
     }),
   webhooks: (projectId: UUID) =>
@@ -409,8 +419,8 @@ export const api = {
   deleteWebhook: (id: UUID) => request<void>('DELETE', `/webhooks/${id}`),
   testWebhook: (id: UUID) => request<WebhookDelivery>('POST', `/webhooks/${id}/test`),
   monitors: (id: UUID, environmentId: UUID) =>
-    request<{ monitors: Monitor[]; metrics: Record<string, string> }>('GET', `/services/${id}/monitors`, { query: env(environmentId) }),
-  createMonitor: (id: UUID, environmentId: UUID, input: { metric: string; comparison: string; threshold: number; durationMinutes: number; name?: string }) =>
+    request<Schemas['ListMonitorsResponse']>('GET', `/services/${id}/monitors`, { query: env(environmentId) }),
+  createMonitor: (id: UUID, environmentId: UUID, input: Schemas['CreateMonitorRequest']) =>
     request<Monitor>('POST', `/services/${id}/monitors`, { query: env(environmentId), body: input }),
   updateMonitor: (id: UUID, input: Partial<{ enabled: boolean; threshold: number; durationMinutes: number }>) =>
     request<Monitor>('PATCH', `/monitors/${id}`, { body: input }),
@@ -419,13 +429,13 @@ export const api = {
     request<PasswordRotation>('POST', `/services/${id}/database/reset-password`, { query: env(environmentId) }),
   bucket: (id: UUID, environmentId: UUID) => request<BucketInfo>('GET', `/services/${id}/bucket`, { query: env(environmentId) }),
   resetBucketCredentials: (id: UUID, environmentId: UUID) =>
-    request<{ accessKeyId: string; secretAccessKey: string; redeployed: string[] | null }>(
+    request<Schemas['ResetBucketCredentialsResponse']>(
       'POST',
       `/services/${id}/bucket/credentials`,
       { query: env(environmentId) },
     ),
   mirrorBucket: (id: UUID, environmentId: UUID) =>
-    request<{ objects: number; uploaded: number; deleted: number }>('POST', `/services/${id}/bucket/mirror`, {
+    request<Schemas['MirrorStats']>('POST', `/services/${id}/bucket/mirror`, {
       query: env(environmentId),
     }),
   restoreBucket: (id: UUID, environmentId: UUID) =>
@@ -439,7 +449,7 @@ export const api = {
   drills: (id: UUID, environmentId: UUID) =>
     request<RestoreDrill[]>('GET', `/services/${id}/backups/drills`, { query: env(environmentId) }),
   runDrill: (id: UUID, environmentId: UUID) =>
-    request<{ status: string }>('POST', `/services/${id}/backups/drills`, { query: env(environmentId) }),
+    request<Schemas['DrillAccepted']>('POST', `/services/${id}/backups/drills`, { query: env(environmentId) }),
   serviceMetrics: (id: UUID, environmentId: UUID, since: string) =>
     request<MetricSeries>('GET', `/services/${id}/metrics`, { query: { ...env(environmentId), since } }),
   nodeMetrics: (id: UUID, since: string) => request<MetricSeries>('GET', `/nodes/${id}/metrics`, { query: { since } }),
@@ -454,13 +464,19 @@ export const api = {
   tcpProxies: (id: UUID, environmentId: UUID) =>
     request<TCPProxy[]>('GET', `/services/${id}/tcp-proxies`, { query: env(environmentId) }),
   createTCPProxy: (id: UUID, environmentId: UUID, applicationPort?: number) =>
-    request<TCPProxy>('POST', `/services/${id}/tcp-proxies`, { query: env(environmentId), body: { applicationPort } }),
+    request<TCPProxy>('POST', `/services/${id}/tcp-proxies`, {
+      query: env(environmentId),
+      body: { applicationPort } satisfies Schemas['CreateTCPProxyRequest'],
+    }),
   updateTCPProxy: (proxyId: UUID, body: { requireTls: boolean }) => request<TCPProxy>('PATCH', `/tcp-proxies/${proxyId}`, { body }),
   deleteTCPProxy: (proxyId: UUID) => request<void>('DELETE', `/tcp-proxies/${proxyId}`),
   volumes: (id: UUID, environmentId: UUID) =>
     request<Volume[]>('GET', `/services/${id}/volumes`, { query: env(environmentId) }),
   createVolume: (id: UUID, environmentId: UUID, mountPath: string) =>
-    request<Volume>('POST', `/services/${id}/volumes`, { query: env(environmentId), body: { mountPath } }),
+    request<Volume>('POST', `/services/${id}/volumes`, {
+      query: env(environmentId),
+      body: { mountPath } satisfies Schemas['CreateVolumeRequest'],
+    }),
   deleteVolume: (id: UUID, environmentId: UUID, volumeId: UUID) =>
     request<void>('DELETE', `/services/${id}/volumes/${volumeId}`, { query: env(environmentId) }),
   backups: (id: UUID, environmentId: UUID) =>
@@ -475,11 +491,17 @@ export const api = {
     request<RecoveryInfo>('GET', `/services/${id}/recovery`, { query: env(environmentId) }),
   /** Restores a Postgres service to a point in time into a NEW service; the source is untouched. */
   pointInTimeRestore: (id: UUID, environmentId: UUID, targetTime: string) =>
-    request<Service>('POST', `/services/${id}/pitr`, { query: env(environmentId), body: { targetTime } }),
+    request<Service>('POST', `/services/${id}/pitr`, {
+      query: env(environmentId),
+      body: { targetTime } satisfies Schemas['PitrRequest'],
+    }),
   restoreBackup: (backupId: UUID) => request<void>('POST', `/backups/${backupId}/restore`),
   /** Copies a whole Postgres/MongoDB database from a connection URL (a safety backup is taken first). */
   importData: (id: UUID, environmentId: UUID, sourceUrl: string) =>
-    request<{ counts: MigrationCopy['counts'] }>('POST', `/services/${id}/import-data`, { query: env(environmentId), body: { sourceUrl } }),
+    request<Schemas['ImportDBResult']>('POST', `/services/${id}/import-data`, {
+      query: env(environmentId),
+      body: { sourceUrl } satisfies Schemas['ImportDataRequest'],
+    }),
 
   // instance settings (owners only)
   backupTarget: () => request<BackupTargetState>('GET', '/settings/backup-target'),
@@ -516,7 +538,7 @@ export const api = {
   dbRows: (
     id: UUID,
     environmentId: UUID,
-    q: { table: string; offset?: number; limit?: number; sort?: string; desc?: boolean; filters?: DBFilter[]; full?: boolean },
+    q: Omit<operations['dbRows']['parameters']['query'], 'environment' | 'filters'> & { filters?: DBFilter[] },
   ) =>
     request<DBRowsPage>('GET', `/services/${id}/database/rows`, {
       query: {
@@ -531,37 +553,46 @@ export const api = {
       },
     }),
   dbApplyRows: (id: UUID, environmentId: UUID, table: string, changes: DBRowChange[]) =>
-    request<{ applied: number }>('POST', `/services/${id}/database/rows`, { query: env(environmentId), body: { table, changes } }),
-  dbQuery: <T = DBResultSet>(id: UUID, environmentId: UUID, query: string, write: boolean, database?: string) =>
-    request<T>('POST', `/services/${id}/database/query`, { query: env(environmentId), body: { query, write, database } }),
+    request<Schemas['DbApplyRowsResponse']>('POST', `/services/${id}/database/rows`, {
+      query: env(environmentId),
+      body: { table, changes } satisfies Schemas['DbApplyRowsRequest'],
+    }),
+  dbQuery: (id: UUID, environmentId: UUID, body: Schemas['DbQueryRequest']) =>
+    request<Schemas['DbQueryResponse']>('POST', `/services/${id}/database/query`, { query: env(environmentId), body }),
   /** MongoDB: the databases a query can run on. */
   dbDatabases: (id: UUID, environmentId: UUID) => request<string[]>('GET', `/services/${id}/database/databases`, { query: env(environmentId) }),
-  dbDocuments: (id: UUID, environmentId: UUID, q: { table: string; filter?: string; sort?: string; skip?: number; limit?: number }) =>
+  dbDocuments: (id: UUID, environmentId: UUID, q: Omit<operations['dbDocuments']['parameters']['query'], 'environment'>) =>
     request<MongoPage>('GET', `/services/${id}/database/documents`, { query: { environment: environmentId, ...q } }),
   /** One document in full, by its _id as Extended JSON. */
   dbDocument: (id: UUID, environmentId: UUID, table: string, docId: string) =>
     request<MongoDocument>('GET', `/services/${id}/database/document`, { query: { environment: environmentId, table, id: docId } }),
-  dbWriteDocument: (id: UUID, environmentId: UUID, w: { table: string; op: 'insert' | 'replace' | 'delete'; id?: string; document?: string }) =>
-    request<{ id: unknown }>('POST', `/services/${id}/database/documents`, { query: env(environmentId), body: w }),
-  dbHealth: <T = PGHealth>(id: UUID, environmentId: UUID) =>
-    request<T>('GET', `/services/${id}/database/health`, { query: env(environmentId) }),
+  dbWriteDocument: (id: UUID, environmentId: UUID, w: Schemas['DbWriteDocumentRequest']) =>
+    request<Schemas['DbWriteDocumentResponse']>('POST', `/services/${id}/database/documents`, { query: env(environmentId), body: w }),
+  dbHealth: (id: UUID, environmentId: UUID) =>
+    request<Schemas['DbHealthResponse']>('GET', `/services/${id}/database/health`, { query: env(environmentId) }),
   dbAction: (id: UUID, environmentId: UUID, action: string, table?: string) =>
-    request<DBActionResult>('POST', `/services/${id}/database/actions`, { query: env(environmentId), body: { action, table } }),
+    request<DBActionResult>('POST', `/services/${id}/database/actions`, {
+      query: env(environmentId),
+      body: { action, table } satisfies Schemas['DbActionRequest'],
+    }),
   dbExtensions: (id: UUID, environmentId: UUID) =>
     request<DBExtension[]>('GET', `/services/${id}/database/extensions`, { query: env(environmentId) }),
   dbSetExtension: (id: UUID, environmentId: UUID, name: string, install: boolean) =>
-    request<DBActionResult>('POST', `/services/${id}/database/extensions`, { query: env(environmentId), body: { name, install } }),
+    request<DBActionResult>('POST', `/services/${id}/database/extensions`, {
+      query: env(environmentId),
+      body: { name, install } satisfies Schemas['DbSetExtensionRequest'],
+    }),
   dbVersion: (id: UUID, environmentId: UUID) => request<PGVersionInfo>('GET', `/services/${id}/database/version`, { query: env(environmentId) }),
   redisVersion: (id: UUID, environmentId: UUID) =>
     request<RedisVersionInfo>('GET', `/services/${id}/database/version`, { query: env(environmentId) }),
-  dbRebuild: (id: UUID, environmentId: UUID, body: { version?: string; image?: string; collation: 'codepoint' | 'keep' }) =>
+  dbRebuild: (id: UUID, environmentId: UUID, body: Schemas['DbRebuildRequest']) =>
     request<DBRebuild>('POST', `/services/${id}/database/rebuild`, { query: env(environmentId), body }),
   dbRebuildRollback: (id: UUID, environmentId: UUID) =>
     request<DBRebuild>('POST', `/services/${id}/database/rebuild/rollback`, { query: env(environmentId) }),
   dbRebuildFinish: (id: UUID, environmentId: UUID) =>
     request<DBRebuild>('POST', `/services/${id}/database/rebuild/finish`, { query: env(environmentId) }),
   dbUpdateImage: (id: UUID, environmentId: UUID) =>
-    request<{ image: string }>('POST', `/services/${id}/database/update-image`, { query: env(environmentId) }),
+    request<Schemas['DbUpdateImageResponse']>('POST', `/services/${id}/database/update-image`, { query: env(environmentId) }),
   imageUpdates: (projectId: UUID, environmentId: UUID) =>
     request<ImageUpdate[]>('GET', `/projects/${projectId}/image-updates`, { query: env(environmentId) }),
   applyImageUpdate: (id: UUID, environmentId: UUID) =>
@@ -569,12 +600,15 @@ export const api = {
   mysqlVersion: (id: UUID, environmentId: UUID) =>
     request<MySQLVersionInfo>('GET', `/services/${id}/database/version`, { query: env(environmentId) }),
   mysqlUpgrade: (id: UUID, environmentId: UUID, version: string) =>
-    request<{ image: string }>('POST', `/services/${id}/database/update-image`, { query: env(environmentId), body: { version } }),
-  dbKeys: (id: UUID, environmentId: UUID, q: { pattern?: string; cursor?: string; limit?: number }) =>
+    request<Schemas['DbUpdateImageResponse']>('POST', `/services/${id}/database/update-image`, {
+      query: env(environmentId),
+      body: { version } satisfies Schemas['DbUpdateImageRequest'],
+    }),
+  dbKeys: (id: UUID, environmentId: UUID, q: Omit<operations['dbKeys']['parameters']['query'], 'environment'>) =>
     request<RedisKeys>('GET', `/services/${id}/database/keys`, { query: { environment: environmentId, ...q } }),
   dbKey: (id: UUID, environmentId: UUID, keyHex: string) =>
     request<RedisKeyDetail>('GET', `/services/${id}/database/key`, { query: { environment: environmentId, key: keyHex } }),
-  dbWriteKey: (id: UUID, environmentId: UUID, w: { op: 'set' | 'create' | 'delete' | 'expire'; key: string; value?: string; ttl?: number }) =>
+  dbWriteKey: (id: UUID, environmentId: UUID, w: Schemas['DbWriteKeyRequest']) =>
     request<void>('POST', `/services/${id}/database/key`, { query: env(environmentId), body: w }),
 
   // The move from Railway kept with an imported project (ADR 0025).
@@ -597,7 +631,10 @@ export const api = {
 
   /** Moves a service (and its volume) to another node; returns after a volume copy completes. */
   moveService: (id: UUID, environmentId: UUID, nodeId: UUID) =>
-    request<MoveResult>('POST', `/services/${id}/move`, { query: env(environmentId), body: { nodeId } }),
+    request<MoveResult>('POST', `/services/${id}/move`, {
+      query: env(environmentId),
+      body: { nodeId } satisfies Schemas['MoveServiceRequest'],
+    }),
 
   // deployments
   deployment: (id: UUID) => request<DeploymentDetail>('GET', `/deployments/${id}`),

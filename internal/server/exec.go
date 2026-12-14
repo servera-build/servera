@@ -13,6 +13,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+	"github.com/google/uuid"
 
 	"github.com/tayfunerbilen/servera/internal/protocol"
 )
@@ -271,10 +272,15 @@ func (s *Server) deleteEnvironment(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type deleteVolumeRequest struct {
+	serviceEnvParams
+	VolumeID uuid.UUID `path:"volumeID" json:"-"`
+}
+
 // deleteVolume soft-deletes a volume. Its data stays on the node until purged, so the
 // deletion can be undone by support; a running service must be stopped first.
 func (s *Server) deleteVolume(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "admin", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -301,9 +307,13 @@ func (s *Server) deleteVolume(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type runCronResponse struct {
+	Status string `json:"status" enum:"started"`
+}
+
 // runCronNow runs a cron service once, outside its schedule.
 func (s *Server) runCronNow(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -323,5 +333,5 @@ func (s *Server) runCronNow(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, &sv.ProjectID, "cron.run", "service", &sv.ID, nil)
 	go s.runCron(context.Background(), inst)
-	writeJSON(w, http.StatusAccepted, map[string]string{"status": "started"})
+	writeJSON(w, http.StatusAccepted, runCronResponse{Status: "started"})
 }

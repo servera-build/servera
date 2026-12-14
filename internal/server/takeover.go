@@ -433,7 +433,7 @@ func (s *Server) takeoverTarget(ctx context.Context, r TakeoverRegister) (*dbTar
 // finishTakeover carries out a takeover the register decided (st names the new primary): the
 // standby's agent promotes it through its gate, then the database is handed its volume and runs
 // there (ADR 0032's steps).
-func (s *Server) finishTakeover(ctx context.Context, r TakeoverRegister, t *dbTarget, st takeover.State, trigger string) (map[string]any, error) {
+func (s *Server) finishTakeover(ctx context.Context, r TakeoverRegister, t *dbTarget, st takeover.State, trigger string) (*promoteStandbyResponse, error) {
 	target, err := uuid.Parse(st.Primary)
 	if err != nil {
 		return nil, err
@@ -467,7 +467,7 @@ func (s *Server) finishTakeover(ctx context.Context, r TakeoverRegister, t *dbTa
 }
 
 // emitTakeover notifies the project's webhooks.
-func (s *Server) emitTakeover(t *dbTarget, res map[string]any) {
+func (s *Server) emitTakeover(t *dbTarget, res *promoteStandbyResponse) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -475,7 +475,7 @@ func (s *Server) emitTakeover(t *dbTarget, res map[string]any) {
 		if err != nil {
 			return
 		}
-		ev.Message = fmt.Sprintf("%s (%s/%s): its server was lost; its standby on %v took over", ev.Service.Name, ev.Project.Name, ev.Environment.Name, res["node"])
+		ev.Message = fmt.Sprintf("%s (%s/%s): its server was lost; its standby on %s took over", ev.Service.Name, ev.Project.Name, ev.Environment.Name, res.Node)
 		s.dispatch(ctx, ev)
 	}()
 }
@@ -687,7 +687,7 @@ type TakeoverView struct {
 	// voters it reads nothing, and the last reading may no longer be true (the database went alone).
 	Fresh bool `json:"fresh"`
 	// Voters: the register's, when on; the servers that could vote, when off.
-	Voters []TakeoverVoter `json:"voters"`
+	Voters []TakeoverVoter `json:"voters" nullable:"false"`
 	// Fenced: servers that stopped this database because they were cut off or replaced.
 	Fenced []string `json:"fenced,omitempty"`
 }
@@ -741,6 +741,11 @@ func (s *Server) takeoverView(ctx context.Context, t *dbTarget, hasStandby bool)
 	return v
 }
 
+type setTakeoverRequest struct {
+	serviceEnvParams
+	Automatic bool `json:"automatic"`
+}
+
 // POST /services/{id}/standby/takeover {automatic}: turn automatic takeover on or off
 // (installation owner).
 func (s *Server) setTakeover(w http.ResponseWriter, r *http.Request) {
@@ -748,14 +753,12 @@ func (s *Server) setTakeover(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, errForbidden)
 		return
 	}
-	t, err := s.standbyTarget(r, "admin")
+	t, err := s.standbyTarget(r, routeAccess(r))
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in struct {
-		Automatic bool `json:"automatic"`
-	}
+	var in setTakeoverRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return

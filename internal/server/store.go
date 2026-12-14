@@ -325,9 +325,9 @@ type Domain struct {
 	ServiceID     uuid.UUID `json:"serviceId"`
 	EnvironmentID uuid.UUID `json:"environmentId"`
 	Hostname      string    `json:"hostname"`
-	Kind          string    `json:"kind"`
+	Kind          string    `json:"kind" enum:"generated,custom"`
 	TargetPort    *int      `json:"targetPort"`
-	Status        string    `json:"status"`
+	Status        string    `json:"status" enum:"pending,active,error"`
 	StatusDetail  string    `json:"statusDetail"`
 	CreatedAt     time.Time `json:"createdAt"`
 	// DNS is where the domain's DNS was last found to point and whether a certificate
@@ -361,9 +361,9 @@ type Backup struct {
 	ID            uuid.UUID  `json:"id"`
 	ServiceID     uuid.UUID  `json:"serviceId"`
 	EnvironmentID uuid.UUID  `json:"environmentId"`
-	Kind          string     `json:"kind"` // logical | base
+	Kind          string     `json:"kind" enum:"logical,base,volume"`
 	Trigger       string     `json:"trigger"`
-	Status        string     `json:"status"`
+	Status        string     `json:"status" enum:"pending,running,succeeded,failed"`
 	StatusDetail  string     `json:"statusDetail"`
 	Location      string     `json:"location"`
 	SizeBytes     int64      `json:"sizeBytes"`
@@ -371,7 +371,7 @@ type Backup struct {
 	CreatedAt     time.Time  `json:"createdAt"`
 	FinishedAt    *time.Time `json:"finishedAt"`
 	OffsiteKey    string     `json:"offsiteKey"`
-	OffsiteStatus string     `json:"offsiteStatus"` // none | pending | uploaded | failed
+	OffsiteStatus string     `json:"offsiteStatus" enum:"none,pending,uploaded,failed"`
 	OffsiteDetail string     `json:"offsiteDetail"`
 	OffsiteAt     *time.Time `json:"offsiteAt"`
 	NodeID        *uuid.UUID `json:"nodeId"` // where the local file is

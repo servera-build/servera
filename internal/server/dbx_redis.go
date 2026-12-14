@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -110,7 +109,7 @@ return 1
 // for an image, the bytes to show it.
 type RedisValue struct {
 	Text   *string `json:"text,omitempty"`
-	Kind   string  `json:"kind"` // text | binary | image
+	Kind   string  `json:"kind" enum:"text,binary,image"`
 	Mime   string  `json:"mime,omitempty"`
 	Base64 string  `json:"base64,omitempty"` // images only
 	Bytes  int     `json:"bytes"`
@@ -178,7 +177,7 @@ type RedisKey struct {
 type RedisKeys struct {
 	Cursor string     `json:"cursor"` // "0" when the whole keyspace was walked
 	Total  int64      `json:"total"`  // keys in the database
-	Keys   []RedisKey `json:"keys"`
+	Keys   []RedisKey `json:"keys" nullable:"false"`
 }
 
 func (s *Server) redisEval(ctx context.Context, t *dbTarget, script string, args ...string) (string, error) {
@@ -324,7 +323,7 @@ func (s *Server) redisKey(ctx context.Context, t *dbTarget, keyHex string) (*Red
 // RedisWrite is one change to a key: set a string's value (or create a key), delete it, or set
 // its expiry (ttl in milliseconds, 0 to keep it forever).
 type RedisWrite struct {
-	Op    string `json:"op"`  // set | create | delete | expire
+	Op    string `json:"op" enum:"set,create,delete,expire"`
 	Key   string `json:"key"` // hex
 	Value string `json:"value,omitempty"`
 	TTL   int64  `json:"ttl,omitempty"`
@@ -462,9 +461,9 @@ func (s *Server) redisCommand(ctx context.Context, t *dbTarget, line string, wri
 
 type RedisHealth struct {
 	// Info is INFO everything, by section and field.
-	Info     map[string]map[string]string `json:"info"`
+	Info     map[string]map[string]string `json:"info" nullable:"false"`
 	SlowLog  int64                        `json:"slowLog"`
-	Findings []Finding                    `json:"findings"`
+	Findings []Finding                    `json:"findings" nullable:"false"`
 }
 
 func (s *Server) redisHealth(ctx context.Context, t *dbTarget) (*RedisHealth, error) {
@@ -553,17 +552,4 @@ func redisFindings(h *RedisHealth) []Finding {
 			Detail: "Run SLOWLOG GET 10 in Query to see them."})
 	}
 	return out
-}
-
-// ---- HTTP ----------------------------------------------------------------------------------------
-
-func (s *Server) handleDB(fn func(w http.ResponseWriter, r *http.Request, t *dbTarget), min string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		t, err := s.dbTarget(r, min)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		fn(w, r, t)
-	}
 }

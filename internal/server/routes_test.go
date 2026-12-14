@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -118,65 +119,6 @@ var routesNotDescribedYet = []string{
 	"POST /projects/{projectID}/stacks/{key}",
 	"GET /projects/{projectID}/webhooks",
 	"POST /projects/{projectID}/webhooks",
-	"GET /services/{serviceID}/backups",
-	"POST /services/{serviceID}/backups",
-	"GET /services/{serviceID}/backups/drills",
-	"POST /services/{serviceID}/backups/drills",
-	"POST /services/{serviceID}/base-backups",
-	"GET /services/{serviceID}/bucket",
-	"POST /services/{serviceID}/bucket/credentials",
-	"POST /services/{serviceID}/bucket/mirror",
-	"POST /services/{serviceID}/bucket/restore",
-	"GET /services/{serviceID}/changes",
-	"POST /services/{serviceID}/changes/discard",
-	"POST /services/{serviceID}/cron/run",
-	"POST /services/{serviceID}/database/actions",
-	"GET /services/{serviceID}/database/databases",
-	"GET /services/{serviceID}/database/document",
-	"GET /services/{serviceID}/database/documents",
-	"POST /services/{serviceID}/database/documents",
-	"GET /services/{serviceID}/database/extensions",
-	"POST /services/{serviceID}/database/extensions",
-	"GET /services/{serviceID}/database/health",
-	"GET /services/{serviceID}/database/key",
-	"POST /services/{serviceID}/database/key",
-	"GET /services/{serviceID}/database/keys",
-	"GET /services/{serviceID}/database/password-rotation",
-	"POST /services/{serviceID}/database/query",
-	"POST /services/{serviceID}/database/rebuild",
-	"POST /services/{serviceID}/database/rebuild/finish",
-	"POST /services/{serviceID}/database/rebuild/rollback",
-	"POST /services/{serviceID}/database/reset-password",
-	"GET /services/{serviceID}/database/rows",
-	"POST /services/{serviceID}/database/rows",
-	"GET /services/{serviceID}/database/tables",
-	"POST /services/{serviceID}/database/update-image",
-	"GET /services/{serviceID}/database/version",
-	"GET /services/{serviceID}/domains",
-	"POST /services/{serviceID}/domains",
-	"GET /services/{serviceID}/http-logs",
-	"GET /services/{serviceID}/http-metrics",
-	"POST /services/{serviceID}/image-update",
-	"POST /services/{serviceID}/import-data",
-	"GET /services/{serviceID}/metrics",
-	"GET /services/{serviceID}/monitors",
-	"POST /services/{serviceID}/monitors",
-	"POST /services/{serviceID}/move",
-	"POST /services/{serviceID}/pitr",
-	"GET /services/{serviceID}/recovery",
-	"DELETE /services/{serviceID}/standby",
-	"GET /services/{serviceID}/standby",
-	"POST /services/{serviceID}/standby",
-	"POST /services/{serviceID}/standby/promote",
-	"POST /services/{serviceID}/standby/takeover",
-	"GET /services/{serviceID}/tcp-proxies",
-	"POST /services/{serviceID}/tcp-proxies",
-	"POST /services/{serviceID}/uploads",
-	"GET /services/{serviceID}/variables",
-	"PATCH /services/{serviceID}/variables",
-	"GET /services/{serviceID}/volumes",
-	"POST /services/{serviceID}/volumes",
-	"DELETE /services/{serviceID}/volumes/{volumeID}",
 	"DELETE /settings/backup-target",
 	"GET /settings/backup-target",
 	"PUT /settings/backup-target",
@@ -296,12 +238,30 @@ func TestDeclaredRoutesMatch(t *testing.T) {
 	}
 }
 
+// Every declared project route must still pass through requireAuth.
+func TestDeclaredRoutesRequireAuth(t *testing.T) {
+	mux := (&Server{}).routes()
+	for _, rt := range declaredRoutes {
+		if rt.Access == accessPublic {
+			continue
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(rt.Method, "/api/v1"+rt.Path, nil))
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s without credentials: got %d, want 401", rt.Method, rt.Path, rec.Code)
+		}
+	}
+}
+
 // TestDeclaredHandlersTakeTheirRole reads the declared handlers' code: each loads its resource
-// with serviceCtx, projectFromURL or deploymentFromURL and passes routeAccess(r) as the role, so
-// the declaration is the only place the role is written. A stricter check of its own
+// with a loader that takes routeAccess(r) as the role. The declaration is the only place
+// the role is written. A stricter check of its own
 // (authorizeProject with "admin") is named in the route's description.
 func TestDeclaredHandlersTakeTheirRole(t *testing.T) {
-	loaders := map[string]bool{"serviceCtx": true, "projectFromURL": true, "deploymentFromURL": true}
+	loaders := map[string]bool{
+		"serviceCtx": true, "projectFromURL": true, "deploymentFromURL": true,
+		"dbTarget": true, "standbyTarget": true,
+	}
 	bodies := map[string]*ast.BlockStmt{}
 	files, _ := filepath.Glob("*.go")
 	fset := token.NewFileSet()
@@ -324,6 +284,9 @@ func TestDeclaredHandlersTakeTheirRole(t *testing.T) {
 		}
 	}
 	for _, rt := range declaredRoutes {
+		if rt.Access == accessPublic {
+			continue
+		}
 		name := handlerName(rt.Handler)
 		body := bodies[name]
 		if body == nil {
@@ -347,7 +310,7 @@ func TestDeclaredHandlersTakeTheirRole(t *testing.T) {
 			return true
 		})
 		if checks == 0 {
-			t.Errorf("%s checks no role: it loads its resource with serviceCtx, projectFromURL or deploymentFromURL", name)
+			t.Errorf("%s does not pass the declared role to a resource loader", name)
 		}
 	}
 }

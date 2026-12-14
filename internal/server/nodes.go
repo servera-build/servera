@@ -224,19 +224,27 @@ func (s *Server) pickNode(ctx context.Context, except uuid.UUID) (uuid.UUID, err
 
 // ---- moving a service ----------------------------------------------------------------------
 
+type moveServiceRequest struct {
+	serviceEnvParams
+	NodeID uuid.UUID `json:"nodeId"`
+}
+
+type moveServiceResponse struct {
+	Status string `json:"status" enum:"moving"`
+	Node   string `json:"node"`
+}
+
 // moveService moves a service instance to another node. Stateless services are simply
 // redeployed there. Services with a volume are stopped, their volume is copied directly
 // between the nodes over the mesh (verified by checksum) and they are deployed on the
 // target. The source volume stays on the old node until it is deleted explicitly.
 func (s *Server) moveService(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "admin", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in struct {
-		NodeID uuid.UUID `json:"nodeId"`
-	}
+	var in moveServiceRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
@@ -262,7 +270,7 @@ func (s *Server) moveService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]string{"status": "moving", "node": target.Name})
+	writeJSON(w, http.StatusAccepted, moveServiceResponse{Status: "moving", Node: target.Name})
 }
 
 func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID, target Node, by *uuid.UUID) error {

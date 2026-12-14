@@ -1,0 +1,81 @@
+# Audiobookshelf, and a one-shot service that creates its root user. A Servera template
+# (templates/README.md); `docker compose up` runs it too. Audiobookshelf asks the first visitor to
+# create the root user and no variable sets it, so the Root user service creates `root` with the
+# generated AUDIOBOOKSHELF_ROOT_PASSWORD as soon as Audiobookshelf answers, through the same call its
+# setup page makes. A template cannot mount host folders, so the libraries live on volumes: add
+# books through the web upload (a library on /audiobooks) and podcasts from their feeds (a library
+# on /podcasts).
+x-servera:
+  name: Audiobookshelf
+  description: A server for audiobooks and podcasts, with apps that keep your progress in sync.
+  category: Media
+  website: https://www.audiobookshelf.org
+  license: GPL-3.0
+  icon: { color: "#82612c" }
+
+services:
+  audiobookshelf:
+    image: ghcr.io/advplyr/audiobookshelf:2.39.0
+    x-servera: { name: Audiobookshelf }
+    ports: ["80:80"]
+    environment:
+      TZ: ${TIMEZONE:-UTC}
+    volumes:
+      - config:/config
+      - metadata:/metadata
+      - audiobooks:/audiobooks
+      - podcasts:/podcasts
+
+  # Waits until Audiobookshelf answers, then creates the root user with AUDIOBOOKSHELF_ROOT_PASSWORD
+  # if there is none yet (POST /init, which Audiobookshelf refuses once a root user exists), and
+  # exits. On a later run the root user exists and it changes nothing, so the password is set once:
+  # change it in Audiobookshelf afterwards, not here. It runs Audiobookshelf's own image for its
+  # Node.js; it has no port and keeps no files. That image exposes port 80, and Servera counts such
+  # a service as started once it has run for five seconds, so it stays up at least 15 seconds:
+  # exiting sooner would look like a crash.
+  root-user:
+    image: ghcr.io/advplyr/audiobookshelf:2.39.0
+    x-servera: { name: Root user }
+    restart: "no"
+    environment:
+      AUDIOBOOKSHELF_ROOT_PASSWORD: ${AUDIOBOOKSHELF_ROOT_PASSWORD}
+    entrypoint:
+      - node
+      - -e
+      - |
+        const base = "http://audiobookshelf:80/audiobookshelf";
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const started = Date.now();
+        (async () => {
+          if (!process.env.AUDIOBOOKSHELF_ROOT_PASSWORD) throw new Error("AUDIOBOOKSHELF_ROOT_PASSWORD is empty");
+          let status;
+          for (let i = 0; i < 120 && !status; i++) {
+            try {
+              const res = await fetch(base + "/status");
+              if (res.ok) status = await res.json();
+            } catch {}
+            if (!status) await sleep(5000);
+          }
+          if (!status) throw new Error("Audiobookshelf did not answer within 10 minutes");
+          if (status.isInit) {
+            console.log("Audiobookshelf has a root user already: nothing to change.");
+            return;
+          }
+          const res = await fetch(base + "/init", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ newRoot: { username: "root", password: process.env.AUDIOBOOKSHELF_ROOT_PASSWORD } }),
+          });
+          if (!res.ok) throw new Error("Audiobookshelf refused to create the root user: HTTP " + res.status);
+          console.log("root now signs in with AUDIOBOOKSHELF_ROOT_PASSWORD.");
+        })().then(
+          () => sleep(Math.max(0, 15000 - (Date.now() - started))),
+          (e) => { console.error(e.message); process.exit(1); },
+        );
+    depends_on: [audiobookshelf]
+
+volumes:
+  config:
+  metadata:
+  audiobooks:
+  podcasts:

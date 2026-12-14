@@ -714,11 +714,11 @@ type Monitor struct {
 	EnvironmentID   uuid.UUID  `json:"environmentId"`
 	Name            string     `json:"name"`
 	Metric          string     `json:"metric"`
-	Comparison      string     `json:"comparison"`
+	Comparison      string     `json:"comparison" enum:"above,below"`
 	Threshold       float64    `json:"threshold"`
 	DurationMinutes int        `json:"durationMinutes"`
 	Enabled         bool       `json:"enabled"`
-	State           string     `json:"state"`
+	State           string     `json:"state" enum:"ok,alerting"`
 	LastValue       *float64   `json:"lastValue"`
 	LastCheckedAt   *time.Time `json:"lastCheckedAt"`
 	StateChangedAt  *time.Time `json:"stateChangedAt"`
@@ -783,12 +783,12 @@ func (s *Store) SetMonitorState(ctx context.Context, id uuid.UUID, value *float6
 }
 
 type monitorInput struct {
-	Name            string   `json:"name"`
-	Metric          string   `json:"metric"`
-	Comparison      string   `json:"comparison"`
-	Threshold       *float64 `json:"threshold"`
-	DurationMinutes int      `json:"durationMinutes"`
-	Enabled         *bool    `json:"enabled"`
+	Name            string   `json:"name,omitempty" description:"Defaults to a name using the metric, comparison and threshold."`
+	Metric          string   `json:"metric" description:"A metric from the list monitors response."`
+	Comparison      string   `json:"comparison,omitempty" enum:"above,below," default:"above"`
+	Threshold       *float64 `json:"threshold" nullable:"false"`
+	DurationMinutes int      `json:"durationMinutes,omitempty" minimum:"0" maximum:"1440" default:"5" description:"Zero uses the default duration."`
+	Enabled         *bool    `json:"enabled,omitempty" default:"true"`
 }
 
 func (in monitorInput) apply(m *Monitor) error {
@@ -828,8 +828,13 @@ func (in monitorInput) apply(m *Monitor) error {
 	return nil
 }
 
+type listMonitorsResponse struct {
+	Monitors []Monitor         `json:"monitors" nullable:"false"`
+	Metrics  map[string]string `json:"metrics" nullable:"false"`
+}
+
 func (s *Server) listMonitors(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "viewer", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -839,16 +844,21 @@ func (s *Server) listMonitors(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"monitors": ms, "metrics": monitorMetrics})
+	writeJSON(w, http.StatusOK, listMonitorsResponse{Monitors: ms, Metrics: monitorMetrics})
+}
+
+type createMonitorRequest struct {
+	serviceEnvParams
+	monitorInput
 }
 
 func (s *Server) createMonitor(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "member", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	var in monitorInput
+	var in createMonitorRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return

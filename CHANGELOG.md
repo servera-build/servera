@@ -17,6 +17,8 @@ How to write an entry:
 
 - **Run the database tests locally** with `scripts/test-db.sh`. Each test applies the migrations
   to a fresh Postgres database, without starting the development stack.
+- **Download the API reference** from `/api/v1/openapi.json` on your installation. It matches
+  the version you run and covers services, deployments and database operations.
 - **HedgeDoc template.** Collaborative Markdown notes edited together in real time, in one step:
   HedgeDoc on Postgres, closed to anonymous notes and sign-ups until you open them.
 - **Actual Budget template.** Personal budgeting with envelope budgets, synced across your
@@ -34,6 +36,14 @@ How to write an entry:
   replaced with a generated password before it first serves.
 - **Joplin Server template.** Sync for the Joplin notes apps, with sharing and multiple users, in
   one step: Joplin Server on Postgres, with sign-up off and the first admin's password generated.
+- **Audiobookshelf template.** Your audiobooks and podcasts, with apps that keep your listening
+  progress in sync, in one step: Audiobookshelf with its libraries on volumes and its root user's
+  password generated.
+- **Matomo template.** Web analytics that keeps the data on your own server, with goals and
+  ecommerce reports, and funnels or heatmaps through plugins, in one step: Matomo on MariaDB 11.8,
+  installed with its superuser's password generated, so its setup wizard is never open.
+- **Baserow template.** A no-code database and Airtable alternative, in one step: Baserow on
+  Postgres and Redis, with its first admin's password generated and sign-up off.
 - **Vikunja template.** Tasks and projects as lists, boards, Gantt charts and tables, in one step:
   Vikunja on Postgres, with sign-up off until you open it.
 
@@ -46,6 +56,11 @@ How to write an entry:
 
 ### Fixed
 
+- **A one-shot service that finishes quickly no longer fails its deployment.** A service that
+  runs once and exits (a template's admin setup) took the port its image exposes, and when it
+  finished within its first five seconds, before it counted as running, the deployment was marked
+  failed although the job had succeeded. A clean exit of a service that is not restarted is now a
+  finished job unless something waits for its port.
 - **Turning automatic takeover off, removing a standby or promoting it is no longer refused with
   "a takeover of this database is under way"** when no takeover runs. Servera reads each
   database's takeover state every two seconds; a change that arrived during that read was refused.

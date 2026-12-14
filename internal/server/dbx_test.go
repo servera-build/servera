@@ -2,10 +2,30 @@ package server
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
 )
+
+func TestMongoPageDocumentJSON(t *testing.T) {
+	const document = `{"_id":{"$oid":"123"},"number":9007199254740993}`
+	const encoded = `{"documents":[` + document + `],"total":1,"exact":true}`
+	var page MongoPage
+	if err := json.Unmarshal([]byte(encoded), &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Documents) != 1 || string(page.Documents[0].RawMessage) != document {
+		t.Fatalf("decoded documents = %q, want %s", page.Documents, document)
+	}
+	got, err := json.Marshal(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != encoded {
+		t.Errorf("encoded page = %s, want %s", got, encoded)
+	}
+}
 
 func TestSplitSQL(t *testing.T) {
 	got := splitSQL(`select 1; select 'a;b' as "x;y"; -- comment; here

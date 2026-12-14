@@ -71,7 +71,7 @@ export function HighAvailabilitySetting({ ctx }: { ctx: ServicePanelContext }) {
     mutationFn: () => api.promoteStandby(service.id, envId, service.name),
     onSuccess: (r) => {
       setPromoting(false)
-      toast.success(`${service.name} runs on ${r.node} now`)
+      toast.success(r ? `${service.name} runs on ${r.node} now` : 'Takeover completed')
       refresh()
     },
     onError: (e) => toast.error(errorMessage(e)),

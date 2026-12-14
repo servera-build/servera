@@ -16,8 +16,18 @@ api() {
   local out
   local auth=()
   [ -n "${TOKEN_FILE:-}" ] && auth=(-H "Authorization: Bearer $(cat "$TOKEN_FILE")")
-  if ! out=$(curl -sS --fail-with-body -m 120 -b "$JAR" -c "$JAR" ${auth[@]+"${auth[@]}"} -X "$method" "$PANEL/api/v1$path" \
-    -H "Content-Type: application/json" -H "Origin: $PANEL" ${body:+-d "$body"} 2>&1); then
+  local rc try
+  # The machine that runs a multi-day test has its own bad minutes: a name that does not resolve,
+  # a refused connection, a failed TLS handshake. Those requests never reached the server, so they
+  # are tried again for up to a minute; a timeout or a cut answer is not, as it may have arrived.
+  for try in 1 2 3 4 5 6 7; do
+    rc=0
+    out=$(curl -sS --fail-with-body -m 120 -b "$JAR" -c "$JAR" ${auth[@]+"${auth[@]}"} -X "$method" "$PANEL/api/v1$path" \
+      -H "Content-Type: application/json" -H "Origin: $PANEL" ${body:+-d "$body"} 2>&1) || rc=$?
+    case $rc in 6 | 7 | 35) [ "$try" -lt 7 ] && { sleep 10; continue; } ;; esac
+    break
+  done
+  if [ "$rc" -ne 0 ]; then
     printf '\033[31m✖ %s %s: %s\033[0m\n' "$method" "$path" "$out" >&2
     return 1
   fi

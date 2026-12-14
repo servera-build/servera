@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
@@ -362,7 +361,7 @@ func restoreLarge(ctx context.Context, st offsite.Store, identity string, mc *mi
 
 // POST /services/{id}/bucket/mirror?environment=  copies the bucket off-site now.
 func (s *Server) mirrorBucketNow(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "admin", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -384,7 +383,7 @@ func (s *Server) mirrorBucketNow(w http.ResponseWriter, r *http.Request) {
 // POST /services/{id}/bucket/restore?environment=  restores the bucket from its off-site copy in
 // the background; GET /services/{id}/bucket shows the progress.
 func (s *Server) restoreBucketNow(w http.ResponseWriter, r *http.Request) {
-	sv, env, err := s.serviceCtx(r, "admin", true)
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -429,18 +428,25 @@ func (s *Server) restoreBucketNow(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
+type bucketBackupInfo struct {
+	MirroredAt      *time.Time `json:"mirroredAt"`
+	MirrorError     string     `json:"mirrorError"`
+	MirroredObjects int64      `json:"mirroredObjects"`
+	RestoreState    string     `json:"restoreState" enum:"running,succeeded,failed,"`
+	RestoreDetail   string     `json:"restoreDetail"`
+}
+
 // bucketBackupStatus adds the off-site copy and restore state to GET /services/{id}/bucket.
-func (s *Store) bucketBackupStatus(ctx context.Context, serviceID, envID uuid.UUID) map[string]any {
-	var mirrored *time.Time
-	var mirrorErr, restoreState, restoreDetail string
-	var objects int64
+func (s *Store) bucketBackupStatus(ctx context.Context, serviceID, envID uuid.UUID) *bucketBackupInfo {
+	var info bucketBackupInfo
 	err := s.db.QueryRow(ctx, `SELECT mirrored_at, mirror_error, mirror_objects, restore_state, restore_detail FROM bucket_instances
-		WHERE service_id=$1 AND environment_id=$2`, serviceID, envID).Scan(&mirrored, &mirrorErr, &objects, &restoreState, &restoreDetail)
-	if errors.Is(err, pgx.ErrNoRows) || err != nil {
+		WHERE service_id=$1 AND environment_id=$2`, serviceID, envID).
+		Scan(&info.MirroredAt, &info.MirrorError, &info.MirroredObjects, &info.RestoreState, &info.RestoreDetail)
+	if err != nil {
 		return nil
 	}
-	return map[string]any{"mirroredAt": mirrored, "mirrorError": mirrorErr, "mirroredObjects": objects,
-		"restoreState": restoreState, "restoreDetail": strings.TrimSpace(restoreDetail)}
+	info.RestoreDetail = strings.TrimSpace(info.RestoreDetail)
+	return &info
 }
 
 // reprovisionBucket creates a bucket again in storage when it is missing there (a new storage

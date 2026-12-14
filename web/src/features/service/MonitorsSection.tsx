@@ -30,7 +30,7 @@ export function MonitorsSection({ ctx }: { ctx: ServicePanelContext }) {
   const monitors = useQuery({ queryKey: key, queryFn: () => api.monitors(service.id, envId), refetchInterval: 60_000 })
   const [adding, setAdding] = useState(false)
   const [metric, setMetric] = useState('cpu_percent')
-  const [comparison, setComparison] = useState('above')
+  const [comparison, setComparison] = useState<'above' | 'below'>('above')
   const [threshold, setThreshold] = useState('')
   const [minutes, setMinutes] = useState('5')
   const refresh = () => void qc.invalidateQueries({ queryKey: key })
@@ -97,7 +97,7 @@ export function MonitorsSection({ ctx }: { ctx: ServicePanelContext }) {
                 </Select>
               </Field>
               <Field label="When" htmlFor="mon-cmp">
-                <Select id="mon-cmp" value={comparison} onChange={(e) => setComparison(e.target.value)}>
+                <Select id="mon-cmp" value={comparison} onChange={(e) => setComparison(e.target.value === 'below' ? 'below' : 'above')}>
                   <option value="above">above</option>
                   <option value="below">below</option>
                 </Select>

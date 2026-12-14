@@ -15,7 +15,7 @@ import (
 
 // EngineHealth is a database's health: findings first, then what they come from.
 type EngineHealth struct {
-	Engine        string `json:"engine"` // mysql | mongo
+	Engine        string `json:"engine" enum:"mysql,mongo"`
 	Version       string `json:"version"`
 	UptimeSeconds int64  `json:"uptimeSeconds"`
 	SizeBytes     int64  `json:"sizeBytes"`
@@ -24,10 +24,10 @@ type EngineHealth struct {
 		Max     int64 `json:"max"`
 	} `json:"connections"`
 	// Numbers are the engine's own counters worth reading, in words.
-	Numbers  []HealthNumber `json:"numbers"`
-	Objects  []HealthObject `json:"objects"` // the largest tables or collections
-	Long     []LongOp       `json:"long"`    // queries running for 30 seconds or more
-	Findings []Finding      `json:"findings"`
+	Numbers  []HealthNumber `json:"numbers" nullable:"false"`
+	Objects  []HealthObject `json:"objects" nullable:"false"` // the largest tables or collections
+	Long     []LongOp       `json:"long" nullable:"false"`    // queries running for 30 seconds or more
+	Findings []Finding      `json:"findings" nullable:"false"`
 }
 
 type HealthNumber struct {

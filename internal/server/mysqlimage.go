@@ -148,10 +148,10 @@ func (d *deployer) checkMySQLImage(ctx context.Context, dep *Deployment, cfg *mo
 // ---- version and upgrade -----------------------------------------------------------------------
 
 type MySQLVersionInfo struct {
-	Flavor   string   `json:"flavor"`  // mysql or mariadb
+	Flavor   string   `json:"flavor" enum:"mysql,mariadb"`
 	Version  string   `json:"version"` // e.g. 8.4.13
 	Image    string   `json:"image"`
-	Upgrades []string `json:"upgrades"` // LTS releases it can be upgraded to in place, newest first
+	Upgrades []string `json:"upgrades" nullable:"false"` // LTS releases it can be upgraded to in place, newest first
 	// Support is how long the running release is supported (ADR 0029).
 	Support *catalog.Support `json:"support,omitempty"`
 }
@@ -194,9 +194,7 @@ func mysqlVersionOf(raw string) string {
 // mysqlUpgradeImage sets a newer LTS release as the database's image: a change to deploy, checked
 // and preceded by a backup then.
 func (s *Server) mysqlUpgradeImage(w http.ResponseWriter, r *http.Request, t *dbTarget) {
-	var in struct {
-		Version string `json:"version"`
-	}
+	var in dbUpdateImageRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
@@ -223,5 +221,5 @@ func (s *Server) mysqlUpgradeImage(w http.ResponseWriter, r *http.Request, t *db
 		return
 	}
 	s.audit(r, &t.sv.ProjectID, "database.update_image", "service", &t.sv.ID, map[string]string{"image": image})
-	writeJSON(w, http.StatusOK, map[string]string{"image": image})
+	writeJSON(w, http.StatusOK, dbUpdateImageResponse{Image: image})
 }

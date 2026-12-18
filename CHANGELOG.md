@@ -24,6 +24,10 @@ How to write an entry:
   folder dropped on the Mac app builds from the service's root directory, so an app in a workspace
   builds with the whole workspace around it.
 
+- **Plane template.** Project management with work items, cycles, modules, pages and views, in one
+  step: Plane on Postgres, Redis and RabbitMQ, with its files in a bucket, set up with its instance
+  admin's password generated, so its God mode is never open to strangers.
+
 ### Fixed
 
 - **Moving from Railway says what its last step does.** A project with no custom domain has no

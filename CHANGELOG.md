@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Plane template.** Project management with work items, cycles, modules, pages and views, in one
+  step: Plane on Postgres, Redis and RabbitMQ, with its files in a bucket, set up with its instance
+  admin's password generated, so its God mode is never open to strangers.
+
 ## v0.1.0-rc.28 (2026-12-18)
 
 A service can run as another user, in another directory, with more shared memory.

@@ -1,0 +1,173 @@
+# Plane with its Postgres, Redis, RabbitMQ and an S3 bucket. A Servera template
+# (templates/README.md); `docker compose up` runs it too. Plane's God mode makes its first visitor the
+# instance admin, so the container sets Plane up itself before it serves: God mode is never open,
+# and the first sign-in is PLANE_ADMIN_EMAIL with the generated PLANE_ADMIN_PASSWORD, at /god-mode
+# for the instance and at / for the app, where it creates the first workspace. Sign-up is off: invite
+# people from a workspace once email is set up in God mode → Email, or turn sign-up on in God mode →
+# Authentication.
+#
+# Plane's all-in-one image runs its web app, API, workers, live server and proxy in one container.
+# Left out of its own deployment: the inbound email server (ports 20025, 20465 and 20587), which
+# needs ports a domain cannot carry.
+x-servera:
+  name: Plane
+  description: Project management for teams, with work items, cycles, modules, pages and views, on Postgres, Redis and RabbitMQ; files live in a bucket on the control plane's disk.
+  category: Productivity
+  website: https://plane.so
+  license: AGPL-3.0
+  icon: { color: "var(--fg)" }
+
+services:
+  plane:
+    image: makeplane/plane-aio-community:v1.5.2
+    x-servera: { name: Plane }
+    ports: ["80:80"]
+    environment:
+      DOMAIN_NAME: ${SERVERA_PUBLIC_DOMAIN:-localhost}
+      APP_PROTOCOL: https
+      DATABASE_URL: postgresql://plane:${POSTGRES_PASSWORD}@postgres:5432/plane
+      REDIS_URL: redis://redis:6379
+      AMQP_URL: amqp://plane:${RABBITMQ_PASSWORD}@rabbitmq:5672/jobs
+      SECRET_KEY: ${SECRET_KEY}
+      LIVE_SERVER_SECRET_KEY: ${LIVE_SERVER_SECRET_KEY}
+      # Uploads go from the browser straight to S3 with presigned URLs: on Servera the bucket's
+      # public endpoint, key, name and region. Plane addresses the bucket by path, as Garage needs.
+      AWS_S3_ENDPOINT_URL: http://minio:9000
+      AWS_S3_BUCKET_NAME: plane-uploads
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-plane-files}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      AWS_REGION: us-east-1
+      FILE_SIZE_LIMIT: ${FILE_SIZE_LIMIT:-5242880}
+      # Only invited people can sign up; Plane reads this on the first start only, and God mode →
+      # Authentication changes it afterwards.
+      ENABLE_SIGNUP: "0"
+      # Read by the admin setup below, not by Plane.
+      PLANE_ADMIN_EMAIL: ${PLANE_ADMIN_EMAIL:-admin@example.com}
+      PLANE_ADMIN_PASSWORD: ${PLANE_ADMIN_PASSWORD}
+      PLANE_ADMIN_NAME: ${PLANE_ADMIN_NAME:-Admin}
+      PLANE_INSTANCE_NAME: ${PLANE_INSTANCE_NAME:-Plane}
+    # Sets Plane up before its proxy serves, then starts it as its image does. On the first start
+    # only (while Plane has no instance admin) it makes PLANE_ADMIN_EMAIL the instance admin with
+    # PLANE_ADMIN_PASSWORD and turns telemetry off; afterwards it changes nothing, so change the
+    # password in Plane, not in the variables. The processes' logs go to the container's output
+    # rather than to files that grow in it.
+    command:
+      - bash
+      - -c
+      - |
+        set -eu
+        wait_for() {
+          tries=0
+          until (exec 3<>/dev/tcp/$$1/$$2) 2>/dev/null; do
+            tries=$$((tries + 1))
+            if [ "$$tries" -ge 60 ]; then echo "$$1 did not answer in 5 minutes" >&2; exit 1; fi
+            sleep 5
+          done
+        }
+        # Registering the instance queues a task, so RabbitMQ has to answer as well as Postgres.
+        wait_for postgres 5432
+        wait_for rabbitmq 5672
+        cd /app/backend
+        python manage.py wait_for_db
+        python manage.py migrate --noinput
+        python manage.py register_instance "$$(uuidgen)"
+        python manage.py shell <<'SETUP'
+        import os, uuid
+        from django.contrib.auth.hashers import make_password
+        from django.db import transaction
+        from django.utils import timezone
+        from plane.db.models import Profile, User
+        from plane.license.models import Instance, InstanceAdmin
+
+        env = os.environ
+        email = env["PLANE_ADMIN_EMAIL"].strip().lower()
+        with transaction.atomic():
+            instance = Instance.objects.select_for_update().first()
+            if instance.is_setup_done or InstanceAdmin.objects.exists():
+                print("Admin setup: Plane is set up already")
+            else:
+                user = User.objects.filter(email=email).first()
+                if user is None:
+                    user = User.objects.create(
+                        email=email,
+                        username=uuid.uuid4().hex,
+                        first_name=env["PLANE_ADMIN_NAME"],
+                        password=make_password(env["PLANE_ADMIN_PASSWORD"]),
+                        is_password_autoset=False,
+                        is_active=True,
+                        token_updated_at=timezone.now(),
+                    )
+                    Profile.objects.create(user=user, company_name=env["PLANE_INSTANCE_NAME"])
+                InstanceAdmin.objects.create(user=user, instance=instance)
+                instance.is_setup_done = True
+                instance.instance_name = env["PLANE_INSTANCE_NAME"]
+                instance.is_telemetry_enabled = False
+                instance.save()
+                print("Admin setup: " + email + " is the instance admin; sign-up is off")
+        SETUP
+        conf=/etc/supervisor/conf.d/supervisor.conf
+        sed -i -e '/_logfile_maxbytes=/d' -e '/_logfile_backups=/d' \
+          -e '/^\[program:/,$$ s#^stdout_logfile=/app/logs/.*#stdout_logfile=/dev/stdout\nstdout_logfile_maxbytes=0#' \
+          -e '/^\[program:/,$$ s#^stderr_logfile=/app/logs/.*#stderr_logfile=/dev/stderr\nstderr_logfile_maxbytes=0#' \
+          "$$conf"
+        cd /app
+        exec /app/start.sh
+    depends_on: [postgres, redis, rabbitmq, minio]
+
+  # The queue Plane's workers take their jobs from. Its node name is fixed, so a new container finds
+  # the queues the last one kept on the volume.
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    x-servera: { name: RabbitMQ }
+    # Plane's workers (Celery) use transient, non-exclusive reply queues and a channel-wide
+    # prefetch, which RabbitMQ 4 refuses unless both are permitted; Plane's own Compose file stays
+    # on RabbitMQ 3.13 for this.
+    command:
+      - sh
+      - -c
+      - |
+        printf '%s\n' \
+          'deprecated_features.permit.transient_nonexcl_queues = true' \
+          'deprecated_features.permit.global_qos = true' > /etc/rabbitmq/conf.d/20-plane.conf
+        exec docker-entrypoint.sh rabbitmq-server
+    environment:
+      RABBITMQ_NODENAME: rabbit@localhost
+      RABBITMQ_DEFAULT_USER: plane
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      # Not "plane": a variable named like a host whose value is a service's name reads as a link
+      # to that service.
+      RABBITMQ_DEFAULT_VHOST: jobs
+    volumes:
+      - rabbitmq:/var/lib/rabbitmq
+
+  # The S3 server Plane keeps its files in, for `docker compose up`. On Servera it becomes a bucket,
+  # and Plane gets the bucket's endpoint, key, name and region instead. Silo is a maintained fork of
+  # MinIO, whose images are no longer published.
+  minio:
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    x-servera: { name: Files }
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-plane-files}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio:/data
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: plane
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: plane
+    volumes:
+      - postgres:/var/lib/postgresql
+
+  redis:
+    image: valkey/valkey:9
+    x-servera: { name: Redis }
+
+volumes:
+  rabbitmq:
+  minio:
+  postgres:

@@ -135,6 +135,7 @@ belong to their owners and only name the app a template deploys.
 | Karakeep | Simple Icons 16.40.0 |
 | Dify | Simple Icons 16.40.0; Dify's mark itself is under its [brand usage terms](https://dify.ai/dify-brand-usage-terms) |
 | Forgejo | Simple Icons 16.40.0; Forgejo's mark itself is CC-BY-SA-4.0 |
+| Plane | Simple Icons 16.40.0 |
 | Miniflux, Healthchecks | their marks from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/tree/main/svg) (Apache-2.0) |
 | Open WebUI | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/open-webui.svg) (Apache-2.0), drawn as one shape so it shows as a one-colour mark |
 | Memos | Memos' small mark, from [usememos/memos](https://github.com/usememos/memos/blob/main/web/public/logo-small.svg) (MIT) |

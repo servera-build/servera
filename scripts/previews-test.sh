@@ -57,7 +57,9 @@ pr() { # number head-ref head-sha base-ref head-repo
   printf '{"number":%s,"title":"Change %s","html_url":"https://github.com/%s/pull/%s","user":{"login":"someone"},"head":{"ref":"%s","sha":"%s","repo":{"full_name":"%s"}},"base":{"ref":"%s","repo":{"full_name":"%s","default_branch":"main"}}}' \
     "$1" "$1" "$REPO" "$1" "$2" "$3" "$5" "$4" "$REPO"
 }
-pulls() { local IFS=,; echo "[$*]" >"$WORK/gh/repos/$REPO/pulls"; }
+# Written aside and renamed into place: the fake API reads the file through a bind mount, and one
+# rewritten in place could be read empty for a moment (a pull request "closed" for one poll).
+pulls() { local IFS=,; echo "[$*]" >"$WORK/gh/repos/$REPO/.pulls.next" && mv "$WORK/gh/repos/$REPO/.pulls.next" "$WORK/gh/repos/$REPO/pulls"; }
 pulls
 docker rm -f "$FAKE" >/dev/null 2>&1 || true
 docker run -d --name "$FAKE" --network servera-system -v "$WORK/gh:/srv:ro" python:3.13-alpine \

@@ -98,6 +98,26 @@ func mergeKeys(a, b map[uuid.UUID]uuid.UUID) map[uuid.UUID]bool {
 	return out
 }
 
+// seedsToCheck are the seeds a settings change must check: every one when the base environment
+// changes, else only those new or pointing at another backup. A seed already saved whose backup
+// or database went away stays as it is (previews report it), so it never locks the other settings.
+func seedsToCheck(before, after []PreviewSeed, baseChanged bool) []PreviewSeed {
+	if baseChanged {
+		return after
+	}
+	was := map[uuid.UUID]uuid.UUID{}
+	for _, sd := range before {
+		was[sd.ServiceID] = sd.BackupID
+	}
+	var out []PreviewSeed
+	for _, sd := range after {
+		if id, ok := was[sd.ServiceID]; !ok || id != sd.BackupID {
+			out = append(out, sd)
+		}
+	}
+	return out
+}
+
 // checkSeeds refuses seeds a preview could not start from: each must be a successful logical
 // backup of a database of the base environment, one per database. Its errors are meant for people.
 func (s *Server) checkSeeds(ctx context.Context, projectID, baseID uuid.UUID, seeds []PreviewSeed) error {
@@ -870,21 +890,30 @@ func (s *Server) putPreviews(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	before, err := s.store.previewSettings(r.Context(), p.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if len(in.Seeds) > 0 {
 		base, err := s.previewBase(r.Context(), p.ID, in.PreviewSettings)
 		if err != nil {
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
-		if err := s.checkSeeds(r.Context(), p.ID, base.ID, in.Seeds); err != nil {
+		oldBase, _ := s.previewBase(r.Context(), p.ID, before)
+		seen := map[uuid.UUID]bool{}
+		for _, sd := range in.Seeds {
+			if seen[sd.ServiceID] {
+				writeError(w, http.StatusUnprocessableEntity, "one backup per database")
+				return
+			}
+			seen[sd.ServiceID] = true
+		}
+		if err := s.checkSeeds(r.Context(), p.ID, base.ID, seedsToCheck(before.Seeds, in.Seeds, oldBase.ID != base.ID)); err != nil {
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
-	}
-	before, err := s.store.previewSettings(r.Context(), p.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
 	}
 	if err := s.store.setPreviewSettings(r.Context(), p.ID, in.PreviewSettings); err != nil {
 		s.fail(w, err)

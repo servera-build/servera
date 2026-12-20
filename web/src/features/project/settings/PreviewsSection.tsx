@@ -548,8 +548,9 @@ function SeedRow({
     <label className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-4">
       <span className="truncate text-body">{db.name}</span>
       <span className="flex flex-col gap-1">
-        <Select value={missing ? '' : value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        <Select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
           <option value="">Empty (default)</option>
+          {missing && value && <option value={value}>The chosen backup, no longer there</option>}
           {usable.map((b) => (
             <option key={b.id} value={b.id}>
               {absoluteTime(b.createdAt, { seconds: false })} · {bytes(b.sizeBytes)}

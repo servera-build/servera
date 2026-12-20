@@ -116,3 +116,20 @@ func TestSeedLines(t *testing.T) {
 		}
 	}
 }
+
+// Only seeds that are new or changed are checked when the base stays: a seed whose backup or
+// database went away must not lock the rest of the settings (ADR 0085).
+func TestSeedsToCheck(t *testing.T) {
+	a, b, c := uuid.New(), uuid.New(), uuid.New()
+	before := []PreviewSeed{{ServiceID: a, BackupID: b}}
+	if got := seedsToCheck(before, before, false); len(got) != 0 {
+		t.Errorf("unchanged seeds, same base: %v, want none checked", got)
+	}
+	changed := []PreviewSeed{{ServiceID: a, BackupID: c}}
+	if got := seedsToCheck(before, changed, false); len(got) != 1 || got[0].BackupID != c {
+		t.Errorf("a changed seed: %v, want it checked", got)
+	}
+	if got := seedsToCheck(before, before, true); len(got) != 1 {
+		t.Errorf("a new base: %v, want every seed checked", got)
+	}
+}

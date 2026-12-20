@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/servera-build/servera/internal/dbengine"
 	"github.com/servera-build/servera/internal/ids"
 	"github.com/servera-build/servera/internal/model"
 )
@@ -130,6 +131,9 @@ func (s *Server) checkSeeds(ctx context.Context, projectID, baseID uuid.UUID, se
 		sv, err := s.store.GetService(ctx, sd.ServiceID)
 		if err != nil || sv.ProjectID != projectID || sv.Kind != "database" || sv.StandbyOf != nil {
 			return errors.New("only a database of the project can start from a backup")
+		}
+		if !dbengine.Of(sv.Template).Restore {
+			return fmt.Errorf("%s's backups cannot be restored yet, so its previews start empty", sv.Name)
 		}
 		b, err := s.store.GetBackup(ctx, sd.BackupID)
 		if err != nil {
@@ -806,6 +810,9 @@ func (s *Server) previewsOf(ctx context.Context, projectID uuid.UUID) (previewsO
 		if svcs, err := s.store.ListServices(ctx, projectID); err == nil {
 			for _, sv := range svcs {
 				if sv.Kind == "database" && sv.StandbyOf == nil {
+					if !dbengine.Of(sv.Template).Restore {
+						continue // its backups cannot be restored: nothing to choose
+					}
 					if _, err := s.store.GetInstance(ctx, sv.ID, base.ID); err != nil {
 						continue
 					}

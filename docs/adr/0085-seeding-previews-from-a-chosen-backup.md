@@ -19,7 +19,8 @@ chooses". This records how ([issue #171](https://github.com/servera-build/server
 
 1. **Per database, off by default.** The project's preview settings take, for each database of
    the base environment, one backup to start previews from (`seeds`). A database without one
-   starts empty, as before. Only project admins change the settings.
+   starts empty, as before. Only project admins change the settings. Databases whose backups
+   Servera cannot restore yet (Redis and Valkey) are not offered.
 2. **A backup the admin picks.** It must be a successful logical backup of that database in the
    base environment; changing the base environment means choosing the seeds again. While it is
    chosen, the pruner keeps it. The settings show its date, and a backup that no longer exists is

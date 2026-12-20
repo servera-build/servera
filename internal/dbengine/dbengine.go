@@ -27,15 +27,17 @@ type Facts struct {
 	ImportFromURL bool
 	// PointInTimeRecovery is whether it can be restored to a moment between two backups.
 	PointInTimeRecovery bool
+	// Restore is whether the agent can restore its logical backups into it.
+	Restore bool
 }
 
 var templates = map[string]Facts{
-	"postgres": {Engine: Postgres, Port: 5432, ImportFromURL: true, PointInTimeRecovery: true},
-	"mysql":    {Engine: MySQL, Port: 3306, Client: MySQLClient, ImportFromURL: true, PointInTimeRecovery: true},
-	"mariadb":  {Engine: MySQL, Port: 3306, Client: MariaDBClient, ImportFromURL: true, PointInTimeRecovery: true},
+	"postgres": {Engine: Postgres, Port: 5432, ImportFromURL: true, PointInTimeRecovery: true, Restore: true},
+	"mysql":    {Engine: MySQL, Port: 3306, Client: MySQLClient, ImportFromURL: true, PointInTimeRecovery: true, Restore: true},
+	"mariadb":  {Engine: MySQL, Port: 3306, Client: MariaDBClient, ImportFromURL: true, PointInTimeRecovery: true, Restore: true},
 	"valkey":   {Engine: Redis, Port: 6379, Client: RedisClient, ImportFromURL: true},
 	"redis":    {Engine: Redis, Port: 6379, Client: RedisClient, ImportFromURL: true},
-	"mongo":    {Engine: Mongo, Port: 27017, ImportFromURL: true},
+	"mongo":    {Engine: Mongo, Port: 27017, ImportFromURL: true, Restore: true},
 }
 
 // Of returns a template's facts, or none for a service that is not a database.

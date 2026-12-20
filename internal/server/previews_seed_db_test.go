@@ -69,14 +69,19 @@ func TestCheckSeedsRefusesOtherBackups(t *testing.T) {
 	f := newSeedFixture(t)
 	ctx := t.Context()
 	good := f.backup(t, f.db, f.base, "logical", "manual", "succeeded")
+	valkey, err := f.s.store.CreateService(ctx, NewService{ProjectID: f.project.ID, Name: "Valkey", Kind: "database", Template: "valkey"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := map[string][]PreviewSeed{
-		"another service's backup":     {{ServiceID: f.db.ID, BackupID: f.backup(t, f.app, f.base, "volume", "manual", "succeeded").ID}},
-		"another environment's backup": {{ServiceID: f.db.ID, BackupID: f.backup(t, f.db, f.other, "logical", "manual", "succeeded").ID}},
-		"a base backup":                {{ServiceID: f.db.ID, BackupID: f.backup(t, f.db, f.base, "base", "manual", "succeeded").ID}},
-		"a failed backup":              {{ServiceID: f.db.ID, BackupID: f.backup(t, f.db, f.base, "logical", "manual", "failed").ID}},
-		"a backup that does not exist": {{ServiceID: f.db.ID, BackupID: uuid.New()}},
-		"an app":                       {{ServiceID: f.app.ID, BackupID: good.ID}},
-		"two seeds for one database":   {{ServiceID: f.db.ID, BackupID: good.ID}, {ServiceID: f.db.ID, BackupID: good.ID}},
+		"another service's backup":          {{ServiceID: f.db.ID, BackupID: f.backup(t, f.app, f.base, "volume", "manual", "succeeded").ID}},
+		"another environment's backup":      {{ServiceID: f.db.ID, BackupID: f.backup(t, f.db, f.other, "logical", "manual", "succeeded").ID}},
+		"a base backup":                     {{ServiceID: f.db.ID, BackupID: f.backup(t, f.db, f.base, "base", "manual", "succeeded").ID}},
+		"a failed backup":                   {{ServiceID: f.db.ID, BackupID: f.backup(t, f.db, f.base, "logical", "manual", "failed").ID}},
+		"a backup that does not exist":      {{ServiceID: f.db.ID, BackupID: uuid.New()}},
+		"an app":                            {{ServiceID: f.app.ID, BackupID: good.ID}},
+		"two seeds for one database":        {{ServiceID: f.db.ID, BackupID: good.ID}, {ServiceID: f.db.ID, BackupID: good.ID}},
+		"a database Servera cannot restore": {{ServiceID: valkey.ID, BackupID: f.backup(t, valkey, f.base, "logical", "manual", "succeeded").ID}},
 	}
 	for name, seeds := range cases {
 		if err := f.s.checkSeeds(ctx, f.project.ID, f.base.ID, seeds); err == nil {

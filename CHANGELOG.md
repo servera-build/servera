@@ -21,6 +21,9 @@ Umami and Gitea start with their admin protected, and paired apps show their dev
 
 ### Fixed
 
+- **Scheduled backups past their retention are removed again.** Since v0.1.0-rc.4 every pruning
+  run failed before removing anything, so old scheduled backups stayed on disk and off-site.
+
 - **Paired apps by their device's name.** Settings → Profile & security lists each paired app's
   device as "iPhone 17 Pro" or "Mac Studio (2025)" rather than "iPhone18,1" or "Mac15,14".
 

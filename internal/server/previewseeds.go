@@ -170,6 +170,65 @@ func (s *Server) seedStates(ctx context.Context, seeds []PreviewSeed, deploy []S
 	return out
 }
 
+// seedHome is the server holding a seed's backup file: the one it was taken on, or for an older
+// backup, the one the base environment's database runs on.
+func (s *Server) seedHome(ctx context.Context, b Backup) (Node, bool) {
+	id := b.NodeID
+	if id == nil {
+		if dep, err := s.store.ActiveDeployment(ctx, b.ServiceID, b.EnvironmentID); err == nil {
+			id = dep.NodeID
+		}
+	}
+	if id == nil {
+		return Node{}, false
+	}
+	n, err := s.store.GetNode(ctx, *id)
+	return n, err == nil
+}
+
+// placeSeeds puts each seeded database of a new preview on the server holding its backup, when that
+// server is online and takes work, so the restore reads the backup's file there whether or not
+// off-site storage is set up (ADR 0087). Otherwise the database goes where the scheduler puts it.
+func (s *Server) placeSeeds(ctx context.Context, envID uuid.UUID, states []SeedState) {
+	for _, st := range states {
+		if st.State != "pending" {
+			continue
+		}
+		b, err := s.store.GetBackup(ctx, st.BackupID)
+		if err != nil {
+			continue
+		}
+		home, ok := s.seedHome(ctx, b)
+		if !ok || !s.hub.Online(home.ID) || !home.takesWork() {
+			continue
+		}
+		if err := s.store.SetInstanceNode(ctx, st.ServiceID, envID, home.ID); err != nil {
+			s.log.Warn("previews: place a seeded database", "service", st.ServiceID, "err", err)
+		}
+	}
+}
+
+// unreachableSeed says, in words, why a restore on the server `on` cannot read a seed's backup: its
+// file is on another server and there is no off-site copy to fetch. Nil when it can.
+func (s *Server) unreachableSeed(ctx context.Context, b Backup, on uuid.UUID) error {
+	if s.offsiteRef(ctx, b) != nil {
+		return nil
+	}
+	home, ok := s.seedHome(ctx, b)
+	switch {
+	case !ok:
+		return errors.New("the server that held its backup is gone, and there is no off-site copy")
+	case home.ID == on:
+		return nil
+	case !s.hub.Online(home.ID):
+		return fmt.Errorf("its backup is on %s, which is offline, and there is no off-site copy", home.Name)
+	case !home.takesWork():
+		return fmt.Errorf("its backup is on %s, which takes no new services, and there is no off-site copy", home.Name)
+	default:
+		return fmt.Errorf("its backup is on %s, and the database started on another server; there is no off-site copy", home.Name)
+	}
+}
+
 // runSeeds restores a preview's pending seeds one by one, then deploys its apps whatever became of
 // them. It stops quietly when the preview is closed meanwhile.
 func (s *Server) runSeeds(ctx context.Context, envID uuid.UUID) {
@@ -230,6 +289,9 @@ func (s *Server) seedDatabase(ctx context.Context, envID uuid.UUID, st SeedState
 	b, err := s.store.GetBackup(ctx, st.BackupID)
 	if err != nil {
 		return errors.New("the chosen backup no longer exists")
+	}
+	if err := s.unreachableSeed(ctx, b, *dep.NodeID); err != nil {
+		return err
 	}
 	rctx, cancel := context.WithTimeout(ctx, seedRestoreLimit)
 	defer cancel()

@@ -27,8 +27,10 @@ chooses". This records how ([issue #171](https://github.com/servera-build/server
    shown as such (previews then start that database empty). A backup of an anonymized environment
    is the expected use, and the guide says so.
 3. **Only when a preview is created.** Its databases and buckets deploy first, with their new
-   passwords. Each seed is restored into its database through the existing restore (the local
-   file, else the verified off-site copy), with a time limit: ten minutes for the database to run,
+   passwords. A seeded database is placed on the server that holds its backup's file, when that
+   server is online and takes work, the way a volume keeps its service on one server. Each seed is
+   restored into its database through the existing restore (the local file, else the verified
+   off-site copy), with a time limit: ten minutes for the database to run,
    an hour for the restore. Then the apps are queued, **whether the seeds succeeded or not**: a
    failed or slow seed never leaves a preview without its apps. New pushes do not seed again.
 4. **Off the request.** Creating the preview only records the work; a runner does it, so the
@@ -61,6 +63,9 @@ chooses". This records how ([issue #171](https://github.com/servera-build/server
 - A project that turns this on sends the chosen data to every same-repository pull request's
   code, including the variables it reads. The settings and the guide say so; the audit log shows
   who chose what.
-- A preview whose database runs on another node than the backup's file needs the off-site copy;
-  without one, that seed fails and is reported.
+- Seeded databases gather on the servers that hold their backups, usually the base environment's,
+  rather than on the least loaded one.
+- When the backup's server is offline or takes no new services ([ADR 0085](0085-servers-without-a-public-address.md)),
+  the database starts elsewhere and the restore needs the off-site copy; without one, that seed
+  fails and the pull request's comment says why, in words.
 - A large backup delays the preview's apps by as long as its restore takes, up to the hour.

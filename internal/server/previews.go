@@ -527,6 +527,7 @@ func (s *Server) createPreview(ctx context.Context, p Project, base Environment,
 			seeded[st.ServiceID] = true
 		}
 		now, later = splitForSeeds(deploy, seeded)
+		s.placeSeeds(ctx, env.ID, states)
 	}
 	if len(states) > 0 {
 		run := SeedRun{EnvironmentID: env.ID, ProjectID: p.ID, Databases: states, HeldAutoDeploy: s.holdAutoDeploy(ctx, env.ID, later)}

@@ -94,8 +94,11 @@ from: Settings → **Previews** → **Start databases from a backup** ([ADR 0087
 - The chosen backup is kept while it is chosen, even past its retention. Choose a newer one to
   refresh what previews start from. Choosing or removing a backup is in the audit log, and so is
   what became of each seed.
-- When a preview's database runs on another node than the backup's file, the restore uses the
-  backup's off-site copy ([off-site storage](backups.md#off-site-storage)); without one, that database starts empty.
+- A seeded database starts on the server that holds its backup's file, so the restore reads it
+  there. When that server is offline or takes no new services (one behind a router), the
+  database starts elsewhere and the restore uses the backup's off-site copy
+  ([off-site storage](backups.md#off-site-storage)); without one, that database starts empty and
+  the pull request's comment says why.
 
 ## Sleeping
 

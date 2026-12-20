@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"testing"
 	"time"
@@ -283,5 +284,108 @@ func TestResumeSeeds(t *testing.T) {
 			t.Fatalf("the run was not resumed: %+v", r)
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// seedNodes gives the fixture's server a hub and three servers: a and b take work, h is behind a
+// router. It returns a function that sets which of them are online.
+func (f *seedFixture) seedNodes(t *testing.T) (a, b, h Node, online func(ids ...uuid.UUID)) {
+	t.Helper()
+	ctx := t.Context()
+	mk := func(name string, public bool) Node {
+		n, err := f.s.store.CreateNode(ctx, name, hashToken(name), public)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.s.store.SetNodeSchedulable(ctx, n.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		n, _ = f.s.store.GetNode(ctx, n.ID)
+		return n
+	}
+	f.s.hub = newHub(f.s)
+	a, b, h = mk("node-a", true), mk("node-b", true), mk("node-h", false)
+	online = func(ids ...uuid.UUID) {
+		f.s.hub.mu.Lock()
+		defer f.s.hub.mu.Unlock()
+		clear(f.s.hub.agents)
+		for _, id := range ids {
+			f.s.hub.agents[id] = &agentConn{nodeID: id, connected: time.Now(), pending: map[string]*pendingRequest{}}
+		}
+	}
+	return a, b, h, online
+}
+
+// backupOn makes a finished logical backup of the fixture's database taken on a server.
+func (f seedFixture) backupOn(t *testing.T, node Node) Backup {
+	t.Helper()
+	b := f.backup(t, f.db, f.base, "logical", "manual", "succeeded")
+	if err := f.s.store.SetBackupRunning(t.Context(), b.ID, node.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.store.FinishBackup(t.Context(), b.ID, "succeeded", "", "/backups/x", "abc", 10); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = f.s.store.GetBackup(t.Context(), b.ID)
+	return b
+}
+
+func TestPlaceSeedsOnTheBackupsServer(t *testing.T) {
+	t.Parallel()
+	f := newSeedFixture(t)
+	ctx := t.Context()
+	a, b, h, online := f.seedNodes(t)
+	cases := []struct {
+		name   string
+		on     Node
+		online []uuid.UUID
+		want   *uuid.UUID
+	}{
+		{"its server is online and takes work", b, []uuid.UUID{a.ID, b.ID}, &b.ID},
+		{"its server is offline", b, []uuid.UUID{a.ID}, nil},
+		{"its server is behind a router", h, []uuid.UUID{a.ID, h.ID}, nil},
+	}
+	for _, c := range cases {
+		env, err := f.s.store.CreateEnvironment(ctx, f.project.ID, "pr-"+c.on.Name+fmt.Sprint(len(c.online)), &f.base.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		online(c.online...)
+		bk := f.backupOn(t, c.on)
+		f.s.placeSeeds(ctx, env.ID, []SeedState{{ServiceID: f.db.ID, BackupID: bk.ID, State: "pending"}})
+		inst, err := f.s.store.GetInstance(ctx, f.db.ID, env.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case c.want == nil && inst.NodeID != nil:
+			t.Errorf("%s: placed on %s, want left to the scheduler", c.name, *inst.NodeID)
+		case c.want != nil && (inst.NodeID == nil || *inst.NodeID != *c.want):
+			t.Errorf("%s: placed on %v, want %s", c.name, inst.NodeID, *c.want)
+		}
+	}
+}
+
+func TestUnreachableSeedSaysWhy(t *testing.T) {
+	t.Parallel()
+	f := newSeedFixture(t)
+	ctx := t.Context()
+	a, b, h, online := f.seedNodes(t)
+	onB, onH := f.backupOn(t, b), f.backupOn(t, h)
+
+	online(a.ID, b.ID)
+	if err := f.s.unreachableSeed(ctx, onB, b.ID); err != nil {
+		t.Errorf("restoring on the backup's own server: %v", err)
+	}
+	if err := f.s.unreachableSeed(ctx, onB, a.ID); err == nil || err.Error() != "its backup is on node-b, and the database started on another server; there is no off-site copy" {
+		t.Errorf("database on another server: %v", err)
+	}
+	online(a.ID)
+	if err := f.s.unreachableSeed(ctx, onB, a.ID); err == nil || err.Error() != "its backup is on node-b, which is offline, and there is no off-site copy" {
+		t.Errorf("backup's server offline: %v", err)
+	}
+	online(a.ID, h.ID)
+	if err := f.s.unreachableSeed(ctx, onH, a.ID); err == nil || err.Error() != "its backup is on node-h, which takes no new services, and there is no off-site copy" {
+		t.Errorf("backup's server behind a router: %v", err)
 	}
 }

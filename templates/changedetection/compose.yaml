@@ -1,0 +1,62 @@
+# changedetection.io with its headless browser. A Servera template (templates/README.md);
+# `docker compose up` runs it too (set CHANGEDETECTION_PASSWORD). Its sign-in password is generated
+# (CHANGEDETECTION_PASSWORD, the app's variables): before the app serves, the start command hashes
+# it into SALTED_PASS, the value changedetection.io reads, so sign-in is on from the first start.
+x-servera:
+  name: changedetection.io
+  description: Watch web pages for changes and get notified by email, ntfy or a webhook, with a headless browser for pages that need JavaScript.
+  category: Monitoring
+  website: https://changedetection.io
+  license: Apache-2.0
+  icon: { color: "#3056d3" }
+
+services:
+  changedetection:
+    image: ghcr.io/dgtlmoon/changedetection.io:0.71.4
+    x-servera: { name: changedetection.io }
+    ports: ["5000:5000"]
+    environment:
+      PORT: "5000"
+      BASE_URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      # Servera's proxy terminates HTTPS on the private network and sets X-Forwarded-*.
+      USE_X_SETTINGS: "1"
+      USE_X_SETTINGS_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1,::1
+      # Pages that need JavaScript are fetched through browserless below; Chrome's own fetcher
+      # wants SYS_ADMIN for its sandbox, which Servera's services do not have.
+      PLAYWRIGHT_DRIVER_URL: ws://browserless:3000/chromium
+      # Read by the start command below, not by changedetection.io.
+      CHANGEDETECTION_PASSWORD: ${CHANGEDETECTION_PASSWORD}
+    # changedetection.io reads its sign-in password as SALTED_PASS: base64 of a 32-byte salt
+    # followed by PBKDF2-HMAC-SHA256 of the password (100,000 rounds). It is computed here from
+    # CHANGEDETECTION_PASSWORD, so the variables hold the password itself. The salt is derived from
+    # the password too, so every start gives the same hash (sign-in sessions survive a restart) and
+    # a changed password signs everyone out.
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        if [ -z "$$CHANGEDETECTION_PASSWORD" ]; then echo "CHANGEDETECTION_PASSWORD is empty: set it to sign in" >&2; exit 1; fi
+        SALTED_PASS="$$(python3 -c '
+        import base64, hashlib, os
+        password = os.environ["CHANGEDETECTION_PASSWORD"].encode()
+        salt = hashlib.sha256(password).digest()
+        key = hashlib.pbkdf2_hmac("sha256", password, salt, 100000)
+        print(base64.b64encode(salt + key).decode("ascii"))
+        ')"
+        export SALTED_PASS
+        exec python ./changedetection.py -d /datastore
+    volumes:
+      - datastore:/datastore
+    depends_on: [browserless]
+
+  # Fetches pages that need JavaScript for changedetection.io, over the Playwright/CDP protocol.
+  # Reached privately on the project network, so it publishes no port.
+  browserless:
+    image: ghcr.io/browserless/chromium:v2.66.1
+    x-servera: { name: Browserless }
+    # Chrome keeps its shared memory in /dev/shm, which is 64 MB in a container by default.
+    shm_size: 1gb
+
+volumes:
+  datastore:

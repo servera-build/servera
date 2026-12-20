@@ -2045,7 +2045,9 @@ func (s *Store) ScheduledInstances(ctx context.Context) ([]ServiceInstance, erro
 	})
 }
 
-// ExpiredBackups returns successful backups older than their service's retention.
+// ExpiredBackups returns successful backups older than their service's retention. A service's newest
+// successful backup of each kind is never one of them, however old: when its backups have been
+// failing for longer than its retention, it is the one that is left.
 func (s *Store) ExpiredBackups(ctx context.Context) ([]Backup, error) {
 	rows, err := s.db.Query(ctx, `SELECT b.id,b.service_id,b.environment_id,b.kind,b.trigger,b.status,b.status_detail,b.location,b.size_bytes,b.sha256,b.created_at,b.finished_at,
 		b.offsite_key,b.offsite_status,b.offsite_detail,b.offsite_at,b.node_id,b.pg_image,b.pg_data,b.wal_prefix
@@ -2061,7 +2063,10 @@ func (s *Store) ExpiredBackups(ctx context.Context) ([]Backup, error) {
 			OR (b.status = 'succeeded' AND b.created_at < now() - interval '48 hours' AND EXISTS (
 				SELECT 1 FROM backups n WHERE n.service_id = b.service_id AND n.environment_id = b.environment_id
 					AND n.kind = b.kind AND n.trigger = 'schedule' AND n.status = 'succeeded' AND n.created_at > b.created_at
-					AND (n.created_at AT TIME ZONE 'UTC')::date = (b.created_at AT TIME ZONE 'UTC')::date)))`)
+					AND (n.created_at AT TIME ZONE 'UTC')::date = (b.created_at AT TIME ZONE 'UTC')::date)))
+		AND (b.status <> 'succeeded' OR EXISTS (
+			SELECT 1 FROM backups n WHERE n.service_id = b.service_id AND n.environment_id = b.environment_id
+				AND n.kind = b.kind AND n.status = 'succeeded' AND n.created_at > b.created_at))`)
 	if err != nil {
 		return nil, err
 	}

@@ -22,6 +22,17 @@ How to write an entry:
   from the same repository restore before their apps deploy, so migrations and reviews run on
   realistic data. Pull requests from forks always start empty, and the choice is in the audit log.
 
+## v0.1.0-rc.31 (2026-12-20)
+
+A computer at home can be a server, or the whole installation through a Cloudflare Tunnel, and old
+backups are pruned again.
+
+### Added
+
+- **changedetection.io template.** Watch web pages for changes and get notified by email, ntfy or
+  a webhook, in one step: changedetection.io with a headless browser for pages that need
+  JavaScript, and its sign-in password generated, so no one can read or change your watches.
+
 - **Servers behind a router.** A computer at home or in an office (a mini PC, a Raspberry Pi, a box
   with a GPU, an Ubuntu VM on a Mac) joins your installation with nothing opened on its router:
   Servers → Add Server → Behind a router. It runs only the services you move to it, reached on their
@@ -41,7 +52,9 @@ How to write an entry:
 ### Fixed
 
 - **Scheduled backups past their retention are removed again.** Since v0.1.0-rc.4 every pruning
-  run failed before removing anything, so old scheduled backups stayed on disk and off-site.
+  run failed before removing anything, so old scheduled backups stayed on disk and off-site. A
+  service's newest successful backup now always stays, however old, so backups that keep failing
+  never leave a database with none.
 
 - **A domain whose server is offline says so.** When every server running a service has been gone
   for a while, its domain answers at once with "503: the server running this service is offline"
@@ -62,6 +75,14 @@ How to write an entry:
 
 - **Server notifications name the project.** "shop / web (production)" rather than "web
   (production)", since services of different projects often share a name.
+
+### Upgrade notes
+
+- **Old scheduled backups are removed after the upgrade.** Pruning has not worked since
+  v0.1.0-rc.4, so the first run after upgrading removes every scheduled backup older than its
+  service's retention (14 days unless set under the database's Backups), on the server and
+  off-site. Each database keeps its newest successful backup either way. To keep older ones, take a
+  manual backup or download them before upgrading: manual backups are never pruned.
 
 ## v0.1.0-rc.30 (2026-12-20)
 

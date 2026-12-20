@@ -105,6 +105,8 @@ func TestExpiredBackupsKeepsChosenSeed(t *testing.T) {
 	if _, err := f.s.store.db.Exec(ctx, `UPDATE backups SET created_at = now() - interval '30 days' WHERE id=$1`, old.ID); err != nil {
 		t.Fatal(err)
 	}
+	// A newer one, so the old one is not the newest successful backup, which always stays.
+	f.backup(t, f.db, f.base, "logical", "schedule", "succeeded")
 	expired := func() bool {
 		bs, err := f.s.store.ExpiredBackups(ctx)
 		if err != nil {

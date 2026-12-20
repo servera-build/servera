@@ -166,6 +166,7 @@ belong to their owners and only name the app a template deploys.
 | Crawl4AI | its mark from [unclecode/crawl4ai](https://github.com/unclecode/crawl4ai/blob/main/deploy/docker/static/assets/logo.png) (Apache-2.0), redrawn as a one-colour mark |
 | LightRAG | its logo from [HKUDS/LightRAG](https://github.com/HKUDS/LightRAG/blob/main/lightrag_webui/src/assets/logo.svg) (MIT), drawn as it is |
 | LocalAI | a generic processor mark, Lucide's [cpu](https://lucide.dev/icons/cpu) (ISC): LocalAI's own mark is not licensed for use as an app icon |
+| changedetection.io | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/changedetection.svg) (Apache-2.0), drawn as a one-colour mark |
 
 ## Adding a template
 

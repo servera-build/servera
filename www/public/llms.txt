@@ -4,7 +4,7 @@
 
 Servera is installed on your own Linux servers with one command and is free and open source
 (Apache 2.0). It runs apps from a Git repository, a folder or a Docker image, managed databases,
-domains with TLS, previews for pull requests and 72 one-click templates, across one or
+domains with TLS, previews for pull requests and 73 one-click templates, across one or
 several servers.
 
 ## Start here

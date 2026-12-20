@@ -6055,21 +6055,48 @@ export interface components {
             /** @enum {string} */
             source: "repo" | "image" | "";
         };
+        PreviewDatabase: {
+            engine: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            seed?: components["schemas"]["PreviewSeedChoice"];
+        };
         PreviewGitHub: {
             app: boolean;
             token: boolean;
             webhooks: boolean;
+        };
+        PreviewSeed: {
+            /**
+             * Format: uuid
+             * @description A successful logical backup of the service in the base environment.
+             */
+            backupId: string;
+            /** Format: uuid */
+            serviceId: string;
+        };
+        PreviewSeedChoice: {
+            /** Format: uuid */
+            backupId: string;
+            /** Format: date-time */
+            createdAt: string;
+            missing: boolean;
+            /** Format: int64 */
+            sizeBytes: number;
         };
         PreviewSettings: {
             /** Format: uuid */
             baseEnvironmentId?: string;
             enabled: boolean;
             limit?: number;
+            seeds?: components["schemas"]["PreviewSeed"][];
             sleepMinutes?: number;
         };
         PreviewsOut: {
             apps: components["schemas"]["PreviewApp"][];
             base?: components["schemas"]["Environment"];
+            databases: components["schemas"]["PreviewDatabase"][];
             github: components["schemas"]["PreviewGitHub"];
             previews: components["schemas"]["Preview"][];
             repos: string[];
@@ -6192,6 +6219,7 @@ export interface components {
             baseEnvironmentId?: string;
             enabled: boolean;
             limit?: number;
+            seeds?: components["schemas"]["PreviewSeed"][];
             sleepMinutes?: number;
         };
         PutSMTPRequest: {

@@ -129,12 +129,13 @@ func splitForSeeds(deploy []Service, seeded map[uuid.UUID]bool) (now, later []Se
 	return now, later
 }
 
-// markInterrupted ends the restores a restart of Servera cut short; the pending ones still run.
+// markInterrupted ends the restores whose runner stopped (a restart of Servera, or a database
+// error); the pending ones still run.
 func markInterrupted(r *SeedRun) {
 	for i := range r.Databases {
 		if r.Databases[i].State == "restoring" {
 			r.Databases[i].State = "failed"
-			r.Databases[i].Detail = "Interrupted by a restart of Servera; the database may hold part of the backup."
+			r.Databases[i].Detail = "Interrupted before it finished; the database may hold part of the backup."
 		}
 	}
 }
@@ -305,18 +306,30 @@ func (s *Server) finishSeeds(ctx context.Context, envID uuid.UUID) {
 	s.kickPreviews()
 }
 
-// recoverPreviewSeeds resumes the seeding a restart of Servera interrupted.
-func (s *Server) recoverPreviewSeeds(ctx context.Context) {
+// resumeSeeds picks up the unfinished runs no runner of this process is working on: after a
+// restart of Servera, or when a runner stopped on a database error. It runs at start and on every
+// round of the previews' reconciler, so a preview's apps are never left unqueued.
+func (s *Server) resumeSeeds(ctx context.Context) {
 	envs, err := s.store.unfinishedSeedRuns(ctx)
 	if err != nil {
-		s.log.Warn("previews: recover seeds", "err", err)
+		s.log.Warn("previews: resume seeds", "err", err)
 		return
 	}
 	for _, envID := range envs {
-		if _, err := s.store.updateSeedRun(ctx, envID, func(r *SeedRun) error { markInterrupted(r); return nil }); err != nil {
+		if _, busy := seeding.Load(envID); busy {
 			continue
 		}
-		go s.runSeeds(ctx, envID)
+		// Checked again under the run's lock: a runner that starts meanwhile marks its restore only
+		// after this change.
+		if _, err := s.store.updateSeedRun(ctx, envID, func(r *SeedRun) error {
+			if _, busy := seeding.Load(envID); !busy {
+				markInterrupted(r)
+			}
+			return nil
+		}); err != nil {
+			continue
+		}
+		go s.runSeeds(context.WithoutCancel(ctx), envID)
 	}
 }
 

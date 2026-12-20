@@ -88,7 +88,7 @@ func TestSplitForSeeds(t *testing.T) {
 func TestMarkInterrupted(t *testing.T) {
 	r := &SeedRun{Databases: []SeedState{{ServiceName: "Postgres", State: "restoring"}, {ServiceName: "MySQL", State: "pending"}, {ServiceName: "Mongo", State: "done"}}}
 	markInterrupted(r)
-	if d := r.Databases[0]; d.State != "failed" || d.Detail != "Interrupted by a restart of Servera; the database may hold part of the backup." {
+	if d := r.Databases[0]; d.State != "failed" || d.Detail != "Interrupted before it finished; the database may hold part of the backup." {
 		t.Errorf("restoring database after restart: %+v", d)
 	}
 	if r.Databases[1].State != "pending" || r.Databases[2].State != "done" {

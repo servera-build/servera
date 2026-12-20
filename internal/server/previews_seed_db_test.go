@@ -244,3 +244,39 @@ func TestSeedsHoldAutoDeployUntilDone(t *testing.T) {
 		t.Error("auto-deploy is still off after the seeds finished")
 	}
 }
+
+// An unfinished run without a runner in this process (a restart, or a runner stopped by a
+// database error) is picked up again; one whose runner is busy is left alone.
+func TestResumeSeeds(t *testing.T) {
+	t.Parallel()
+	f := newSeedFixture(t)
+	ctx := t.Context()
+	f.s.hub = newHub(f.s)
+	run := SeedRun{EnvironmentID: f.other.ID, ProjectID: f.project.ID, Databases: []SeedState{
+		{ServiceID: f.db.ID, ServiceName: "Postgres", BackupID: uuid.New(), State: "restoring"},
+	}}
+	if err := f.s.store.createSeedRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	seeding.Store(f.other.ID, true)
+	f.s.resumeSeeds(ctx)
+	if r, _ := f.s.store.seedRun(ctx, f.other.ID); r.Databases[0].State != "restoring" {
+		t.Errorf("a run with a busy runner was changed: %+v", r.Databases[0])
+	}
+	seeding.Delete(f.other.ID)
+	f.s.resumeSeeds(ctx)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		r, _ := f.s.store.seedRun(ctx, f.other.ID)
+		if r.FinishedAt != nil {
+			if r.Databases[0].State != "failed" || !r.AppsQueued {
+				t.Errorf("resumed run: %+v", r)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the run was not resumed: %+v", r)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}

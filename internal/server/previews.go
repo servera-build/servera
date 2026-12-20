@@ -719,6 +719,7 @@ func (s *Server) runPreviews(ctx context.Context) {
 			continue
 		}
 		projects, _ := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		s.resumeSeeds(ctx)
 		for _, id := range projects {
 			if err := s.reconcilePreviews(ctx, id, anonymous); err != nil {
 				s.log.Warn("previews", "project", id, "err", err)

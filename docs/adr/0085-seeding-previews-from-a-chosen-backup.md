@@ -31,9 +31,10 @@ chooses". This records how ([issue #171](https://github.com/servera-build/server
    an hour for the restore. Then the apps are queued, **whether the seeds succeeded or not**: a
    failed or slow seed never leaves a preview without its apps. New pushes do not seed again.
 4. **Off the request.** Creating the preview only records the work; a runner does it, so the
-   pull request's preview appears at once. The state is kept in `preview_seeds`, so a restart of
-   Servera resumes it: a restore it cut short is reported failed (the database may hold part of
-   the backup), the others still run, and the apps are queued once.
+   pull request's preview appears at once. The state is kept in `preview_seeds`, and the previews'
+   reconciler picks up every minute a run no runner is working on (after a restart of Servera, or
+   a database error that stopped one): a restore cut short is reported failed (the database may
+   hold part of the backup), the others still run, and the apps are queued once.
 5. **Forks never.** A preview of a pull request from a fork ([ADR 0059](0059-approving-pull-requests-from-forks.md))
    starts empty, approved or not: its code is the least reviewed.
 6. **On record.** Choosing, changing or removing a seed is in the audit log (`previews.seed`), as

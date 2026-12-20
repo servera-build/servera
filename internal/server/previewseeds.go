@@ -266,8 +266,9 @@ func (s *Server) finishSeeds(ctx context.Context, envID uuid.UUID) {
 	if err != nil {
 		return
 	}
+	ws := s.workspaceOfProject(ctx, r.ProjectID)
 	for _, d := range r.Databases {
-		s.store.Audit(ctx, nil, &r.ProjectID, "system", "preview.seed", "environment", &envID,
+		s.store.Audit(ctx, &ws, nil, "system", "preview.seed", "environment", &envID,
 			map[string]any{"service": d.ServiceName, "backup": d.BackupID, "state": d.State, "detail": d.Detail})
 	}
 	s.hub.PushAll(ctx)

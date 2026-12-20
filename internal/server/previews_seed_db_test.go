@@ -179,3 +179,31 @@ func TestSeedRunStore(t *testing.T) {
 		t.Errorf("a deleted environment's run: err = %v, want ErrNotFound", err)
 	}
 }
+
+// Each seed's result is in the project's workspace audit log, as the system's doing.
+func TestFinishSeedsAuditsInTheWorkspace(t *testing.T) {
+	t.Parallel()
+	f := newSeedFixture(t)
+	ctx := t.Context()
+	f.s.hub = newHub(f.s)
+	run := SeedRun{EnvironmentID: f.other.ID, ProjectID: f.project.ID, Databases: []SeedState{
+		{ServiceID: f.db.ID, ServiceName: "Postgres", BackupID: uuid.New(), State: "done"},
+	}}
+	if err := f.s.store.createSeedRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	f.s.finishSeeds(ctx, f.other.ID)
+	var ws, actor *uuid.UUID
+	if err := f.s.store.db.QueryRow(ctx, `SELECT workspace_id, actor_id FROM audit_log WHERE action='preview.seed'`).Scan(&ws, &actor); err != nil {
+		t.Fatalf("no preview.seed entry: %v", err)
+	}
+	if want := f.project.WorkspaceID; ws == nil || *ws != want {
+		t.Errorf("workspace = %v, want the project's %v", ws, want)
+	}
+	if actor != nil {
+		t.Errorf("actor = %v, want none (the system)", actor)
+	}
+	if r, _ := f.s.store.seedRun(ctx, f.other.ID); r == nil || r.FinishedAt == nil || !r.AppsQueued {
+		t.Errorf("run after finishing: %+v", r)
+	}
+}

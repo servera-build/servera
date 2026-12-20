@@ -62,6 +62,10 @@ services:
       SERVERA_DNS_RESOLVERS: ${SERVERA_DNS_RESOLVERS:-}
       SERVERA_TCP_PROXY_DOMAIN: ${SERVERA_TCP_PROXY_DOMAIN:-}
       SERVERA_TCP_PROXY_PORTS: ${SERVERA_TCP_PROXY_PORTS:-}
+      # An installation with no public server (ADR 0086): reached through a Cloudflare Tunnel.
+      SERVERA_TUNNEL: ${SERVERA_TUNNEL:-}
+      SERVERA_TUNNEL_IMAGE: ${SERVERA_TUNNEL_IMAGE:-cloudflare/cloudflared:2025.11.1}
+      SERVERA_CLOUDFLARE_TOKEN: ${SERVERA_CLOUDFLARE_TOKEN:-}
       SERVERA_BOOTSTRAP_NODE_NAME: ${SERVERA_NODE_NAME:-local}
       SERVERA_BOOTSTRAP_NODE_TOKEN: ${SERVERA_NODE_TOKEN:?}
     # Reachable only from this machine; public traffic goes through the edge.
@@ -107,7 +111,9 @@ services:
       - servera-edge-data:/data
       - servera-edge-config:/config
       - servera-edge-admin:/run/servera-edge
-    ports: ["80:80", "443:443", "443:443/udp"]
+    # Behind a Cloudflare Tunnel (ADR 0086) both are "127.0.0.1:": this machine only, on ports
+    # Docker picks; the tunnel's connector reaches the edge on servera-system.
+    ports: ["${SERVERA_EDGE_HTTP:-80}:80", "${SERVERA_EDGE_HTTPS:-443}:443", "${SERVERA_EDGE_HTTPS:-443}:443/udp"]
     networks: [servera-system]
 
   # Object storage (ADR 0017): S3 API on 3900 behind the edge, admin API on 3903 for the

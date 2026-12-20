@@ -419,7 +419,7 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 						port = t.Port
 					}
 				}
-				if port > 0 {
+				if port > 0 && !s.tunnelEnabled() { // a Cloudflare tunnel carries HTTP only (ADR 0086)
 					if _, err := s.store.CreateTCPProxy(ctx, sv.ID, e.ID, port, lo, hi); err != nil {
 						s.log.Warn("compose import: tcp proxy", "service", sv.Name, "err", err)
 					} else if key, val := publicURLVariable(sv.Template, sv.Slug); key != "" {

@@ -33,7 +33,7 @@ the decision to get right.
    - **databases start empty, with new passwords.** No data is copied from the base environment, so
      no production data reaches code that has not been reviewed. Migrations and seeds run as they do
      anywhere (a pre-deploy command). A project can
-     start them from chosen backups instead ([ADR 0085](0085-seeding-previews-from-a-chosen-backup.md)).
+     start them from chosen backups instead ([ADR 0087](0087-seeding-previews-from-a-chosen-backup.md)).
    - a service with a domain in the base environment gets a generated one
      (`<service>-<project>-pr-42.<apps domain>`).
 4. **Kept in step with GitHub by one reconciler.** It compares the open pull requests with the
@@ -54,7 +54,7 @@ the decision to get right.
 - **Copying the base environment's data** (a restore of its latest backup): realistic data, and
   production's personal data in front of unreviewed code. Possible later as an explicit opt-in per
   project, with a seed backup the owner chooses: done in
-  [ADR 0085](0085-seeding-previews-from-a-chosen-backup.md).
+  [ADR 0087](0087-seeding-previews-from-a-chosen-backup.md).
 - **Previews for forks after approval** (a maintainer's comment): useful for open source projects,
   and the variables problem needs its own answer (variables marked safe for previews). Later.
 - **Webhooks only:** an installation GitHub cannot reach would never get previews; polling is

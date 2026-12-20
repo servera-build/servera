@@ -58,7 +58,7 @@ func newDeletionFixture(t *testing.T, store *Store, status DeploymentStatus) del
 	if err != nil {
 		t.Fatalf("create database service: %v", err)
 	}
-	node, err := store.CreateNode(ctx, "test-node", []byte("unused-node-token-hash"))
+	node, err := store.CreateNode(ctx, "test-node", []byte("unused-node-token-hash"), true)
 	if err != nil {
 		t.Fatalf("create node: %v", err)
 	}

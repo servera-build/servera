@@ -456,7 +456,7 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
 	if !s.isInstanceAdmin(r) {
 		out := make([]nodeSummary, 0, len(nodes))
 		for _, n := range nodes {
-			out = append(out, nodeSummary{ID: n.ID, Name: n.Name, Status: n.Status, Online: s.hub.Online(n.ID), Schedulable: n.Schedulable})
+			out = append(out, nodeSummary{ID: n.ID, Name: n.Name, Status: n.Status, Online: s.hub.Online(n.ID), Schedulable: n.Schedulable, Public: n.Public})
 		}
 		writeJSON(w, http.StatusOK, out)
 		return
@@ -470,7 +470,9 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
 	out := make([]clusterNode, 0, len(nodes))
 	for _, n := range nodes {
 		st, _ := s.hub.NodeStatus(n.ID)
-		o := clusterNode{Node: n, Online: s.hub.Online(n.ID), Workloads: len(st.Workloads), Volumes: volumes[n.ID], ControlPlane: s.isControlPlaneNode(ctx, n.ID)}
+		o := clusterNode{Node: n, Online: s.hub.Online(n.ID), Workloads: len(st.Workloads), Volumes: volumes[n.ID], ControlPlane: s.isControlPlaneNode(ctx, n.ID),
+			MeshUnreachable: s.meshUnreachable(n, nodes, time.Now())}
+		o.Tunnel = o.ControlPlane && s.tunnelEnabled()
 		if len(st.Workloads) > 0 {
 			ids := make([]uuid.UUID, 0, len(st.Workloads))
 			for _, wl := range st.Workloads {

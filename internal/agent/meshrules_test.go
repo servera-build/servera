@@ -28,3 +28,11 @@ func TestMeshRulesLetPublishedPortsThrough(t *testing.T) {
 		t.Fatalf("order: mesh drop %d, published ports %d, container range drop %d", meshDrop, dnat, rangeDrop)
 	}
 }
+
+// `wg show <if> latest-handshakes` lists each peer's key and a Unix time, 0 for never (ADR 0085).
+func TestParseHandshakes(t *testing.T) {
+	got := parseHandshakes("aGVsbG8=\t1766232000\nd29ybGQ=\t0\n\nbroken line here\n")
+	if len(got) != 2 || got["aGVsbG8="] != 1766232000 || got["d29ybGQ="] != 0 {
+		t.Errorf("%v", got)
+	}
+}

@@ -5,6 +5,7 @@ import { listClass, PageHeader, Section, StatusLine } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { Tooltip } from '@/components/ui/Tooltip'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { bytes } from '@/lib/format'
@@ -12,7 +13,7 @@ import { useIsAdmin, useNodes } from '@/lib/queries'
 import type { ClusterNode } from '@/lib/types'
 import { AddNodeDialog } from './AddNodeDialog'
 import { Meter, MeterCell } from './Meter'
-import { dotClass, meshAddress, nodeState, publicAddress, rank, usage, type Tone } from './node'
+import { dotClass, nodeState, rank, usage, whereText, type Tone } from './node'
 
 const SUMMARY = 'The machines your projects run on, joined by an encrypted private network.'
 
@@ -25,6 +26,8 @@ export function NodesPage() {
   const isAdmin = useIsAdmin()
   const [adding, setAdding] = useState(false)
   const list = (nodes.data ?? []).filter((n) => 'capacity' in n).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+  // Reached through a Cloudflare Tunnel (ADR 0086): one server for now.
+  const tunnel = list.some((n) => n.tunnel)
 
   // Servers are the installation's: someone else who follows a link here is told whose they are.
   if (!isAdmin) {
@@ -71,9 +74,19 @@ export function NodesPage() {
               count={list.length}
               info="A new service goes to the server with the most free memory, unless it is told where to run. A row opens the server."
               action={
-                <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
-                  Add Server
-                </Button>
+                tunnel ? (
+                  <Tooltip content="This installation is reached through a Cloudflare Tunnel, and runs on one server for now.">
+                    <span>
+                      <Button size="sm" icon={<Plus className="size-4" />} disabled>
+                        Add Server
+                      </Button>
+                    </span>
+                  </Tooltip>
+                ) : (
+                  <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
+                    Add Server
+                  </Button>
+                )
               }
             >
               <div>
@@ -176,7 +189,7 @@ function NodeRow({ node: n }: { node: ClusterNode }) {
   const c = n.capacity ?? {}
   const u = usage(n)
   const st = nodeState(n)
-  const where = [n.controlPlane && 'runs Servera', publicAddress(n) || meshAddress(n)].filter(Boolean).join(' · ')
+  const where = [n.controlPlane && 'runs Servera', whereText(n)].filter(Boolean).join(' · ')
   return (
     <li>
       <Link

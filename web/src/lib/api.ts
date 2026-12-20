@@ -245,7 +245,8 @@ export const api = {
   templates: () => request<Template[]>('GET', '/templates'),
   // Only instance administrators receive server details.
   nodes: () => request<(NodeSummary | ClusterNode)[]>('GET', '/nodes'),
-  createNode: (name: string) => request<NodeJoin>('POST', '/nodes', { body: { name } satisfies Schemas['CreateNodeRequest'] }),
+  createNode: (name: string, noPublicAddress = false) =>
+    request<NodeJoin>('POST', '/nodes', { body: { name, noPublicAddress } satisfies Schemas['CreateNodeRequest'] }),
   updateNode: (id: UUID, input: Schemas['UpdateNodeRequest']) =>
     request<Schemas['Node']>('PATCH', `/nodes/${id}`, { body: input }),
   /** Cordons the node and redeploys its stateless services elsewhere. */

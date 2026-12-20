@@ -95,6 +95,14 @@ type Config struct {
 	NodeLostAfter time.Duration
 	// CloudflareAPI is Cloudflare's v4 API base URL (ADR 0023); tests point it elsewhere.
 	CloudflareAPI string
+	// Tunnel is "cloudflare" for an installation with no public server (ADR 0086): the control
+	// plane keeps a Cloudflare Tunnel and a record for every hostname it serves.
+	Tunnel string
+	// TunnelImage is the cloudflared image the control plane's server runs the connector with.
+	TunnelImage string
+	// CloudflareToken is the installer's token, stored as the installation's Cloudflare token on
+	// the first start when none is stored (ADR 0086).
+	CloudflareToken string
 	// ControlPlaneDBContainer is the container running the control-plane Postgres, backed
 	// up daily by the agent on its node.
 	ControlPlaneDBContainer string
@@ -152,6 +160,8 @@ type Server struct {
 	// nodeUp is the other servers' agents being upgraded after the control plane (ADR 0022).
 	nodeUp  nodeUpgrade
 	cfCache cloudflareCache
+	// tunnel keeps the Cloudflare Tunnel of an installation with no public server (ADR 0086); nil otherwise.
+	tunnel *tunnelKeeper
 }
 
 func New(cfg Config, pool *pgxpool.Pool, box *secretbox.Box, web http.Handler, log *slog.Logger) *Server {
@@ -216,6 +226,10 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.runGitHooks(ctx)
 	go s.runCIWaiter(ctx)
 	go s.runDomainChecks(ctx)
+	if s.tunnelEnabled() {
+		s.tunnel = &tunnelKeeper{kick: make(chan struct{}, 1)}
+		go s.runTunnel(ctx)
+	}
 	s.recoverMigrations(ctx)
 	started := time.Now()
 	go func() {
@@ -319,7 +333,7 @@ func (s *Server) bootstrapNode(ctx context.Context) error {
 	hash := hashToken(s.cfg.BootstrapNodeToken)
 	n, err := s.store.NodeByName(ctx, s.cfg.BootstrapNodeName)
 	if errors.Is(err, ErrNotFound) {
-		_, err = s.store.CreateNode(ctx, s.cfg.BootstrapNodeName, hash)
+		_, err = s.store.CreateNode(ctx, s.cfg.BootstrapNodeName, hash, true)
 		return err
 	}
 	if err != nil {

@@ -117,11 +117,12 @@ func (h *Hub) awaitingReport(nodeID uuid.UUID) bool {
 }
 
 type agentConn struct {
-	nodeID   uuid.UUID
-	features []string
-	conn     *wire.Conn
-	mu       sync.Mutex
-	pending  map[string]*pendingRequest
+	nodeID    uuid.UUID
+	connected time.Time
+	features  []string
+	conn      *wire.Conn
+	mu        sync.Mutex
+	pending   map[string]*pendingRequest
 
 	// pushMu serializes DesiredState pushes on this connection so concurrent PushAll calls
 	// cannot race or send stale states out of order; lastPushHash resets on reconnect.
@@ -273,6 +274,19 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 			h.srv.log.Info("a witness joined: it takes no work", "node", node.Name)
 		}
 	}
+	// A server behind a router (ADR 0085). The control plane's own server is always public: the
+	// others reach it.
+	private := hello.NoPublicAddress && !h.srv.isControlPlaneNode(ctx, node.ID)
+	if public := !private; public != node.Public {
+		if err := h.srv.store.SetNodePublic(ctx, node.ID, public); err != nil {
+			h.srv.log.Error("node public address", "err", err)
+		} else {
+			h.srv.log.Info("server public address", "node", node.Name, "public", public)
+		}
+	}
+	if private {
+		hello.MeshEndpoint = ""
+	}
 	meshIndex := 0
 	if hello.WGPublicKey != "" && !validMeshKey(hello.WGPublicKey, hello.MeshEndpoint) {
 		h.srv.log.Error("node mesh: refused a key or endpoint that is not one", "node", node.Name)
@@ -285,7 +299,7 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ac := &agentConn{nodeID: node.ID, features: hello.Features, conn: conn, pending: map[string]*pendingRequest{}}
+	ac := &agentConn{nodeID: node.ID, connected: time.Now(), features: hello.Features, conn: conn, pending: map[string]*pendingRequest{}}
 	h.mu.Lock()
 	if old, ok := h.agents[node.ID]; ok {
 		_ = old.conn.Close("replaced by a new connection")
@@ -310,6 +324,11 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = h.srv.store.NodeSeen(context.Background(), node.ID, "offline", "", "", nil)
 		h.srv.log.Warn("agent disconnected", "node", node.Name)
+		// Servers behind routers reach each other through the hub, the online public server with
+		// the lowest mesh index (ADR 0085): when it goes, they are told the next one.
+		if node.Public && h.srv.anyPrivateNode(context.Background()) {
+			go h.PushAll(context.Background())
+		}
 	}()
 
 	// A new or reconnected node changes every node's mesh peers.
@@ -440,6 +459,16 @@ func (h *Hub) OnlineNodes() []uuid.UUID {
 }
 
 // NodeStatus returns the last reported status of a node.
+// ConnectedFor is how long a node's agent has been connected; 0 when it is not.
+func (h *Hub) ConnectedFor(nodeID uuid.UUID) time.Duration {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if ac, ok := h.agents[nodeID]; ok {
+		return time.Since(ac.connected)
+	}
+	return 0
+}
+
 func (h *Hub) NodeStatus(nodeID uuid.UUID) (protocol.NodeStatus, bool) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
@@ -625,6 +654,7 @@ func (h *Hub) pushWithSnapshot(ctx context.Context, nodeID uuid.UUID, snap *clus
 // PushAll sends the desired state to every connected node in parallel (bounded), loading the
 // shared cluster snapshot once.
 func (h *Hub) PushAll(ctx context.Context) {
+	h.srv.kickTunnel() // a domain may have come or gone (ADR 0086)
 	nodes := h.OnlineNodes()
 	if len(nodes) == 0 {
 		return

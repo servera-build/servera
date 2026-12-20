@@ -3972,6 +3972,7 @@ export interface components {
             before?: components["schemas"]["CfRecord"];
         };
         CfRecord: {
+            comment?: string;
             content: string;
             id?: string;
             name: string;
@@ -4137,11 +4138,14 @@ export interface components {
             lastSeenAt: null | string;
             meshEndpoint: string;
             meshIndex: null | number;
+            meshUnreachable?: string[];
             name: string;
             online: boolean;
+            public: boolean;
             schedulable: boolean;
             services: number;
             status: string;
+            tunnel?: boolean;
             version: string;
             volumes: number;
             workloads: number;
@@ -4365,6 +4369,7 @@ export interface components {
         };
         CreateNodeRequest: {
             name: string;
+            noPublicAddress?: boolean;
         };
         CreateProjectRequest: {
             description?: string;
@@ -5676,6 +5681,7 @@ export interface components {
             meshEndpoint: string;
             meshIndex: null | number;
             name: string;
+            public: boolean;
             schedulable: boolean;
             status: string;
             version: string;
@@ -5744,6 +5750,7 @@ export interface components {
             id: string;
             name: string;
             online: boolean;
+            public: boolean;
             schedulable: boolean;
             status: string;
         };

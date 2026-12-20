@@ -14,7 +14,7 @@
 #      gets a preview
 #   4. a preview deleted by hand is not made again while its pull request stays open
 #   5. turning previews off deletes them
-#   6. with a backup chosen for Postgres and MySQL (ADR 0085), a new same-repository preview's
+#   6. with a backup chosen for Postgres and MySQL (ADR 0087), a new same-repository preview's
 #      databases hold production's rows and its app deploys only after them; a fork's approved
 #      preview starts empty; choosing the seeds is in the audit log
 set -euo pipefail

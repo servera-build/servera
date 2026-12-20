@@ -772,6 +772,10 @@ func (s *Server) importInstance(ctx context.Context, p Project, env Environment,
 	}
 	lo, hi := s.tcpProxyRange()
 	for _, tp := range sp.TCPProxyPorts {
+		if s.tunnelEnabled() {
+			sp.Warnings = append(sp.Warnings, fmt.Sprintf("TCP proxy for port %d: not created, this installation's Cloudflare tunnel carries HTTP only", tp))
+			continue
+		}
 		if _, err := s.store.CreateTCPProxy(ctx, sv.ID, env.ID, tp, lo, hi); err != nil {
 			sp.Warnings = append(sp.Warnings, fmt.Sprintf("TCP proxy for port %d: %v", tp, err))
 		}

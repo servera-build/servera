@@ -1007,7 +1007,19 @@ func (s *Server) placeService(ctx context.Context, serviceID, envID uuid.UUID) (
 		need = protocol.FeatureFunctions
 	}
 	var node uuid.UUID
-	if inst.NodeID != nil && s.hub.Online(*inst.NodeID) && (need == "" || s.hub.hasFeature(*inst.NodeID, need)) {
+	// A service moved to a server behind a router stays there (ADR 0085): it was put there for that
+	// machine, and the public servers may not have the room. While it is away, its deployment waits.
+	if inst.NodeID != nil {
+		if home, err := s.store.GetNode(ctx, *inst.NodeID); err == nil && !home.Public {
+			if !s.hub.Online(home.ID) {
+				return uuid.Nil, fmt.Errorf("%w: %s, the server this service runs on, is offline (it has no public address, so the service does not move)", errNoNodeOnline, home.Name)
+			}
+			node = home.ID
+		}
+	}
+	if node != uuid.Nil {
+		// placed above
+	} else if inst.NodeID != nil && s.hub.Online(*inst.NodeID) && (need == "" || s.hub.hasFeature(*inst.NodeID, need)) {
 		node = *inst.NodeID // stays where it is, even on a cordoned node
 	} else {
 		var err error

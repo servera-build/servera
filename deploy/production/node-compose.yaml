@@ -25,8 +25,9 @@ services:
       SERVERA_ASK_URL: http://servera-agent:9090/ask
       SERVERA_ACME_EMAIL: ${SERVERA_ACME_EMAIL:-}
       SERVERA_AGENT_IMAGE: ${SERVERA_AGENT_IMAGE:?set by the installer}
-      SERVERA_MESH_ENDPOINT: ${SERVERA_MESH_ENDPOINT:?}
+      SERVERA_MESH_ENDPOINT: ${SERVERA_MESH_ENDPOINT:-}
       SERVERA_WITNESS: ${SERVERA_WITNESS:-}
+      SERVERA_NO_PUBLIC_ADDRESS: ${SERVERA_NO_PUBLIC_ADDRESS:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /var/lib/servera:/var/lib/servera
@@ -50,7 +51,9 @@ services:
       - servera-edge-data:/data
       - servera-edge-config:/config
       - servera-edge-admin:/run/servera-edge
-    ports: ["80:80", "443:443", "443:443/udp"]
+    # A server behind a router (ADR 0085) sets both to "127.0.0.1:": this machine only, on ports
+    # Docker picks; its services are reached through the public servers' edges.
+    ports: ["${SERVERA_EDGE_HTTP:-80}:80", "${SERVERA_EDGE_HTTPS:-443}:443", "${SERVERA_EDGE_HTTPS:-443}:443/udp"]
     networks: [servera-system]
 
   servera-buildkit:

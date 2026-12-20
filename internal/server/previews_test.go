@@ -55,7 +55,7 @@ func TestRepoKey(t *testing.T) {
 }
 
 // With seeds, the databases (and buckets and unseeded databases) deploy first; apps and functions
-// wait for the seeds (ADR 0085).
+// wait for the seeds (ADR 0087).
 func TestSplitForSeeds(t *testing.T) {
 	pg := Service{ID: uuid.New(), Name: "Postgres", Kind: "database"}
 	redis := Service{ID: uuid.New(), Name: "Redis", Kind: "database"}
@@ -118,7 +118,7 @@ func TestSeedLines(t *testing.T) {
 }
 
 // Only seeds that are new or changed are checked when the base stays: a seed whose backup or
-// database went away must not lock the rest of the settings (ADR 0085).
+// database went away must not lock the rest of the settings (ADR 0087).
 func TestSeedsToCheck(t *testing.T) {
 	a, b, c := uuid.New(), uuid.New(), uuid.New()
 	before := []PreviewSeed{{ServiceID: a, BackupID: b}}

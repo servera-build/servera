@@ -90,7 +90,9 @@ record supersedes an earlier one.
 | [0082](0082-mac-notifications-through-the-relay.md) | Mac notifications through the relay | Accepted |
 | [0083](0083-deploy-a-dropped-folder-from-the-mac.md) | Deploy a dropped folder from the Mac | Accepted |
 | [0084](0084-a-persons-picture.md) | A person's picture | Accepted |
-| [0085](0085-seeding-previews-from-a-chosen-backup.md) | Starting previews' databases from a chosen backup | Accepted |
+| [0085](0085-servers-without-a-public-address.md) | Servers without a public address | Accepted |
+| [0086](0086-an-installation-with-no-public-server.md) | An installation with no public server: Cloudflare Tunnel | Accepted |
+| [0087](0087-seeding-previews-from-a-chosen-backup.md) | Starting previews' databases from a chosen backup | Accepted |
 
 ## Template
 

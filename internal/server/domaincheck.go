@@ -346,6 +346,9 @@ func (s *Server) publicAddrs(ctx context.Context) []netip.Addr {
 	}
 	if nodes, err := s.store.ListNodes(ctx); err == nil {
 		for _, n := range nodes {
+			if !n.Public {
+				continue // behind a router: no traffic from the internet reaches it (ADR 0085)
+			}
 			if host, _, err := net.SplitHostPort(n.MeshEndpoint); err == nil {
 				add(host)
 			}
@@ -368,10 +371,14 @@ func (s *Server) newDomainChecker(ctx context.Context) domainChecker {
 
 // checkDomain runs one check and stores it.
 func (s *Server) checkDomain(ctx context.Context, d Domain) (Domain, error) {
-	c := s.newDomainChecker(ctx)
-	own := d.Cloudflare != nil && slices.ContainsFunc(d.Cloudflare.Created, func(r cfRecord) bool { return r.Proxied })
-	c.ownProxy = func(string) bool { return own }
-	d.DNS = c.check(ctx, d.Hostname)
+	if s.tunnelEnabled() {
+		d.DNS = s.checkTunnelDomain(ctx, d.Hostname, httpsThroughProxy)
+	} else {
+		c := s.newDomainChecker(ctx)
+		own := d.Cloudflare != nil && slices.ContainsFunc(d.Cloudflare.Created, func(r cfRecord) bool { return r.Proxied })
+		c.ownProxy = func(string) bool { return own }
+		d.DNS = c.check(ctx, d.Hostname)
+	}
 	if err := s.store.SaveDomainCheck(ctx, d.ID, d.DNS); err != nil {
 		return d, err
 	}
@@ -454,4 +461,30 @@ func (s *Server) recheckDomain(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, d)
+}
+
+// checkTunnelDomain is a domain's check on an installation with no public server (ADR 0086): its
+// record is the tunnel's to keep, and Cloudflare answers for it, so the check is whether the record
+// is in place and a request through Cloudflare reaches this server.
+func (s *Server) checkTunnelDomain(ctx context.Context, host string, through func(context.Context, string) error) DomainDNS {
+	now := time.Now()
+	res := DomainDNS{State: DNSUnchecked, Found: []string{}, CheckedAt: &now, Provider: "Cloudflare"}
+	h, ok := s.tunnelHostStatus(host)
+	switch {
+	case !ok:
+		res.Detail = "Waiting for the Cloudflare tunnel to route it."
+		return res
+	case !h.Routed:
+		res.State, res.Detail = DNSError, "Not routed through the Cloudflare tunnel: "+h.Problem+"."
+		return res
+	}
+	res.Found = append(res.Found, "CNAME (proxied) to the Cloudflare tunnel")
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := through(ctx, host); err != nil {
+		res.State, res.Detail = DNSReady, "Routed through the Cloudflare tunnel; it did not answer through Cloudflare yet ("+shortErr(err)+")."
+		return res
+	}
+	res.State, res.Detail = DNSLive, "Served through your Cloudflare tunnel."
+	return res
 }

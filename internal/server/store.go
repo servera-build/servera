@@ -385,6 +385,9 @@ type Node struct {
 	WGPublicKey  string        `json:"-"`
 	MeshEndpoint string        `json:"meshEndpoint"`
 	Schedulable  bool          `json:"schedulable"`
+	// Public: the other servers and the internet reach it. A server behind a router has no
+	// public address (ADR 0085): it dials out, takes no work on its own and does not vote.
+	Public bool `json:"public"`
 }
 
 type Backup struct {
@@ -1658,9 +1661,22 @@ func (s *Store) HostnameTakenByOther(ctx context.Context, host string, serviceID
 	return err != nil || taken // unsure: as taken, so the long name is used
 }
 
+// DomainHostnames are the hostnames of every domain of every service.
+func (s *Store) DomainHostnames(ctx context.Context) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT hostname FROM domains ORDER BY hostname`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 func (s *Store) DeleteDomain(ctx context.Context, id uuid.UUID) error {
 	_, err := s.db.Exec(ctx, `DELETE FROM domains WHERE id=$1`, id)
 	return err
+}
+
+func (s *Store) DomainByHostname(ctx context.Context, host string) (Domain, error) {
+	return scanDomain(s.db.QueryRow(ctx, `SELECT `+domainCols+` FROM domains WHERE hostname=lower($1)`, host))
 }
 
 func (s *Store) GetDomain(ctx context.Context, id uuid.UUID) (Domain, error) {
@@ -2035,7 +2051,7 @@ func (s *Store) ExpiredBackups(ctx context.Context) ([]Backup, error) {
 		b.offsite_key,b.offsite_status,b.offsite_detail,b.offsite_at,b.node_id,b.pg_image,b.pg_data,b.wal_prefix
 		FROM backups b JOIN service_instances si ON si.service_id=b.service_id AND si.environment_id=b.environment_id
 		WHERE b.status IN ('succeeded','failed') AND b.trigger='schedule'
-		-- A backup chosen to start previews' databases stays while it is chosen (ADR 0085).
+		-- A backup chosen to start previews' databases stays while it is chosen (ADR 0087).
 		AND NOT EXISTS (SELECT 1 FROM projects p, jsonb_array_elements(coalesce(p.previews->'seeds', '[]'::jsonb)) sd
 			WHERE p.deleted_at IS NULL AND sd->>'backupId' = b.id::text)
 		AND (
@@ -2155,12 +2171,12 @@ func (s *Store) DeploymentLogs(ctx context.Context, deploymentID uuid.UUID, afte
 
 // ---- nodes ----------------------------------------------------------------------------
 
-const nodeCols = `id,name,status,address,version,capacity,last_seen_at,created_at,mesh_index,wg_public_key,mesh_endpoint,schedulable`
+const nodeCols = `id,name,status,address,version,capacity,last_seen_at,created_at,mesh_index,wg_public_key,mesh_endpoint,schedulable,public`
 
 func scanNode(r pgx.Row) (Node, error) {
 	var n Node
 	err := r.Scan(&n.ID, &n.Name, &n.Status, &n.Address, &n.Version, &n.Capacity, &n.LastSeenAt, &n.CreatedAt,
-		&n.MeshIndex, &n.WGPublicKey, &n.MeshEndpoint, &n.Schedulable)
+		&n.MeshIndex, &n.WGPublicKey, &n.MeshEndpoint, &n.Schedulable, &n.Public)
 	return n, mapErr(err)
 }
 
@@ -2195,6 +2211,13 @@ func (s *Store) SetNodeMesh(ctx context.Context, id uuid.UUID, publicKey, endpoi
 			WHERE id=$1 RETURNING mesh_index`, id).Scan(&idx)
 	})
 	return idx, err
+}
+
+// SetNodePublic records whether a server has a public address (ADR 0085). One without has no
+// mesh endpoint: peers learn its current address from its own packets.
+func (s *Store) SetNodePublic(ctx context.Context, id uuid.UUID, public bool) error {
+	_, err := s.db.Exec(ctx, `UPDATE nodes SET public=$2, mesh_endpoint=CASE WHEN $2 THEN mesh_endpoint ELSE '' END, updated_at=now() WHERE id=$1`, id, public)
+	return err
 }
 
 func (s *Store) SetNodeSchedulable(ctx context.Context, id uuid.UUID, v bool) error {
@@ -2286,8 +2309,8 @@ func (s *Store) ListNodes(ctx context.Context) ([]Node, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Node, error) { return scanNode(r) })
 }
 
-func (s *Store) CreateNode(ctx context.Context, name string, tokenHash []byte) (Node, error) {
-	return scanNode(s.db.QueryRow(ctx, `INSERT INTO nodes (id,name,token_hash) VALUES ($1,$2,$3) RETURNING `+nodeCols, ids.New(), name, tokenHash))
+func (s *Store) CreateNode(ctx context.Context, name string, tokenHash []byte, public bool) (Node, error) {
+	return scanNode(s.db.QueryRow(ctx, `INSERT INTO nodes (id,name,token_hash,public) VALUES ($1,$2,$3,$4) RETURNING `+nodeCols, ids.New(), name, tokenHash, public))
 }
 
 func (s *Store) NodeByToken(ctx context.Context, tokenHash []byte) (Node, error) {

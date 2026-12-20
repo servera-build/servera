@@ -20,10 +20,17 @@ type fakeCloudflare struct {
 	records map[string]cfRecord // by ID
 	next    int
 	failOn  string // "POST" makes the next record creation fail
+	// tunnels by id, and the ingress last written to each (ADR 0086)
+	tunnels map[string]cfTunnel
+	ingress map[string]string
 }
 
 func newFakeCloudflare(records ...cfRecord) (*fakeCloudflare, *httptest.Server) {
-	f := &fakeCloudflare{zones: []cfZone{{ID: "z1", Name: "example.com"}, {ID: "z2", Name: "shop.example.co.uk"}}, records: map[string]cfRecord{}}
+	f := &fakeCloudflare{zones: []cfZone{{ID: "z1", Name: "example.com"}, {ID: "z2", Name: "shop.example.co.uk"}}, records: map[string]cfRecord{},
+		tunnels: map[string]cfTunnel{}, ingress: map[string]string{}}
+	for i := range f.zones {
+		f.zones[i].Account.ID = "acc1"
+	}
 	for _, r := range records {
 		f.next++
 		r.ID = fmt.Sprintf("r%d", f.next)
@@ -48,13 +55,25 @@ func (f *fakeCloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/") // zones[/z1/dns_records[/id]]
+	if parts[0] == "accounts" {
+		f.tunnelAPI(w, r, parts, ok, fail)
+		return
+	}
 	switch {
 	case len(parts) == 1 && r.Method == http.MethodGet:
 		ok(f.zones)
 	case len(parts) == 3 && r.Method == http.MethodGet:
 		var out []cfRecord
+		q := r.URL.Query()
+		zone := ""
+		for _, z := range f.zones {
+			if z.ID == parts[1] {
+				zone = z.Name
+			}
+		}
 		for _, rec := range f.records {
-			if rec.Name == r.URL.Query().Get("name") {
+			inZone := rec.Name == zone || strings.HasSuffix(rec.Name, "."+zone)
+			if inZone && (q.Get("name") == "" || rec.Name == q.Get("name")) && (q.Get("type") == "" || rec.Type == q.Get("type")) {
 				out = append(out, rec)
 			}
 		}
@@ -273,4 +292,64 @@ func mustRecords(t *testing.T, c *cfClient, name string) []cfRecord {
 		t.Fatal(err)
 	}
 	return rs
+}
+
+// tunnelAPI is accounts/acc1/cfd_tunnel[/id[/token|/configurations]].
+func (f *fakeCloudflare) tunnelAPI(w http.ResponseWriter, r *http.Request, parts []string, ok func(any), fail func(int, string)) {
+	if len(parts) < 3 || parts[1] != "acc1" || parts[2] != "cfd_tunnel" {
+		fail(7000, "No route")
+		return
+	}
+	switch {
+	case len(parts) == 3 && r.Method == http.MethodGet:
+		out := []cfTunnel{}
+		for _, t := range f.tunnels {
+			if t.Name == r.URL.Query().Get("name") && t.DeletedAt == nil {
+				out = append(out, t)
+			}
+		}
+		ok(out)
+	case len(parts) == 3 && r.Method == http.MethodPost:
+		var in struct {
+			Name      string `json:"name"`
+			ConfigSrc string `json:"config_src"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if in.ConfigSrc != "cloudflare" {
+			fail(1000, "config_src must be cloudflare for a remotely managed tunnel")
+			return
+		}
+		f.next++
+		t := cfTunnel{ID: fmt.Sprintf("tun%d", f.next), Name: in.Name}
+		f.tunnels[t.ID] = t
+		ok(t)
+	case len(parts) == 4 && r.Method == http.MethodGet:
+		t, found := f.tunnels[parts[3]]
+		if !found {
+			fail(1003, "Tunnel not found")
+			return
+		}
+		ok(t)
+	case len(parts) == 5 && parts[4] == "token" && r.Method == http.MethodGet:
+		if _, found := f.tunnels[parts[3]]; !found {
+			fail(1003, "Tunnel not found")
+			return
+		}
+		ok("token-of-" + parts[3])
+	case len(parts) == 5 && parts[4] == "configurations" && r.Method == http.MethodPut:
+		var in struct {
+			Config struct {
+				Ingress []map[string]string `json:"ingress"`
+			} `json:"config"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if len(in.Config.Ingress) == 0 {
+			fail(1000, "at least one ingress rule")
+			return
+		}
+		f.ingress[parts[3]] = in.Config.Ingress[len(in.Config.Ingress)-1]["service"]
+		ok(map[string]any{})
+	default:
+		fail(7000, "No route")
+	}
 }

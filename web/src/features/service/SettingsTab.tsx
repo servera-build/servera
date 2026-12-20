@@ -1297,7 +1297,7 @@ function NodeSetting({ ctx }: { ctx: ServicePanelContext }) {
               <option value="">Move to…</option>
               {candidates.map((n) => (
                 <option key={n.id} value={n.id}>
-                  {n.name}
+                  {n.public === false ? `${n.name} (behind a router)` : n.name}
                 </option>
               ))}
             </Select>
@@ -1312,9 +1312,11 @@ function NodeSetting({ ctx }: { ctx: ServicePanelContext }) {
         onOpenChange={(o) => !move.isPending && setConfirm(o)}
         title={`Move ${service.name} to ${targetNode?.name ?? 'another server'}?`}
         description={
-          hasVolume
+          (hasVolume
             ? `It stops while its volume is copied${service.kind === 'database' ? ' (after a backup)' : ''} and verified, then starts on ${targetNode?.name}. The old copy stays on ${current?.name ?? 'the previous server'}.`
-            : `It is redeployed on ${targetNode?.name}.`
+            : `It is redeployed on ${targetNode?.name}.`) +
+          // A machine behind a router (ADR 0085): what runs there waits for it instead of moving.
+          (targetNode?.public === false ? ` ${targetNode.name} is behind a router: while it is off, ${service.name} is down, and it does not move on its own.` : '')
         }
         confirmLabel="Move Service"
         loading={move.isPending}

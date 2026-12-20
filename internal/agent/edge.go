@@ -34,6 +34,10 @@ type Edge struct {
 	// AccessSocket is where Caddy streams access logs (next to the admin socket); empty
 	// when the admin API is reached over TCP.
 	AccessSocket string
+	// TunnelSubnet is servera-system's subnet when requests come through a Cloudflare Tunnel's
+	// connector there (ADR 0086): its forwarded headers are believed, and a request that reached
+	// Cloudflare over HTTP is sent on to HTTPS. Empty otherwise.
+	TunnelSubnet string
 
 	http        *http.Client
 	adminListen string
@@ -190,7 +194,7 @@ func (e *Edge) renderWith(routes []protocol.Route, limits bool, certs ...CertHos
 			}
 			ups = []obj{{"dial": wake}}
 		}
-		if len(ups) == 0 {
+		if len(ups) == 0 && !r.Unavailable {
 			continue
 		}
 		handlers := []obj{}
@@ -199,17 +203,38 @@ func (e *Edge) renderWith(routes []protocol.Route, limits bool, certs ...CertHos
 			handlers = append(handlers, rateLimit(r.Host, *r.RateLimit))
 		}
 		if r.AuthURL != "" {
-			auth, ok := forwardAuth(r.AuthURL)
+			auth, ok := forwardAuth(r.AuthURL, e.scheme())
 			if !ok {
 				continue // never serve a protected host unprotected
 			}
 			handlers = append(handlers, auth)
 		}
+		if r.Unavailable {
+			// Every server running it is offline: say so at once (Retry-After for clients that
+			// honour it), rather than trying replicas that cannot answer.
+			route := obj{"match": []obj{{"host": []string{r.Host}}}, "terminal": true, "handle": append(handlers, obj{
+				"handler":     "static_response",
+				"status_code": 503,
+				"headers":     obj{"Retry-After": []string{"30"}, "Content-Type": []string{"text/plain; charset=utf-8"}, "Cache-Control": []string{"no-store"}},
+				"body":        "The server running this service is offline. It answers again when the server is back.\n",
+			})}
+			switch r.TLS {
+			case "acme":
+				acmeHosts = append(acmeHosts, r.Host)
+				httpsRoutes = append(httpsRoutes, route)
+			case "internal":
+				internalHosts = append(internalHosts, r.Host)
+				httpsRoutes = append(httpsRoutes, route)
+			default:
+				httpRoutes = append(httpRoutes, route)
+			}
+			continue
+		}
 		if r.Asleep {
 			proxy := route0(ups)
 			proxy["headers"] = obj{"request": obj{"set": obj{
 				wakeHeader:          []string{r.ServiceID + "/" + r.EnvironmentID},
-				"X-Forwarded-Proto": []string{"{http.request.scheme}"},
+				"X-Forwarded-Proto": []string{e.scheme()},
 			}}}
 			handlers = append(handlers, proxy)
 			route := obj{"match": []obj{{"host": []string{r.Host}}}, "handle": handlers, "terminal": true}
@@ -266,13 +291,27 @@ func (e *Edge) renderWith(routes []protocol.Route, limits bool, certs ...CertHos
 		}
 	}
 
+	if e.TunnelSubnet != "" {
+		// Cloudflare reached over HTTP: on to HTTPS, which Cloudflare serves (ADR 0086). Only the
+		// connector is believed about the scheme.
+		toHTTPS := obj{
+			"match": []obj{{"header": obj{"X-Forwarded-Proto": []string{"http"}}, "remote_ip": obj{"ranges": []string{e.TunnelSubnet}}}},
+			"handle": []obj{{
+				"handler":     "static_response",
+				"status_code": 308,
+				"headers":     obj{"Location": []string{"https://{http.request.host}{http.request.uri}"}},
+			}},
+			"terminal": true,
+		}
+		httpRoutes = append([]obj{toHTTPS}, httpRoutes...)
+	}
 	notFound := obj{"handle": []obj{{
 		"handler":     "static_response",
 		"status_code": 404,
 		"body":        "No service is deployed at this address.\n",
 	}}}
 	servers := obj{
-		"http": withEdgeTimeouts(obj{
+		"http": e.withEdgeTimeouts(obj{
 			"listen":          []string{":80"},
 			"routes":          append(httpRoutes, notFound),
 			"automatic_https": obj{"disable_redirects": len(httpsRoutes) == 0},
@@ -280,7 +319,7 @@ func (e *Edge) renderWith(routes []protocol.Route, limits bool, certs ...CertHos
 		}),
 	}
 	if len(httpsRoutes) > 0 {
-		servers["https"] = withEdgeTimeouts(obj{
+		servers["https"] = e.withEdgeTimeouts(obj{
 			"listen": []string{":443"},
 			"routes": append(httpsRoutes, notFound),
 			"logs":   obj{},
@@ -384,7 +423,7 @@ const edgeAccessCookie = "servera_access"
 // forwardAuth asks authURL whether a request may pass (ADR 0058), as Caddy's forward_auth does: the
 // request goes there as a GET with its host, path and cookies; a 2xx answer lets it on to the
 // service, anything else (a redirect to sign in, the cookie that ends it) goes back to the client.
-func forwardAuth(authURL string) (obj, bool) {
+func forwardAuth(authURL, scheme string) (obj, bool) {
 	u, err := url.Parse(authURL)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, false
@@ -411,7 +450,7 @@ func forwardAuth(authURL string) (obj, bool) {
 			"Host":             []string{u.Host},
 			"X-Servera-Host":   []string{"{http.request.host}"},
 			"X-Servera-Uri":    []string{"{http.request.uri}"},
-			"X-Servera-Proto":  []string{"{http.request.scheme}"},
+			"X-Servera-Proto":  []string{scheme},
 			"X-Servera-Method": []string{"{http.request.method}"},
 		}}},
 		// A 2xx is an empty handle_response route: the request goes on to the service.
@@ -419,13 +458,18 @@ func forwardAuth(authURL string) (obj, bool) {
 	}, true
 }
 
-func withEdgeTimeouts(server obj) obj {
+func (e *Edge) withEdgeTimeouts(server obj) obj {
 	server["read_header_timeout"] = "15s"
 	server["idle_timeout"] = "2m"
 	// A request through Cloudflare's proxy (a domain with the orange cloud) comes from Cloudflare:
 	// the client is the address Cloudflare names. Only Cloudflare's own addresses are believed, so
-	// a client that connects directly cannot claim to be someone else (ADR 0063).
-	server["trusted_proxies"] = obj{"source": "static", "ranges": cloudflareRanges}
+	// a client that connects directly cannot claim to be someone else (ADR 0063). Behind a tunnel,
+	// the connector on servera-system is the one that names it (ADR 0086).
+	ranges := cloudflareRanges
+	if e.TunnelSubnet != "" {
+		ranges = append(slices.Clone(cloudflareRanges), e.TunnelSubnet)
+	}
+	server["trusted_proxies"] = obj{"source": "static", "ranges": ranges}
 	server["client_ip_headers"] = []string{"Cf-Connecting-Ip"}
 	return server
 }
@@ -437,4 +481,14 @@ var cloudflareRanges = []string{
 	"162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
 	"2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32",
 	"2a06:98c0::/29", "2c0f:f248::/32",
+}
+
+// scheme is how the visitor reached the edge, as passed on to the agent and the control plane:
+// behind a tunnel always HTTPS (Cloudflare served it; HTTP is redirected first), otherwise the
+// request's own.
+func (e *Edge) scheme() string {
+	if e.TunnelSubnet != "" {
+		return "https"
+	}
+	return "{http.request.scheme}"
 }

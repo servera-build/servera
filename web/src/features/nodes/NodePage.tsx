@@ -18,7 +18,7 @@ import { TimeChart } from '../observability/TimeChart'
 import { JoinCommand } from './AddNodeDialog'
 import { NodeActions } from './NodeActions'
 import { Meter } from './Meter'
-import { dotClass, meshAddress, nodeState, publicAddress, usage, type Tone } from './node'
+import { behindRouter, dotClass, meshAddress, nodeState, publicAddress, usage, whereText, type Tone } from './node'
 
 /**
  * One server (experience.md, "Servers"): where it stands, what it is, what it uses over time, the
@@ -85,7 +85,7 @@ function NodeView({ node: n, onRemoved }: { node: ClusterNode; onRemoved: () => 
     <div className="mt-4">
       <PageHeader
         title={n.name}
-        summary={[n.controlPlane ? 'Runs Servera and your services' : 'Runs your services', publicAddress(n) || meshAddress(n)].filter(Boolean).join(' · ')}
+        summary={[n.controlPlane ? 'Runs Servera and your services' : 'Runs your services', whereText(n)].filter(Boolean).join(' · ')}
         action={
           <>
             {st.id === 'cordoned' && (
@@ -114,14 +114,36 @@ function NodeView({ node: n, onRemoved }: { node: ClusterNode; onRemoved: () => 
 function Facts({ node: n }: { node: ClusterNode }) {
   const c = n.capacity ?? {}
   const facts: [ReactNode, ReactNode, string?][] = [
-    [
-      <span key="p" className="inline-flex items-center gap-1">
-        Public address
-        <InfoTip>Apps on this server also reach the internet from this address: give it to services that only accept known addresses.</InfoTip>
-      </span>,
-      publicAddress(n) || '—',
-      'mono',
-    ],
+    n.tunnel
+      ? [
+          <span key="p" className="inline-flex items-center gap-1">
+            Public address
+            <InfoTip>
+              Reached through a Cloudflare Tunnel: Cloudflare serves its domains and sends their requests over a connection this server opened.
+              HTTP only.
+            </InfoTip>
+          </span>,
+          'None',
+        ]
+      : behindRouter(n)
+      ? [
+          <span key="p" className="inline-flex items-center gap-1">
+            Public address
+            <InfoTip>
+              Behind a router: it reaches the other servers, and nothing on the internet reaches it. It runs only the services moved to it, and
+              they wait for it while it is off instead of moving.
+            </InfoTip>
+          </span>,
+          'None',
+        ]
+      : [
+          <span key="p" className="inline-flex items-center gap-1">
+            Public address
+            <InfoTip>Apps on this server also reach the internet from this address: give it to services that only accept known addresses.</InfoTip>
+          </span>,
+          publicAddress(n) || '—',
+          'mono',
+        ],
     ['Private address', meshAddress(n) || '—', 'mono'],
     ['System', [c.os, c.arch].filter(Boolean).join(' · ') || '—'],
     ['Size', c.cpus ? `${c.cpus} vCPU · ${bytes(c.memoryBytes ?? 0)} · ${bytes(c.diskBytes ?? 0)}` : '—'],

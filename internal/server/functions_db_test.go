@@ -104,11 +104,11 @@ func TestFunctionCode(t *testing.T) {
 	}
 
 	// The files reach a node only while a deployment of them runs on it.
-	node, err := store.CreateNode(ctx, "node", hashToken("node-token"))
+	node, err := store.CreateNode(ctx, "node", hashToken("node-token"), true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = store.CreateNode(ctx, "other", hashToken("other-token"))
+	_, err = store.CreateNode(ctx, "other", hashToken("other-token"), true)
 	if err != nil {
 		t.Fatal(err)
 	}

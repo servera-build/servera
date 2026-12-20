@@ -102,7 +102,7 @@ lists what is done (✅) and what remains.
   databases with new passwords, its own domains, deleted on close; webhook and polling, a limit,
   commit statuses and a pull request comment ([ADR 0041](adr/0041-pull-request-previews.md),
   [guide](guides/previews.md)); ✅ previews for forks after approval ([ADR 0059](adr/0059-approving-pull-requests-from-forks.md)); ✅ previews' apps sleep while unvisited ([ADR 0066](adr/0066-sleeping-previews.md)); ✅ variables kept out of previews (sealed variables, [ADR 0051](adr/0051-sealed-variables.md));
-  ✅ seeding a preview from a chosen backup ([ADR 0085](adr/0085-seeding-previews-from-a-chosen-backup.md))
+  ✅ seeding a preview from a chosen backup ([ADR 0087](adr/0087-seeding-previews-from-a-chosen-backup.md))
 - ✅ Importing a Docker Compose file: ordinary services, managed databases, previewed on a canvas
   ([ADR 0038](adr/0038-docker-compose-import.md), [guide](guides/compose.md))
 - ✅ One stable private name and address per service across deploys, restarts and moves, checked
@@ -111,6 +111,16 @@ lists what is done (✅) and what remains.
 - ✅ Multi-node: join command, WireGuard mesh with routed subnets and cross-node isolation, proxies for
   private names across nodes, edge routing to any node, placement, cordon/drain, moving services and
   volumes with checksummed transfer ([multi-node guide](guides/multi-node.md), [ADR 0011](adr/0011-multi-node.md))
+- ✅ Servers behind a router (home and office machines with no public address): they dial out, take
+  only the work moved to them, do not vote, and reach each other through a public server; the
+  Servers page shows a private network that does not connect ([ADR 0085](adr/0085-servers-without-a-public-address.md));
+  ○ TCP proxies for their services, published on a public server
+- ✅ An installation with no public server, reached through a Cloudflare Tunnel the control plane
+  keeps, with a proxied record for every hostname it serves ([ADR 0086](adr/0086-an-installation-with-no-public-server.md));
+  ○ more servers in a tunnel installation; ○ moving it to a public address
+- ✅ Servera on your own computer: a guide for an Ubuntu VM on a Mac (checked with Lima on Apple
+  Silicon), Windows or another Linux ([guide](guides/your-own-computer.md)); ○ checked on Windows;
+  ○ the Mac app starting such a VM itself
 - ✅ `servera` CLI with Railway's commands and flags (device login, `up` from a local directory,
   logs, variables, `run`/`shell`, `ssh`/`connect` into containers, domains, volumes, backups, PITR,
   `api`) and a local MCP server with Railway's tool names plus Postgres tuning tools

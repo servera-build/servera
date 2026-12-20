@@ -272,11 +272,11 @@ func (s *Server) standbyNode(ctx context.Context, primary, want uuid.UUID) (uuid
 			return false
 		}
 		n, err := s.store.GetNode(ctx, id)
-		return err == nil && n.Schedulable && n.MeshIndex != nil
+		return err == nil && n.takesWork() && n.MeshIndex != nil
 	}
 	if want != uuid.Nil {
 		if !ok(want) {
-			return uuid.Nil, errors.New("that server cannot take the standby: it must be another online server that takes work, with an up-to-date agent")
+			return uuid.Nil, errors.New("that server cannot take the standby: it must be another online server with a public address that takes work, with an up-to-date agent")
 		}
 		return want, nil
 	}

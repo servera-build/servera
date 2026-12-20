@@ -67,6 +67,54 @@ sets `SERVERA_POSTGRES_IMAGE` accordingly, and a mirror can be named there.
   a lab where Let's Encrypt cannot reach the server (browsers ask to trust it once). `--tls none`
   serves plain HTTP, for setups where another proxy terminates TLS. `--email` is optional: Let's Encrypt
 no longer sends expiry warnings, and Servera renews certificates on its own.
+- **A Mac, a Windows PC or another Linux:** in an Ubuntu virtual machine
+  ([Servera on your own computer](your-own-computer.md)).
+- **A machine joining an installation from behind a router:** `--join … --no-public-address`
+  ([multi-node guide](multi-node.md#a-machine-behind-a-router)).
+
+### A first server with no public address: Cloudflare Tunnel
+
+One machine at home, behind any router (even a provider's shared address), with nothing opened:
+Cloudflare carries its traffic through a tunnel the machine opens itself
+([ADR 0086](../adr/0086-an-installation-with-no-public-server.md)).
+
+**What it takes and what it costs, before you choose it:**
+
+- Your domain's DNS on Cloudflare, in one account. The **apps domain must be a zone itself**
+  (`example.com`, not `apps.example.com`): Cloudflare's free certificate covers one level of names
+  below a zone, and every app gets `<service>-<project>.example.com`. With Advanced Certificate
+  Manager or Total TLS on the zone, a deeper apps domain works: add `--deep-certificates`.
+- **HTTP only.** TCP proxies (a database reached from outside) are not available.
+- **Cloudflare sees the traffic** (it holds the certificates), and its terms restrict serving video
+  and other large files from outside Cloudflare.
+- **One server** for now: adding servers to a tunnel installation is not available yet.
+
+Create an API token at Cloudflare (My Profile → API Tokens → Create Token → Custom token) with:
+
+| Scope | Permission |
+| --- | --- |
+| Account → Cloudflare Tunnel | Edit |
+| Zone → Zone | Read |
+| Zone → DNS | Edit |
+
+limited to your account and the zone(s) of the dashboard and the apps. Then:
+
+```bash
+curl -fsSL https://get.servera.build | sudo bash -s -- \
+  --tunnel --panel-domain servera.example.com --apps-domain example.com
+```
+
+The installer asks for the token without showing it (without a terminal, it reads
+`CLOUDFLARE_API_TOKEN`; `sudo` drops variables unless they are passed with it) and checks it against Cloudflare
+before installing anything. Once the control plane starts, it creates the tunnel
+(`servera-<installation id>`), points it at the edge, and keeps a proxied CNAME for the dashboard
+and for every domain you add, each marked with the comment `servera:<installation id>`. It changes
+or removes only records with that comment: a name that already has another record is left alone,
+and the domain's status says so. The installer waits until the dashboard answers through Cloudflare.
+
+The token is stored as the installation's Cloudflare token (Settings → Cloudflare); one that
+replaces it there needs the same permissions. A custom domain works when its zone is in the same
+Cloudflare account.
 
 The installer is idempotent. It:
 

@@ -189,7 +189,7 @@ func (s *Server) keepSpareImage(dep Deployment) {
 		if id == from {
 			continue
 		}
-		if n, ok := s.copyableNode(ctx, id); ok && n.Schedulable {
+		if n, ok := s.copyableNode(ctx, id); ok && n.takesWork() {
 			candidates = append(candidates, id)
 		}
 	}
@@ -302,7 +302,7 @@ func (d *deployer) spreadReplicas(ctx context.Context, dep *Deployment, cfg mode
 		if cfg.Source.Type == model.SourceCode && !d.srv.hub.hasFeature(id, protocol.FeatureFunctions) {
 			continue // a function's replica runs only where the agent knows functions (ADR 0067)
 		}
-		if node, ok := d.srv.copyableNode(ctx, id); ok && node.Schedulable {
+		if node, ok := d.srv.copyableNode(ctx, id); ok && node.takesWork() {
 			candidates = append(candidates, id)
 		}
 	}

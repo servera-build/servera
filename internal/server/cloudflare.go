@@ -36,6 +36,8 @@ type cfRecord struct {
 	Content string `json:"content"`
 	Proxied bool   `json:"proxied"`
 	TTL     int    `json:"ttl"`
+	// Comment marks the records a tunnel installation owns (ADR 0086); empty elsewhere.
+	Comment string `json:"comment,omitempty"`
 }
 
 func (r cfRecord) same(o cfRecord) bool {
@@ -56,6 +58,10 @@ type DomainCloudflare struct {
 type cfZone struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Account holds the zone; a tunnel serves only zones of its own account (ADR 0086).
+	Account struct {
+		ID string `json:"id"`
+	} `json:"account"`
 }
 
 // cfClient speaks Cloudflare's v4 API with one token.
@@ -225,6 +231,9 @@ func (s *Server) cloudflareZones(ctx context.Context, c *cfClient) ([]cfZone, er
 
 // withCloudflareZones marks the custom domains the configured token can set up.
 func (s *Server) withCloudflareZones(ctx context.Context, ds []Domain) {
+	if s.tunnelEnabled() {
+		return // the tunnel keeps every domain's record itself (ADR 0086)
+	}
 	c, err := s.cloudflare(ctx)
 	if err != nil || c == nil {
 		return

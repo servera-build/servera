@@ -478,7 +478,7 @@ function PullRequests({ projectId, previews, baseName }: { projectId: string; pr
 }
 
 /**
- * The backup each database of the base environment starts its previews from (ADR 0085): empty by
+ * The backup each database of the base environment starts its previews from (ADR 0087): empty by
  * default, chosen by project admins, never for pull requests from forks.
  */
 function Seeds({

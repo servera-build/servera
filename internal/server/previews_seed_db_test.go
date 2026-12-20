@@ -214,7 +214,7 @@ func TestFinishSeedsAuditsInTheWorkspace(t *testing.T) {
 }
 
 // While a preview's seeds restore, a push to the pull request must not deploy its apps: their
-// auto-deploy is held and given back when the seeds are done (ADR 0085).
+// auto-deploy is held and given back when the seeds are done (ADR 0087).
 func TestSeedsHoldAutoDeployUntilDone(t *testing.T) {
 	t.Parallel()
 	f := newSeedFixture(t)

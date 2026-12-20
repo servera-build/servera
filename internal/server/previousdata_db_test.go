@@ -25,11 +25,11 @@ func TestSupersedePreviousDataKeepsTheLatestPerServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := store.CreateNode(ctx, "a", []byte("a-token-hash"))
+	a, err := store.CreateNode(ctx, "a", []byte("a-token-hash"), true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := store.CreateNode(ctx, "b", []byte("b-token-hash"))
+	b, err := store.CreateNode(ctx, "b", []byte("b-token-hash"), true)
 	if err != nil {
 		t.Fatal(err)
 	}

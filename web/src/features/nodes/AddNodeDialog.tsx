@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
+import { Choice } from '@/components/ui/Choice'
 import { CodeBlock } from '@/components/ui/CopyField'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
@@ -23,9 +24,11 @@ export function AddNodeDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 
 function AddNodeForm({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState('')
+  // A machine behind a router joins with --no-public-address (ADR 0085).
+  const [home, setHome] = useState(false)
   const qc = useQueryClient()
   const create = useMutation({
-    mutationFn: () => api.createNode(name.trim()),
+    mutationFn: () => api.createNode(name.trim(), home),
     // The form shows a failure itself.
     meta: { silent: true },
     onSuccess: () => void qc.invalidateQueries({ queryKey: keys.nodes }),
@@ -52,10 +55,14 @@ function AddNodeForm({ onDone }: { onDone: () => void }) {
         create.mutate()
       }}
     >
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Where the server is">
+        <Choice on={!home} onSelect={() => setHome(false)} title="A server" text="In a data center, with a public address." />
+        <Choice on={home} onSelect={() => setHome(true)} title="Behind a router" text="At home or in an office. Nothing to open." />
+      </div>
       <Field label="Name" htmlFor="node-name" hint="Lowercase letters, digits and dashes">
-        <Input id="node-name" required maxLength={63} spellCheck={false} placeholder="worker-2" value={name} onChange={(e) => setName(e.target.value)} />
+        <Input id="node-name" required maxLength={63} spellCheck={false} placeholder={home ? 'home-box' : 'worker-2'} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <Requirements />
+      <Requirements home={home} />
       {create.error && <ErrorState message={errorMessage(create.error)} />}
       <DialogFooter>
         <Button variant="ghost" onClick={onDone}>
@@ -69,14 +76,23 @@ function AddNodeForm({ onDone }: { onDone: () => void }) {
   )
 }
 
-function Requirements() {
+function Requirements({ home }: { home: boolean }) {
   return (
     <div className="text-body">
       <p className="font-medium">The machine needs</p>
       <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-fg-muted marker:text-fg-subtle">
         <li>Ubuntu 24.04 or 26.04, freshly installed, with root or sudo</li>
-        <li>UDP 51820 open to the other servers, for the private network</li>
-        <li>TCP 80 and 443 open to the internet, so it can serve domains</li>
+        {home ? (
+          <>
+            <li>An internet connection that lets UDP out; no port forwarding</li>
+            <li>To be on when its services should be: they do not move off it</li>
+          </>
+        ) : (
+          <>
+            <li>UDP 51820 open to the other servers, for the private network</li>
+            <li>TCP 80 and 443 open to the internet, so it can serve domains</li>
+          </>
+        )}
       </ul>
     </div>
   )
@@ -84,6 +100,7 @@ function Requirements() {
 
 /** The join command, shown once, and whether the machine has connected with it yet. */
 export function JoinCommand({ join }: { join: NodeJoin }) {
+  const home = join.node.public === false
   const nodes = useNodes(3000)
   const joined = nodes.data?.find((n) => n.id === join.node.id)?.online
   return (
@@ -104,7 +121,7 @@ export function JoinCommand({ join }: { join: NodeJoin }) {
         <CodeBlock title="Run as root on the machine" code={join.joinCommand} wrap />
         <p className="text-caption text-fg-muted">The command holds a token that is shown only now; it lets that machine join as {join.node.name}.</p>
       </div>
-      {!joined && <Requirements />}
+      {!joined && <Requirements home={home} />}
     </div>
   )
 }

@@ -20,6 +20,9 @@ type recovery struct {
 	mu sync.Mutex
 	// unrouted are the nodes whose replicas left the routing tables in this disconnection.
 	unrouted map[uuid.UUID]bool
+	// offlineRouted are the nodes gone long enough that their services' domains answer that the
+	// server is offline (routeOfflineAfter), pushed once in this disconnection.
+	offlineRouted map[uuid.UUID]bool
 	// tried are the services already handled for a lost node in this disconnection: one attempt
 	// each, so a recovery that fails does not create a deployment every tick.
 	tried map[uuid.UUID]map[[2]uuid.UUID]bool
@@ -34,7 +37,7 @@ func (s *Server) runRecovery(ctx context.Context) {
 	if s.cfg.NodeLostAfter <= 0 {
 		return
 	}
-	rc := &recovery{unrouted: map[uuid.UUID]bool{}, tried: map[uuid.UUID]map[[2]uuid.UUID]bool{}, report: map[uuid.UUID]*lostReport{}}
+	rc := &recovery{unrouted: map[uuid.UUID]bool{}, offlineRouted: map[uuid.UUID]bool{}, tried: map[uuid.UUID]map[[2]uuid.UUID]bool{}, report: map[uuid.UUID]*lostReport{}}
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
 	for {
@@ -59,6 +62,9 @@ func (s *Server) checkNodes(ctx context.Context, rc *recovery) {
 		if routable {
 			delete(rc.unrouted, n.ID)
 		}
+		if off == 0 {
+			delete(rc.offlineRouted, n.ID)
+		}
 		if off == 0 && routable {
 			delete(rc.tried, n.ID)
 			delete(rc.report, n.ID)
@@ -66,8 +72,11 @@ func (s *Server) checkNodes(ctx context.Context, rc *recovery) {
 			// Whether the node was lost is the alert's stored state, not this process's memory: a
 			// control plane restarted while a node was away must still close the alert when it
 			// returns (setPlatformAlert does nothing when the alert is not raised).
-			s.setPlatformAlert(ctx, "node:"+n.ID.String()+":lost", false, EventNodeOnline,
-				fmt.Sprintf("🟢 Node %s is back. The services that moved away stay where they run now; it removed its old copies of them.", n.Name), &n)
+			back := fmt.Sprintf("🟢 Node %s is back. The services that moved away stay where they run now; it removed its old copies of them.", n.Name)
+			if !n.Public {
+				back = fmt.Sprintf("🟢 %s is back, and the services on it run again.", n.Name) // nothing moved off it (ADR 0085)
+			}
+			s.setPlatformAlert(ctx, "node:"+n.ID.String()+":lost", false, EventNodeOnline, back, &n)
 			continue
 		}
 		unroute := !routable && !rc.unrouted[n.ID]
@@ -82,6 +91,16 @@ func (s *Server) checkNodes(ctx context.Context, rc *recovery) {
 		}
 		if off == 0 {
 			continue // silent but connected: not lost until its connection is dropped
+		}
+		rc.mu.Lock()
+		offline := off >= routeOfflineAfter && !rc.offlineRouted[n.ID]
+		if offline {
+			rc.offlineRouted[n.ID] = true
+		}
+		rc.mu.Unlock()
+		if offline {
+			// Domains served only from it answer at once that its server is offline.
+			s.hub.PushAll(ctx)
 		}
 		if off < s.cfg.NodeLostAfter || time.Since(s.hub.started) < s.cfg.NodeLostAfter || n.Status == "disabled" || s.nodeUpgrading(n.Name) {
 			continue
@@ -101,6 +120,10 @@ func (s *Server) nodeUpgrading(name string) bool {
 func (s *Server) recoverNode(ctx context.Context, rc *recovery, lost Node) {
 	deps, err := s.store.DeploymentsByStatus(ctx, "active", "crashed")
 	if err != nil {
+		return
+	}
+	if !lost.Public {
+		s.awaitNode(ctx, rc, lost, deps)
 		return
 	}
 	rc.mu.Lock()
@@ -129,10 +152,7 @@ func (s *Server) recoverNode(ctx context.Context, rc *recovery, lost Node) {
 		if err != nil || sv.Kind == "bucket" {
 			continue
 		}
-		label := sv.Name
-		if env, err := s.store.GetEnvironment(ctx, d.EnvironmentID); err == nil {
-			label = sv.Name + " (" + env.Name + ")"
-		}
+		label := s.serviceLabel(ctx, sv, d.EnvironmentID)
 		if vols, _ := s.store.ServiceVolumes(ctx, d.ServiceID, d.EnvironmentID); len(vols) > 0 {
 			if *d.NodeID == lost.ID {
 				stuck = append(stuck, label)
@@ -208,4 +228,51 @@ func (s *Server) newerDeploymentPending(ctx context.Context, d Deployment) bool 
 		}
 	}
 	return false
+}
+
+// awaitNode reports a server behind a router that went away (ADR 0085). Nothing moves: what runs
+// there was put there for that machine, and a home machine that is off for the night is not lost.
+// Its services wait for it; replicas on other servers keep serving.
+func (s *Server) awaitNode(ctx context.Context, rc *recovery, lost Node, deps []Deployment) {
+	rc.mu.Lock()
+	if rc.tried[lost.ID] != nil {
+		rc.mu.Unlock()
+		return // reported once in this disconnection
+	}
+	rc.tried[lost.ID] = map[[2]uuid.UUID]bool{}
+	rc.mu.Unlock()
+	var down []string
+	for _, d := range deps {
+		if d.NodeID == nil || *d.NodeID != lost.ID {
+			continue
+		}
+		sv, err := s.store.GetService(ctx, d.ServiceID)
+		if err != nil || sv.Kind == "bucket" {
+			continue
+		}
+		label := s.serviceLabel(ctx, sv, d.EnvironmentID)
+		down = append(down, label)
+	}
+	s.log.Warn("server without a public address is away", "node", lost.Name, "services", len(down))
+	var b strings.Builder
+	fmt.Fprintf(&b, "🔴 %s is offline: disconnected for more than %s. It has no public address, so nothing moves off it.", lost.Name, s.cfg.NodeLostAfter)
+	if len(down) > 0 {
+		fmt.Fprintf(&b, "\nDown until it is back: %s.", strings.Join(down, ", "))
+	} else {
+		b.WriteString("\nNo service ran only there.")
+	}
+	s.setPlatformAlert(ctx, "node:"+lost.ID.String()+":lost", true, EventNodeOffline, b.String(), &lost)
+}
+
+// serviceLabel names a service in an alert about a server: "project / service (environment)",
+// since services of different projects often share a name (web, api, postgres).
+func (s *Server) serviceLabel(ctx context.Context, sv Service, envID uuid.UUID) string {
+	label := sv.Name
+	if p, err := s.store.GetProject(ctx, sv.ProjectID); err == nil {
+		label = p.Name + " / " + sv.Name
+	}
+	if env, err := s.store.GetEnvironment(ctx, envID); err == nil {
+		label += " (" + env.Name + ")"
+	}
+	return label
 }

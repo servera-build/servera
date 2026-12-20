@@ -232,7 +232,7 @@ func (s *Server) restoreBackup(ctx context.Context, b Backup) error {
 }
 
 // restoreInto restores a logical backup into a database's active deployment in envID, which may
-// be another environment than the backup's (a preview started from it, ADR 0085). It takes no
+// be another environment than the backup's (a preview started from it, ADR 0087). It takes no
 // safety backup. The local file is used when present; otherwise the off-site copy is downloaded
 // and verified.
 func (s *Server) restoreInto(ctx context.Context, b Backup, sv Service, envID uuid.UUID) error {

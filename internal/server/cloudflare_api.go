@@ -186,6 +186,9 @@ var errNoCloudflare = errors.New("Cloudflare is not connected: add an API token 
 func badRequest(msg string) error { return validationError{errors.New(msg)} }
 
 func (s *Server) cloudflareDomain(r *http.Request, min string) (cfDomainCtx, error) {
+	if s.tunnelEnabled() {
+		return cfDomainCtx{}, badRequest("on this installation the Cloudflare tunnel keeps every domain's record itself")
+	}
 	var x cfDomainCtx
 	if !s.isInstanceAdmin(r) {
 		return x, errForbidden

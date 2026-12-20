@@ -12,7 +12,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
@@ -67,6 +70,13 @@ func meshKeys(dataDir string) (private, public string, err error) {
 		return "", "", err
 	}
 	return strings.TrimSpace(string(raw)), base64.StdEncoding.EncodeToString(pub), nil
+}
+
+// meshHandshakeCache keeps the last read of the peers' handshakes.
+type meshHandshakeCache struct {
+	mu   sync.Mutex
+	at   time.Time
+	last map[string]int64
 }
 
 // meshApplyInput is what the agent sends to the helper's mesh-apply on stdin.
@@ -177,7 +187,13 @@ func MeshApply(r io.Reader) error {
 	defer os.Remove(keyFile.Name())
 	_, _ = keyFile.WriteString(in.PrivateKey)
 	keyFile.Close()
-	if _, err := run("wg", "set", MeshInterface, "listen-port", fmt.Sprint(m.ListenPort), "private-key", keyFile.Name()); err != nil {
+	// A server behind a router (ADR 0085) has port 0: nobody dials it, so it keeps whatever port
+	// the kernel gave the interface, and a home machine's own WireGuard on 51820 is left alone.
+	wgArgs := []string{"set", MeshInterface, "private-key", keyFile.Name()}
+	if m.ListenPort != 0 {
+		wgArgs = append(wgArgs, "listen-port", fmt.Sprint(m.ListenPort))
+	}
+	if _, err := run("wg", wgArgs...); err != nil {
 		return err
 	}
 	out, _ := run("ip", "-4", "-o", "addr", "show", "dev", MeshInterface)
@@ -381,4 +397,41 @@ func meshFilterRules(m protocol.Mesh) [][]string {
 		[]string{"-j", "RETURN"},
 	)
 	return rules
+}
+
+// meshHandshakes reads, through the mesh helper, when the last handshake with each peer was
+// (ADR 0085), at most every 30 seconds; nil when there is no mesh.
+func (r *Runtime) meshHandshakes(ctx context.Context) map[string]int64 {
+	r.meshHS.mu.Lock()
+	defer r.meshHS.mu.Unlock()
+	if time.Since(r.meshHS.at) < 30*time.Second {
+		return r.meshHS.last
+	}
+	r.meshHS.at = time.Now()
+	var out strings.Builder
+	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	code, err := r.execIn(cctx, meshContainerName, []string{"wg", "show", MeshInterface, "latest-handshakes"}, nil, &out, io.Discard)
+	if err != nil || code != 0 {
+		r.meshHS.last = nil
+		return nil
+	}
+	r.meshHS.last = parseHandshakes(out.String())
+	return r.meshHS.last
+}
+
+// parseHandshakes reads `wg show <if> latest-handshakes`: a peer's public key and a Unix time
+// (0 for never) on each line.
+func parseHandshakes(s string) map[string]int64 {
+	out := map[string]int64{}
+	for _, line := range strings.Split(s, "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 {
+			continue
+		}
+		if t, err := strconv.ParseInt(f[1], 10, 64); err == nil {
+			out[f[0]] = t
+		}
+	}
+	return out
 }

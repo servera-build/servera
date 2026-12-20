@@ -18,15 +18,16 @@ export function rank(n: ClusterNode) {
     offline: 0,
     pending: 1,
     disk: 2,
-    cordoned: 3,
-    online: 4,
+    mesh: 3,
+    cordoned: 4,
+    online: 5,
   }
-  return order[s.id] ?? 5
+  return order[s.id] ?? 6
 }
 
 /** Where a server stands, in words, with the tone of its dot. */
 export function nodeState(n: ClusterNode): {
-  id: 'pending' | 'offline' | 'disk' | 'cordoned' | 'online'
+  id: 'pending' | 'offline' | 'disk' | 'mesh' | 'cordoned' | 'online'
   label: string
   tone: Tone
   detail?: string
@@ -53,6 +54,15 @@ export function nodeState(n: ClusterNode): {
       tone: 'warning',
       detail: disks.text,
     }
+  // No handshake with these servers for minutes (ADR 0085): blocked UDP, or a machine behind a
+  // router that joined as a public server.
+  if (n.meshUnreachable?.length)
+    return {
+      id: 'mesh',
+      label: 'No private network',
+      tone: 'warning',
+      detail: `Cannot reach ${n.meshUnreachable.join(', ')}. Check that UDP can leave this machine, and that a machine behind a router joined with --no-public-address.`,
+    }
   if (!n.schedulable)
     return {
       id: 'cordoned',
@@ -73,8 +83,12 @@ export function usage(n: ClusterNode) {
   }
 }
 
+/** A machine behind a router (ADR 0085): nothing on the internet reaches it. */
+export const behindRouter = (n: Pick<ClusterNode, 'public'>) => n.public === false
+
 /** The address a server is reached at from outside: its own, else the mesh endpoint's host. */
 export function publicAddress(n: ClusterNode): string {
+  if (behindRouter(n) || n.tunnel) return ''
   if (n.address) return n.address
   return n.meshEndpoint ? n.meshEndpoint.replace(/:\d+$/, '') : ''
 }
@@ -104,3 +118,7 @@ export function storageSummary(h: StorageHealth | undefined): { text: string; pr
   }
   return parts.length ? { text: parts.join(' · '), problem: false } : null
 }
+
+/** Where a server is, in a few words: its public address, or that it is behind a router. */
+export const whereText = (n: ClusterNode) =>
+  n.tunnel ? 'Cloudflare Tunnel' : behindRouter(n) ? 'Behind a router' : publicAddress(n) || meshAddress(n)

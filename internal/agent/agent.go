@@ -49,6 +49,9 @@ type Config struct {
 	MeshEndpoint string
 	// Witness: installed to vote on automatic takeover only (ADR 0033): it takes no work.
 	Witness bool
+	// NoPublicAddress: the server is behind a router (ADR 0085): it has no mesh endpoint, and
+	// the others learn its address from its packets.
+	NoPublicAddress bool
 	// NetworkGrace is how old a network of a gone environment must be before it is removed
 	// (DefaultNetworkGrace if zero).
 	NetworkGrace time.Duration
@@ -192,9 +195,10 @@ func (a *Agent) session(ctx context.Context) error {
 		Hostname:        hostname(),
 		Capacity:        a.capacity(ctx),
 		WGPublicKey:     a.meshPublic,
-		MeshEndpoint:    a.cfg.MeshEndpoint,
+		MeshEndpoint:    a.meshEndpoint(),
 		Witness:         a.cfg.Witness,
-		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway},
+		NoPublicAddress: a.cfg.NoPublicAddress,
+		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel},
 	}); err != nil {
 		return err
 	}
@@ -327,6 +331,14 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 		if terr := a.takeover.Apply(actx, ds.Takeover); terr != nil {
 			err = errors.Join(err, terr)
 		}
+		if terr := a.runtime.applyTunnel(actx, ds.Tunnel); terr != nil {
+			err = errors.Join(err, fmt.Errorf("cloudflare tunnel: %w", terr))
+		}
+		// Behind a tunnel (ADR 0086) the connector on servera-system is a proxy the edge believes.
+		a.edge.TunnelSubnet = ""
+		if ds.BehindTunnel {
+			a.edge.TunnelSubnet = a.runtime.systemSubnet(actx)
+		}
 		a.access.SetRoutes(ds.Routes)
 		certs := tcpCertHosts(ds.Proxies)
 		if eerr := a.edge.Apply(actx, ds.Routes, certs...); eerr != nil {
@@ -357,7 +369,8 @@ func (a *Agent) statusLoop(ctx context.Context, conn *wire.Conn) {
 		if err == nil {
 			a.desiredMu.Lock()
 			st := protocol.NodeStatus{Revision: a.applied, Error: a.applyErr, Workloads: ws, Capacity: a.capacity(ctx), VolumeSize: a.runtime.VolumeSizes(), EnvNetworks: a.runtime.EnvNetworks(), Takeover: a.takeover.Status(),
-				LastRequests: a.access.LastRequests(), NetworkAddrs: a.runtime.selfAddrs(ctx), Functions: a.runtime.gw.statuses()}
+				LastRequests: a.access.LastRequests(), NetworkAddrs: a.runtime.selfAddrs(ctx), Functions: a.runtime.gw.statuses(),
+				MeshHandshakes: a.runtime.meshHandshakes(ctx)}
 			a.desiredMu.Unlock()
 			if err := conn.Send(ctx, protocol.TypeNodeStatus, "", st); err != nil {
 				return
@@ -866,3 +879,12 @@ func serverHTTP(wsURL string) string {
 
 // edgeContainer is the edge proxy's container name on the system network.
 const edgeContainer = "servera-edge"
+
+// meshEndpoint is how the other servers reach this one's WireGuard port: none for a server
+// behind a router (ADR 0085), whatever the configuration says.
+func (a *Agent) meshEndpoint() string {
+	if a.cfg.NoPublicAddress {
+		return ""
+	}
+	return a.cfg.MeshEndpoint
+}

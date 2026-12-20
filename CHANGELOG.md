@@ -22,10 +22,46 @@ How to write an entry:
   from the same repository restore before their apps deploy, so migrations and reviews run on
   realistic data. Pull requests from forks always start empty, and the choice is in the audit log.
 
+- **Servers behind a router.** A computer at home or in an office (a mini PC, a Raspberry Pi, a box
+  with a GPU, an Ubuntu VM on a Mac) joins your installation with nothing opened on its router:
+  Servers → Add Server → Behind a router. It runs only the services you move to it, reached on their
+  domains through your public servers; they wait for it while it is off instead of moving.
+
+- **An installation with no public server.** `install.sh --tunnel` installs Servera on one machine
+  at home, behind any router, with nothing opened: a Cloudflare Tunnel carries its traffic. Servera
+  creates the tunnel and keeps a record for the dashboard and every domain in your Cloudflare zone.
+  HTTP only; the apps domain must be a Cloudflare zone.
+
+- **Servera on your own computer.** A guide for running it in an Ubuntu VM on a Mac (checked with
+  Lima on Apple Silicon), a Windows PC or another Linux.
+
+- **The Servers page shows a broken private network.** A server that has not reached another over
+  the encrypted network for five minutes says which, so blocked UDP or a wrong join shows at once.
+
 ### Fixed
 
 - **Scheduled backups past their retention are removed again.** Since v0.1.0-rc.4 every pruning
   run failed before removing anything, so old scheduled backups stayed on disk and off-site.
+
+- **A domain whose server is offline says so.** When every server running a service has been gone
+  for a while, its domain answers at once with "503: the server running this service is offline"
+  (and `Retry-After`), instead of trying for six seconds and returning an empty 502, or a 404 once
+  the server was disconnected.
+
+- **A server with history can be removed.** Removing a server that had run deployments failed with
+  an internal error; its past deployments and the services' last place now forget it instead.
+
+- **The installer prints the right address.** An installation with `--tls none` or a `.localhost`
+  dashboard is shown as `http://`, not `https://`.
+
+- **An image pull survives a short drop of the connection.** A deploy no longer fails with "agent
+  disconnected" when its server's connection to the control plane drops for a moment while the
+  image is pulled: the pull goes on and the deploy finishes once the server is back.
+
+### Changed
+
+- **Server notifications name the project.** "shop / web (production)" rather than "web
+  (production)", since services of different projects often share a name.
 
 ## v0.1.0-rc.30 (2026-12-20)
 

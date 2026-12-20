@@ -19,6 +19,33 @@ details: [ADR 0011](../adr/0011-multi-node.md).
 
 If you reinstall a node's server, use **New join token** in its menu and run the installer again.
 
+## A machine behind a router
+
+A computer at home or in an office (a mini PC, a Raspberry Pi, a box with a GPU or a large disk, an
+Ubuntu VM on a Mac) can join too, with nothing opened on its router. Design:
+[ADR 0085](../adr/0085-servers-without-a-public-address.md).
+
+1. Servers → **Add Server** → **Behind a router**. The join command ends with
+   `--no-public-address`.
+2. Run it on the machine (Ubuntu 24.04/26.04, amd64 or arm64). It only needs to reach the internet:
+   it connects out to your public servers, and they answer over the same connection.
+3. Move services to it from their **Settings → Server**. Domains keep pointing at your public
+   servers, whose edges forward the traffic over the encrypted network.
+
+What is different about it:
+
+- **It runs only what you move to it.** New services, replicas, standbys and the services of a lost
+  server never land there on their own.
+- **Nothing moves off it.** While it is off, its services are down and a notification says so; they
+  run again when it is back. A service with replicas on public servers keeps serving from those.
+- **It does not vote** on automatic takeover and holds no standby.
+- **No TCP proxy** for a service on it: a TCP proxy is published on the service's own server.
+- **Two such machines** reach each other through one of your public servers.
+
+If the Servers page shows **No private network** for a server, the encrypted network has not
+connected to the servers it names for five minutes: UDP may be blocked where the machine is, or a
+machine behind a router joined without `--no-public-address` (join it again with the flag).
+
 ## How work is placed
 
 - New services go to the online node with the most free memory.
@@ -131,6 +158,7 @@ A node can be removed once it runs no services and holds no volumes.
 
 ```bash
 scripts/dev-node.sh up        # adds a simulated second node (Docker-in-Docker) to the dev stack
+NODE_NAME=home1 BEHIND_ROUTER=1 scripts/dev-node.sh up  # a node behind a router of its own (NAT)
 scripts/multinode-test.sh     # cross-node routing, private names, isolation, volume move, drain
 scripts/image-copy-test.sh    # image copies, moves and drains without rebuilding
 scripts/replica-spread-test.sh  # replicas on both nodes, by domain and private name, restart, drain

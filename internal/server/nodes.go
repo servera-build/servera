@@ -27,6 +27,9 @@ type nodeParams struct {
 
 type createNodeRequest struct {
 	Name string `json:"name"`
+	// NoPublicAddress: the machine is behind a router (ADR 0085). Its join command carries
+	// --no-public-address; the agent's own hello decides once it connects.
+	NoPublicAddress bool `json:"noPublicAddress,omitempty"`
 }
 
 type updateNodeRequest struct {
@@ -51,6 +54,7 @@ type nodeSummary struct {
 	Status      string    `json:"status"`
 	Online      bool      `json:"online"`
 	Schedulable bool      `json:"schedulable"`
+	Public      bool      `json:"public"`
 }
 
 type clusterNode struct {
@@ -62,6 +66,12 @@ type clusterNode struct {
 	Services     int  `json:"services"`
 	Volumes      int  `json:"volumes"`
 	ControlPlane bool `json:"controlPlane"`
+	// Tunnel: the server is reached through a Cloudflare Tunnel, not a public address (ADR 0086);
+	// the installation takes no other server for now.
+	Tunnel bool `json:"tunnel,omitempty"`
+	// MeshUnreachable are the servers this one has had no private network with for a while,
+	// both being online (ADR 0085): a server behind a router joined as public, or blocked UDP.
+	MeshUnreachable []string `json:"meshUnreachable,omitempty"`
 }
 
 type listNodesResponse struct{}
@@ -86,6 +96,10 @@ type nodeCapacitySchema struct {
 }
 
 func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
+	if s.tunnelEnabled() {
+		writeError(w, http.StatusConflict, "an installation reached through a Cloudflare tunnel runs on one server for now")
+		return
+	}
 	var in createNodeRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
@@ -97,15 +111,24 @@ func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tok, hash := newToken("srvnode_")
-	n, err := s.store.CreateNode(r.Context(), name, hash)
+	n, err := s.store.CreateNode(r.Context(), name, hash, !in.NoPublicAddress)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.audit(r, nil, "node.create", "node", &n.ID, map[string]string{"name": name})
+	writeJSON(w, http.StatusCreated, nodeJoin{Node: n, Token: tok, JoinCommand: s.joinCommand(n, tok)})
+}
+
+// joinCommand is what joins a machine as n: with --no-public-address for one behind a router
+// (ADR 0085), as it was added or last connected.
+func (s *Server) joinCommand(n Node, token string) string {
 	url := s.publicURL()
-	cmd := fmt.Sprintf("curl -fsSL %s/install.sh -o install.sh && sudo bash install.sh --join %s --node-token %s", url, url, tok)
-	writeJSON(w, http.StatusCreated, nodeJoin{Node: n, Token: tok, JoinCommand: cmd})
+	cmd := fmt.Sprintf("curl -fsSL %s/install.sh -o install.sh && sudo bash install.sh --join %s --node-token %s", url, url, token)
+	if !n.Public {
+		cmd += " --no-public-address"
+	}
+	return cmd
 }
 
 // rotateNodeToken issues a new token for an existing node (e.g. after reinstalling the
@@ -128,9 +151,7 @@ func (s *Server) rotateNodeToken(w http.ResponseWriter, r *http.Request) {
 	}
 	s.hub.Disconnect(n.ID, "node token rotated")
 	s.audit(r, nil, "node.token.rotate", "node", &n.ID, nil)
-	url := s.publicURL()
-	writeJSON(w, http.StatusOK, nodeJoin{Node: n, Token: tok,
-		JoinCommand: fmt.Sprintf("curl -fsSL %s/install.sh -o install.sh && sudo bash install.sh --join %s --node-token %s", url, url, tok)})
+	writeJSON(w, http.StatusOK, nodeJoin{Node: n, Token: tok, JoinCommand: s.joinCommand(n, tok)})
 }
 
 func (s *Server) nodeFromURL(r *http.Request) (Node, error) {
@@ -256,7 +277,7 @@ func (s *Server) pickNode(ctx context.Context, except uuid.UUID) (uuid.UUID, err
 		if id == except {
 			continue
 		}
-		if n, err := s.store.GetNode(ctx, id); err == nil && n.Schedulable {
+		if n, err := s.store.GetNode(ctx, id); err == nil && n.takesWork() {
 			candidates = append(candidates, id)
 		}
 	}
@@ -272,7 +293,7 @@ func (s *Server) pickNodeWith(ctx context.Context, feature string) (uuid.UUID, e
 	if feature != "" {
 		var candidates []uuid.UUID
 		for _, id := range s.hub.OnlineNodes() {
-			if n, err := s.store.GetNode(ctx, id); err == nil && n.Schedulable && s.hub.hasFeature(id, feature) {
+			if n, err := s.store.GetNode(ctx, id); err == nil && n.takesWork() && s.hub.hasFeature(id, feature) {
 				candidates = append(candidates, id)
 			}
 		}
@@ -324,6 +345,12 @@ func (s *Server) moveService(w http.ResponseWriter, r *http.Request) {
 	if !target.Schedulable && !s.isInstanceAdmin(r) {
 		writeError(w, http.StatusConflict, target.Name+" takes no new services right now; pick another server")
 		return
+	}
+	if !target.Public {
+		if msg := s.cannotRunWithoutPublicAddress(r.Context(), sv, env.ID); msg != "" {
+			writeError(w, http.StatusConflict, msg+"; "+target.Name+" has no public address")
+			return
+		}
 	}
 	uid := principal(r.Context()).UserID
 	s.audit(r, &sv.ProjectID, "service.move", "service", &sv.ID, map[string]string{"node": target.Name})
@@ -433,4 +460,60 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 	_ = inst
 	_, err = s.enqueueDeployment(ctx, sv.ID, envID, "move", by)
 	return err
+}
+
+// takesWork reports whether a server is picked for work on its own: new services, replicas,
+// standbys, image copies, the services of a lost server. One behind a router (ADR 0085) runs only
+// what is moved to it.
+func (n Node) takesWork() bool { return n.Schedulable && n.Public }
+
+// cannotRunWithoutPublicAddress says why a service cannot be moved to a server behind a router
+// (ADR 0085), or "" when it can: a standby belongs on a server that is always there, and a TCP proxy
+// is published on the server its service runs on.
+func (s *Server) cannotRunWithoutPublicAddress(ctx context.Context, sv Service, envID uuid.UUID) string {
+	if sv.StandbyOf != nil {
+		return "a standby runs only on a server with a public address"
+	}
+	proxies, err := s.store.EnvironmentTCPProxies(ctx, envID)
+	if err != nil {
+		return err.Error()
+	}
+	for _, p := range proxies {
+		if p.ServiceID == sv.ID {
+			return sv.Name + " has a TCP proxy, which needs a server the internet reaches: remove it first"
+		}
+	}
+	return ""
+}
+
+// meshStale is how long two connected servers may go without a WireGuard handshake before the
+// dashboard says their private network does not connect. A peer that is reached renews its
+// handshake every two minutes (the keepalive keeps traffic flowing).
+const meshStale = 5 * time.Minute
+
+// meshUnreachable names the servers n has had no handshake with for meshStale while both were
+// connected (ADR 0085). Two servers behind routers are not peers (the hub carries their traffic)
+// and are not compared; an agent that does not report handshakes reports nothing.
+func (s *Server) meshUnreachable(n Node, nodes []Node, now time.Time) []string {
+	st, ok := s.hub.NodeStatus(n.ID)
+	if !ok || st.MeshHandshakes == nil || s.hub.ConnectedFor(n.ID) < meshStale {
+		return nil
+	}
+	var out []string
+	for _, p := range nodes {
+		if p.ID == n.ID || p.MeshIndex == nil || p.WGPublicKey == "" || p.Status == "disabled" || (!n.Public && !p.Public) {
+			continue
+		}
+		if s.hub.ConnectedFor(p.ID) < meshStale {
+			continue
+		}
+		hs, known := st.MeshHandshakes[p.WGPublicKey]
+		if !known {
+			continue // not in its peer list yet: the next desired state brings it
+		}
+		if hs == 0 || now.Sub(time.Unix(hs, 0)) > meshStale {
+			out = append(out, p.Name)
+		}
+	}
+	return out
 }

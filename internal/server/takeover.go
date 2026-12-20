@@ -165,6 +165,8 @@ func (s *Server) takeoverCandidates(ctx context.Context) (ok []Node, not []Takeo
 			why = "disabled"
 		case n.MeshIndex == nil:
 			why = "not on the mesh"
+		case !n.Public:
+			why = "no public address" // often away: a majority would be harder to reach (ADR 0085)
 		case !s.hub.Online(n.ID):
 			why = "offline"
 		case !s.hub.hasFeature(n.ID, protocol.FeatureTakeover):

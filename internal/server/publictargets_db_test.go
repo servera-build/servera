@@ -30,8 +30,8 @@ func TestPublicTargetsOutliveTheRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, _ := store.CreateNode(ctx, "a", hashToken("a"))
-	b, _ := store.CreateNode(ctx, "b", hashToken("b"))
+	a, _ := store.CreateNode(ctx, "a", hashToken("a"), true)
+	b, _ := store.CreateNode(ctx, "b", hashToken("b"), true)
 	idx := map[uuid.UUID]int{}
 	for i, n := range []uuid.UUID{a.ID, b.ID} {
 		key := fmt.Sprintf("%043d=", i) // distinct 44-character keys

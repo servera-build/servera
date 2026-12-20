@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Seeding previews from chosen backups (ADR 0085): a new preview of a same-repository pull
+// Seeding previews from chosen backups (ADR 0087): a new preview of a same-repository pull
 // request restores the backup chosen for each of its databases before its apps deploy. The state
 // is kept in preview_seeds, so a restart of Servera resumes it.
 

@@ -29,9 +29,9 @@ func TestNodeReportsOnlyItsOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, _ := store.CreateNode(ctx, "a", hashToken("a"))
-	b, _ := store.CreateNode(ctx, "b", hashToken("b"))
-	c, _ := store.CreateNode(ctx, "c", hashToken("c"))
+	a, _ := store.CreateNode(ctx, "a", hashToken("a"), true)
+	b, _ := store.CreateNode(ctx, "b", hashToken("b"), true)
+	c, _ := store.CreateNode(ctx, "c", hashToken("c"), true)
 	d := Deployment{ServiceID: sv.ID, EnvironmentID: env.ID, Trigger: "manual"}
 	if err := store.CreateDeployment(ctx, &d); err != nil {
 		t.Fatal(err)

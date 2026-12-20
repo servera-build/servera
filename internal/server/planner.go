@@ -585,6 +585,26 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 
 	upstreams := map[string][]string{}
 	publicTargets := map[string]bool{}
+	// reachable: a service has a replica on a server that is connected, or was until a minute ago.
+	// A route whose replicas are all on servers gone longer answers at once that the server is
+	// offline, instead of trying them for seconds and failing blank. A shorter absence (an agent
+	// restarting) keeps its upstreams: its containers may well be serving.
+	reachable, deployed := map[string]bool{}, map[string]bool{}
+	for _, d := range plan {
+		if !slices.Contains(currentStatuses(), d.Status) {
+			continue
+		}
+		key := d.ServiceID.String() + "/" + d.EnvironmentID.String()
+		deployed[key] = true
+		for _, n := range d.Nodes() {
+			if s.hub.OfflineFor(n) < routeOfflineAfter {
+				reachable[key] = true
+			}
+		}
+		if sp := serverless[d.ID]; sp != nil && sp.gwAddr != "" {
+			reachable[key] = true // its gateway answers, waking it where it can
+		}
+	}
 	for _, d := range plan {
 		if !slices.Contains(currentStatuses(), d.Status) {
 			continue
@@ -673,14 +693,21 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			if asleep {
 				ups = nil // the agent wakes it (ADR 0066)
 			}
-			if len(ups) == 0 && !asleep {
+			// Its replicas' addresses leave with their server's reports, so the upstreams may be
+			// empty already: a deployed service still gets a route that says why it does not answer.
+			key := dom.ServiceID.String() + "/" + dom.EnvironmentID.String()
+			unavailable := false
+			if deployed[key] && !reachable[key] && !asleep && s.hub.hasFeature(nodeID, protocol.FeatureUnavailable) {
+				ups, unavailable = nil, true
+			}
+			if len(ups) == 0 && !asleep && !unavailable {
 				continue
 			}
 			if dom.Hostname == s.cfg.PanelDomain || (s.storageEnabled() && dom.Hostname == s.storageHost()) {
 				continue // Servera's own hosts never go to a service (the API refuses them too)
 			}
 			route := protocol.Route{Host: dom.Hostname, Upstreams: ups, TLS: s.tlsMode(dom.Hostname),
-				ServiceID: dom.ServiceID.String(), EnvironmentID: dom.EnvironmentID.String(), RateLimit: dom.RateLimit, Asleep: asleep}
+				ServiceID: dom.ServiceID.String(), EnvironmentID: dom.EnvironmentID.String(), RateLimit: dom.RateLimit, Asleep: asleep, Unavailable: unavailable}
 			if dom.Protected {
 				// An edge that cannot ask would serve it to anyone: it gets no route at all (ADR 0058).
 				route.AuthURL = s.edgeAuthURL(ctx, nodeID)
@@ -709,14 +736,35 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 		if err != nil {
 			return ds, err
 		}
+		// A server behind a router (ADR 0085) listens on any port (nobody dials it), reaches the
+		// public servers directly, and the others behind routers through the hub.
+		var hub *Node
+		var relayed []string
+		if !self.Public {
+			mesh.ListenPort = 0
+			hub = s.meshHub(nodes)
+		}
 		for _, n := range nodes {
 			if n.ID == nodeID || n.MeshIndex == nil || n.WGPublicKey == "" || n.Status == "disabled" {
 				continue
 			}
-			mesh.Peers = append(mesh.Peers, protocol.MeshPeer{
-				Index: *n.MeshIndex, PublicKey: n.WGPublicKey, Endpoint: n.MeshEndpoint,
-				AllowedIPs: []string{fmt.Sprintf("10.127.0.%d/32", *n.MeshIndex), fmt.Sprintf("10.%d.0.0/16", 128+*n.MeshIndex)},
-			})
+			ranges := []string{fmt.Sprintf("10.127.0.%d/32", *n.MeshIndex), fmt.Sprintf("10.%d.0.0/16", 128+*n.MeshIndex)}
+			if !self.Public && !n.Public {
+				relayed = append(relayed, ranges...)
+				continue
+			}
+			endpoint := n.MeshEndpoint
+			if !n.Public {
+				endpoint = "" // learned from its packets, never pinned
+			}
+			mesh.Peers = append(mesh.Peers, protocol.MeshPeer{Index: *n.MeshIndex, PublicKey: n.WGPublicKey, Endpoint: endpoint, AllowedIPs: ranges})
+		}
+		if hub != nil {
+			for i := range mesh.Peers {
+				if mesh.Peers[i].Index == *hub.MeshIndex {
+					mesh.Peers[i].AllowedIPs = append(mesh.Peers[i].AllowedIPs, relayed...)
+				}
+			}
 		}
 		for envID := range localEnvs {
 			subnets, err := s.store.EnvironmentSubnets(ctx, envID)
@@ -742,6 +790,9 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 		sort.Strings(mesh.PublicTargets)
 		ds.Mesh = mesh
 	}
+	// An installation with no public server (ADR 0086): its server runs the tunnel's connector.
+	ds.Tunnel = s.tunnelDesired(ctx, nodeID)
+	ds.BehindTunnel = s.tunnelEnabled()
 
 	for _, n := range networks {
 		ds.Networks = append(ds.Networks, n)
@@ -773,6 +824,30 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 
 // isControlPlaneNode: the dashboard route is served by the node that runs the control
 // plane (the bootstrap node), whose edge can reach servera-server by name.
+// routeOfflineAfter is how long the servers running all of a service's replicas must have been
+// disconnected before its domains answer at once that the server is offline. An agent restarts in
+// seconds, its containers serving meanwhile; a server that lost power is disconnected after 45
+// seconds of silence, so its domains answer this way about a minute and a half after it went.
+const routeOfflineAfter = 45 * time.Second
+
+// meshHub is the public server that carries traffic between servers behind routers (ADR 0085):
+// the online one with the lowest mesh index, else the lowest of all; nil without public servers.
+func (s *Server) meshHub(nodes []Node) *Node {
+	var best *Node
+	bestOnline := false
+	for i := range nodes {
+		n := &nodes[i]
+		if !n.Public || n.MeshIndex == nil || n.WGPublicKey == "" || n.Status == "disabled" {
+			continue
+		}
+		online := s.hub.Online(n.ID)
+		if best == nil || (online && !bestOnline) || (online == bestOnline && *n.MeshIndex < *best.MeshIndex) {
+			best, bestOnline = n, online
+		}
+	}
+	return best
+}
+
 func (s *Server) isControlPlaneNode(ctx context.Context, nodeID uuid.UUID) bool {
 	if s.cfg.BootstrapNodeName == "" {
 		return true
@@ -815,4 +890,18 @@ func restartFor(policy string, sv Service, envID uuid.UUID, haPrimaries map[[2]u
 		return "supervised"
 	}
 	return policy
+}
+
+// anyPrivateNode reports whether a server behind a router (ADR 0085) is part of the installation.
+func (s *Server) anyPrivateNode(ctx context.Context) bool {
+	nodes, err := s.store.ListNodes(ctx)
+	if err != nil {
+		return false
+	}
+	for _, n := range nodes {
+		if !n.Public && n.Status != "disabled" {
+			return true
+		}
+	}
+	return false
 }

@@ -74,7 +74,7 @@ request from getting another until it is reopened. Turning previews off deletes 
 
 An empty database says little about a change to a report, a search or a data migration. A project
 admin can choose, for each database of the base environment, a backup that new previews start
-from: Settings → **Previews** → **Start databases from a backup** ([ADR 0085](../adr/0085-seeding-previews-from-a-chosen-backup.md)).
+from: Settings → **Previews** → **Start databases from a backup** ([ADR 0087](../adr/0087-seeding-previews-from-a-chosen-backup.md)).
 
 - Each database is chosen on its own: Postgres from a backup, Redis empty, for example. Any
   successful logical backup of that database in the base environment can be chosen; take one first

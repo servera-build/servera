@@ -31,7 +31,7 @@ type PreviewSettings struct {
 	Limit             int        `json:"limit,omitempty"`
 	// SleepMinutes is how long a preview's app stays awake unasked (ADR 0066): 0 is 30 minutes, -1 never.
 	SleepMinutes int `json:"sleepMinutes,omitempty" minimum:"-1" maximum:"1440"`
-	// Seeds are the backups new previews start their databases from (ADR 0085): at most one per
+	// Seeds are the backups new previews start their databases from (ADR 0087): at most one per
 	// database of the base environment. A database without one starts empty.
 	Seeds []PreviewSeed `json:"seeds,omitempty"`
 }
@@ -60,7 +60,7 @@ type PreviewSeedChoice struct {
 }
 
 // auditSeeds records each database whose seed was chosen, changed or removed: a seed is the base
-// environment's data reaching unreviewed code, so the choice itself is on record (ADR 0085).
+// environment's data reaching unreviewed code, so the choice itself is on record (ADR 0087).
 func (s *Server) auditSeeds(r *http.Request, projectID uuid.UUID, before, after []PreviewSeed) {
 	was, now := map[uuid.UUID]uuid.UUID{}, map[uuid.UUID]uuid.UUID{}
 	for _, sd := range before {
@@ -179,7 +179,7 @@ type Preview struct {
 	ApprovedSHA   string     `json:"approvedSha,omitempty"`
 	ApprovedBy    string     `json:"approvedBy,omitempty"`
 	EnvironmentID *uuid.UUID `json:"environmentId,omitempty"`
-	// Seeds are what became of the backups its databases started from (ADR 0085).
+	// Seeds are what became of the backups its databases started from (ADR 0087).
 	Seeds       []SeedState `json:"seeds,omitempty"`
 	UpdatedAt   time.Time   `json:"updatedAt"`
 	commentID   *int64
@@ -460,7 +460,7 @@ type forkPin struct{ ref, sha string }
 // createPreview makes a change request's environment: a copy of base whose services built from the
 // change request's repository follow its branch (or, for a fork, build its approved commit), with
 // empty databases under new passwords and a generated domain wherever base has one, and deploys it.
-// seeds are the backups its databases start from (ADR 0085); a fork's preview (pin) never uses them.
+// seeds are the backups its databases start from (ADR 0087); a fork's preview (pin) never uses them.
 func (s *Server) createPreview(ctx context.Context, p Project, base Environment, repo string, pr changeRequest, pin *forkPin, seeds []PreviewSeed) (uuid.UUID, error) {
 	env, err := s.store.CreateEnvironment(ctx, p.ID, fmt.Sprintf("pr-%d", pr.Number), &base.ID)
 	if err != nil {

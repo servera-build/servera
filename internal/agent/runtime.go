@@ -74,7 +74,9 @@ type Runtime struct {
 	fn fnState
 	gw *gateway
 	// statusKick asks for a status report now: a workload became healthy or failed.
-	statusKick     chan struct{}
+	statusKick chan struct{}
+	// meshHS caches the peers' last handshakes (ADR 0085).
+	meshHS         meshHandshakeCache
 	bundleDir      string
 	downloadBundle func(ctx context.Context, hash string) ([]byte, error)
 }

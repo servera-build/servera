@@ -62,6 +62,9 @@ type Hello struct {
 	Features []string `json:"features,omitempty"`
 	// Witness: the server was installed to vote only (ADR 0033): it takes no work.
 	Witness bool `json:"witness,omitempty"`
+	// NoPublicAddress: the server is behind a router (ADR 0085). It reports no mesh endpoint;
+	// the others learn its address from its packets.
+	NoPublicAddress bool `json:"noPublicAddress,omitempty"`
 }
 
 // FeatureAddresses: the agent runs address holders (ADR 0028).
@@ -143,6 +146,17 @@ type DesiredState struct {
 	// Takeover is what the node needs to vote on the registers of databases with automatic
 	// takeover and to guard the primaries it runs (ADR 0033); nil when there are none.
 	Takeover *Takeover `json:"takeover,omitempty"`
+	// Tunnel is the Cloudflare Tunnel connector the node runs (ADR 0086); nil: none.
+	Tunnel *Tunnel `json:"tunnel,omitempty"`
+	// BehindTunnel: requests reach the edge through the tunnel's connector, on servera-system. The
+	// edge believes that network's forwarded headers and sends HTTP requests on to HTTPS.
+	BehindTunnel bool `json:"behindTunnel,omitempty"`
+}
+
+// Tunnel is a Cloudflare Tunnel connector (ADR 0086).
+type Tunnel struct {
+	Image string `json:"image"`
+	Token string `json:"token"` // the connector's, not an API token
 }
 
 // Takeover configures a node's agent as a voter (ADR 0033).
@@ -480,6 +494,10 @@ type Route struct {
 	// waits for it and sends the client back. Upstreams are empty. Sent only to agents with
 	// FeatureSleep.
 	Asleep bool `json:"asleep,omitempty"`
+	// Unavailable: every server running the service has been disconnected for a while. The edge
+	// answers 503 at once, saying so, instead of trying the replicas for seconds and failing with
+	// an empty 502. Upstreams are empty. Sent only to agents with FeatureUnavailable.
+	Unavailable bool `json:"unavailable,omitempty"`
 }
 
 // RateLimit is how many requests one client address may make in a sliding window (ADR 0063).
@@ -508,6 +526,10 @@ type NodeStatus struct {
 	NetworkAddrs map[string]string `json:"networkAddrs,omitempty"`
 	// Functions are the serverless functions this node's gateway fronts (FeatureGateway).
 	Functions []FunctionStatus `json:"functions,omitempty"`
+	// MeshHandshakes is when this node last completed a WireGuard handshake with each peer, by
+	// the peer's public key, in Unix seconds (0: never). Nil until the agent has read them
+	// (ADR 0085): the dashboard shows servers whose private network does not connect.
+	MeshHandshakes map[string]int64 `json:"meshHandshakes,omitempty"`
 }
 
 // FunctionStatus is what a gateway reports of one serverless function (ADR 0067).
@@ -640,11 +662,11 @@ const (
 )
 
 // Durable reports whether a request is a finite job that finishes, and reports its result, even
-// when the connection that asked for it drops and comes back: builds, backups, one-off commands.
-// Streams and interactive sessions end with their connection.
+// when the connection that asked for it drops and comes back: builds, image pulls, backups, one-off
+// commands. Streams and interactive sessions end with their connection.
 func Durable(kind string) bool {
 	switch kind {
-	case RequestBuild, RequestBackup, RequestRestore, RequestExec, RequestImportDB, RequestOffsiteUpload, RequestPrepareFunction, RequestFetchFiles,
+	case RequestBuild, RequestInspectImage, RequestBackup, RequestRestore, RequestExec, RequestImportDB, RequestOffsiteUpload, RequestPrepareFunction, RequestFetchFiles,
 		RequestDeleteBackup, RequestShipWAL, RequestPITR, RequestRestart, RequestRestoreDrill:
 		return true
 	}
@@ -1226,6 +1248,12 @@ const FeatureEdgeAuth = "edge-auth"
 
 // FeatureSleep: the agent reports LastRequests and wakes asleep routes (ADR 0066).
 const FeatureSleep = "sleep"
+
+// FeatureUnavailable: the edge answers a Route marked Unavailable itself (503).
+const FeatureUnavailable = "unavailable"
+
+// FeatureTunnel: the agent runs a Cloudflare Tunnel connector and its edge serves behind it (ADR 0086).
+const FeatureTunnel = "tunnel"
 
 // FeatureFunctions: the agent prepares and runs functions (ADR 0067).
 const FeatureFunctions = "functions"

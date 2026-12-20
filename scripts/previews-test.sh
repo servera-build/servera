@@ -185,12 +185,25 @@ expect "turning previews off deletes them" "$(echo "$OUT" | json 'len(d["preview
 expect "production is untouched" "$(state "$WEB" "$PROD")" "active"
 
 step "6. Previews started from chosen backups"
-ctr() { docker ps -q --filter "label=dev.servera.service=$1" --filter "label=dev.servera.environment=$2" | head -n 1; }
+in_ctr() { # service env command…: runs it in the service's container, on this machine's Docker or
+  # inside a second server's (scripts/dev-node.sh), wherever the database was placed
+  local svc=$1 env=$2 id n
+  shift 2
+  local filters=(--filter "label=dev.servera.service=$svc" --filter "label=dev.servera.environment=$env")
+  id=$(docker ps -q "${filters[@]}" | head -n 1)
+  if [ -n "$id" ]; then docker exec "$id" "$@"; return; fi
+  for n in $(docker ps --format '{{.Names}}' --filter name=^servera-node); do
+    id=$(docker exec "$n" docker ps -q "${filters[@]}" | head -n 1)
+    if [ -n "$id" ]; then docker exec "$n" docker exec "$id" "$@"; return; fi
+  done
+  echo "no container for $svc in $env" >&2
+  return 1
+}
 pg_in() { # service env sql
-  docker exec "$(ctr "$1" "$2")" sh -c "PGPASSWORD=\$POSTGRES_PASSWORD psql -h 127.0.0.1 -U postgres -d app -tAc \"$3\""
+  in_ctr "$1" "$2" sh -c "PGPASSWORD=\$POSTGRES_PASSWORD psql -h 127.0.0.1 -U postgres -d app -tAc \"$3\""
 }
 my_in() { # service env sql
-  docker exec "$(ctr "$1" "$2")" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$(command -v mysql || command -v mariadb)" -h 127.0.0.1 -u root "$MYSQL_DATABASE" -N -B -e "$1"' sh "$3"
+  in_ctr "$1" "$2" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$(command -v mysql || command -v mariadb)" -h 127.0.0.1 -u root "$MYSQL_DATABASE" -N -B -e "$1"' sh "$3"
 }
 backup() { # service: a manual backup of production, once it succeeded
   api POST "/services/$1/backups?environment=$PROD" >/dev/null

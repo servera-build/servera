@@ -228,7 +228,15 @@ func (s *Server) restoreBackup(ctx context.Context, b Backup) error {
 	if _, err := s.runBackup(ctx, b.ServiceID, b.EnvironmentID, "pre-restore"); err != nil {
 		return fmt.Errorf("safety backup before restore failed, restore aborted: %w", err)
 	}
-	dep, err := s.store.ActiveDeployment(ctx, b.ServiceID, b.EnvironmentID)
+	return s.restoreInto(ctx, b, sv, b.EnvironmentID)
+}
+
+// restoreInto restores a logical backup into a database's active deployment in envID, which may
+// be another environment than the backup's (a preview started from it, ADR 0085). It takes no
+// safety backup. The local file is used when present; otherwise the off-site copy is downloaded
+// and verified.
+func (s *Server) restoreInto(ctx context.Context, b Backup, sv Service, envID uuid.UUID) error {
+	dep, err := s.store.ActiveDeployment(ctx, sv.ID, envID)
 	if err != nil || dep.NodeID == nil {
 		return errors.New("the database is not running")
 	}

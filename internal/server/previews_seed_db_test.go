@@ -1,8 +1,10 @@
 package server
 
 import (
+	"errors"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -118,5 +120,62 @@ func TestExpiredBackupsKeepsChosenSeed(t *testing.T) {
 	}
 	if expired() {
 		t.Error("the backup chosen as a preview seed is pruned")
+	}
+}
+
+func TestSeedRunStore(t *testing.T) {
+	t.Parallel()
+	f := newSeedFixture(t)
+	ctx := t.Context()
+	env := f.other
+	run := SeedRun{EnvironmentID: env.ID, ProjectID: f.project.ID, Apps: []uuid.UUID{f.app.ID}, Databases: []SeedState{
+		{ServiceID: f.db.ID, ServiceName: "Postgres", BackupID: uuid.New(), State: "pending"},
+	}}
+	if err := f.s.store.createSeedRun(ctx, run); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	got, err := f.s.store.seedRun(ctx, env.ID)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if len(got.Databases) != 1 || got.Databases[0].State != "pending" || len(got.Apps) != 1 || got.Apps[0] != f.app.ID || got.AppsQueued {
+		t.Fatalf("read back %+v, want what was written", got)
+	}
+	unfinished := func() bool {
+		ids, err := f.s.store.unfinishedSeedRuns(ctx)
+		if err != nil {
+			t.Fatalf("unfinished: %v", err)
+		}
+		for _, id := range ids {
+			if id == env.ID {
+				return true
+			}
+		}
+		return false
+	}
+	if !unfinished() {
+		t.Error("a new run is not listed as unfinished")
+	}
+	if _, err := f.s.store.updateSeedRun(ctx, env.ID, func(r *SeedRun) error {
+		r.Databases[0].State, r.Databases[0].Detail = "done", ""
+		return nil
+	}); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if got, _ := f.s.store.seedRun(ctx, env.ID); got.Databases[0].State != "done" {
+		t.Errorf("state after update = %q, want done", got.Databases[0].State)
+	}
+	now := time.Now()
+	if _, err := f.s.store.updateSeedRun(ctx, env.ID, func(r *SeedRun) error { r.AppsQueued, r.FinishedAt = true, &now; return nil }); err != nil {
+		t.Fatalf("finish: %v", err)
+	}
+	if unfinished() {
+		t.Error("a finished run is listed as unfinished")
+	}
+	if err := f.s.store.RemoveEnvironment(ctx, env.ID); err != nil {
+		t.Fatalf("remove environment: %v", err)
+	}
+	if _, err := f.s.store.seedRun(ctx, env.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a deleted environment's run: err = %v, want ErrNotFound", err)
 	}
 }

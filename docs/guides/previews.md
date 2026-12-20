@@ -20,7 +20,8 @@ reads is named in a warning. When the GitHub App is not installed on a repositor
 says so with a link to install it.
 
 - **Copy from**: the environment a preview copies, production unless you choose another. A
-  preview gets its services' settings and variables, never its data.
+  preview gets its services' settings and variables, never its data unless you choose a backup
+  for a database (below).
 - **At most**: how many previews run at once (5 by default, up to 20). Each runs every service of
   the project; a pull request over the limit waits and gets a preview when another closes.
 
@@ -59,7 +60,8 @@ a link to it in the top bar), copied from the base environment:
 - every other service (databases, images, services of other repositories) runs as in the base
   environment;
 - **databases start empty, with new passwords.** Run migrations and seed data as a pre-deploy
-  command (Settings → Deploy), which the preview runs before it starts;
+  command (Settings → Deploy), which the preview runs before it starts, or
+  [start them from a backup](#starting-databases-from-a-backup);
 - a service with a domain in the base environment gets a generated one,
   `<service>-<project>-pr-42.<apps domain>`; custom domains are not copied;
 - cron services run too, against the preview's own databases.
@@ -67,6 +69,32 @@ a link to it in the top bar), copied from the base environment:
 When the pull request is closed or merged, its preview is deleted with its data (no final backup;
 the volumes' data is removed a day later). Deleting a preview's environment by hand keeps that pull
 request from getting another until it is reopened. Turning previews off deletes the open ones.
+
+## Starting databases from a backup
+
+An empty database says little about a change to a report, a search or a data migration. A project
+admin can choose, for each database of the base environment, a backup that new previews start
+from: Settings → **Previews** → **Start databases from a backup** ([ADR 0085](../adr/0085-seeding-previews-from-a-chosen-backup.md)).
+
+- Each database is chosen on its own: Postgres from a backup, Redis empty, for example. Any
+  successful logical backup of that database in the base environment can be chosen; take one first
+  from the database's Backups tab if there is none.
+- **The backup's data reaches the code of every pull request that gets a preview.** Prefer a backup
+  of an environment whose data is anonymized, such as a staging environment kept for it. Pull
+  requests from forks always start empty, approved or not.
+- A new preview deploys its databases first, restores each chosen backup into its own copy of the
+  database (with its new password), and then deploys its apps, so their pre-deploy migrations run
+  on top of the restored data. A database gets ten minutes to start and its restore an hour.
+- If a restore fails or runs out of time, the apps deploy anyway and that database stays empty. The
+  preview list and the pull request's comment say which database started from which backup, and
+  why one started empty.
+- A preview is seeded once, when it is made. Pushes to the pull request do not restore again;
+  delete the preview's environment and reopen the pull request to start it over.
+- The chosen backup is kept while it is chosen, even past its retention. Choose a newer one to
+  refresh what previews start from. Choosing or removing a backup is in the audit log, and so is
+  what became of each seed.
+- When a preview's database runs on another node than the backup's file, the restore uses the
+  backup's off-site copy ([off-site storage](backups.md#off-site-storage)); without one, that database starts empty.
 
 ## Sleeping
 

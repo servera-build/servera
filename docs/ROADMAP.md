@@ -102,7 +102,7 @@ lists what is done (✅) and what remains.
   databases with new passwords, its own domains, deleted on close; webhook and polling, a limit,
   commit statuses and a pull request comment ([ADR 0041](adr/0041-pull-request-previews.md),
   [guide](guides/previews.md)); ✅ previews for forks after approval ([ADR 0059](adr/0059-approving-pull-requests-from-forks.md)); ✅ previews' apps sleep while unvisited ([ADR 0066](adr/0066-sleeping-previews.md)); ✅ variables kept out of previews (sealed variables, [ADR 0051](adr/0051-sealed-variables.md));
-  ○ seeding a preview from a chosen backup
+  ✅ seeding a preview from a chosen backup ([ADR 0085](adr/0085-seeding-previews-from-a-chosen-backup.md))
 - ✅ Importing a Docker Compose file: ordinary services, managed databases, previewed on a canvas
   ([ADR 0038](adr/0038-docker-compose-import.md), [guide](guides/compose.md))
 - ✅ One stable private name and address per service across deploys, restarts and moves, checked

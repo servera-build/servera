@@ -15,14 +15,23 @@ How to write an entry:
 
 ## Unreleased
 
-## v0.1.0-rc.30 (2026-12-20)
+### Added
 
-Umami and Gitea start with their admin protected, and paired apps show their device's name.
+- **Previews can start their databases from a backup.** Under Settings → Previews, a project admin
+  chooses, for each database of the base environment, a backup that new previews of pull requests
+  from the same repository restore before their apps deploy, so migrations and reviews run on
+  realistic data. Pull requests from forks always start empty, and the choice is in the audit log.
 
 ### Fixed
 
 - **Scheduled backups past their retention are removed again.** Since v0.1.0-rc.4 every pruning
   run failed before removing anything, so old scheduled backups stayed on disk and off-site.
+
+## v0.1.0-rc.30 (2026-12-20)
+
+Umami and Gitea start with their admin protected, and paired apps show their device's name.
+
+### Fixed
 
 - **Paired apps by their device's name.** Settings → Profile & security lists each paired app's
   device as "iPhone 17 Pro" or "Mac Studio (2025)" rather than "iPhone18,1" or "Mac15,14".

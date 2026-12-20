@@ -30,6 +30,99 @@ type PreviewSettings struct {
 	Limit             int        `json:"limit,omitempty"`
 	// SleepMinutes is how long a preview's app stays awake unasked (ADR 0066): 0 is 30 minutes, -1 never.
 	SleepMinutes int `json:"sleepMinutes,omitempty" minimum:"-1" maximum:"1440"`
+	// Seeds are the backups new previews start their databases from (ADR 0085): at most one per
+	// database of the base environment. A database without one starts empty.
+	Seeds []PreviewSeed `json:"seeds,omitempty"`
+}
+
+// PreviewSeed is the backup a database of the base environment starts its previews from.
+type PreviewSeed struct {
+	ServiceID uuid.UUID `json:"serviceId"`
+	BackupID  uuid.UUID `json:"backupId" description:"A successful logical backup of the service in the base environment."`
+}
+
+// PreviewDatabase is a database of the base environment, which previews can start from a backup.
+type PreviewDatabase struct {
+	ID     uuid.UUID          `json:"id"`
+	Name   string             `json:"name"`
+	Engine string             `json:"engine"`
+	Seed   *PreviewSeedChoice `json:"seed,omitempty"`
+}
+
+// PreviewSeedChoice is the backup chosen for a database, as the settings show it.
+type PreviewSeedChoice struct {
+	BackupID  uuid.UUID `json:"backupId"`
+	CreatedAt time.Time `json:"createdAt"`
+	SizeBytes int64     `json:"sizeBytes"`
+	// Missing is true when the chosen backup no longer exists: previews start that database empty.
+	Missing bool `json:"missing"`
+}
+
+// auditSeeds records each database whose seed was chosen, changed or removed: a seed is the base
+// environment's data reaching unreviewed code, so the choice itself is on record (ADR 0085).
+func (s *Server) auditSeeds(r *http.Request, projectID uuid.UUID, before, after []PreviewSeed) {
+	was, now := map[uuid.UUID]uuid.UUID{}, map[uuid.UUID]uuid.UUID{}
+	for _, sd := range before {
+		was[sd.ServiceID] = sd.BackupID
+	}
+	for _, sd := range after {
+		now[sd.ServiceID] = sd.BackupID
+	}
+	for svcID := range mergeKeys(was, now) {
+		if was[svcID] == now[svcID] {
+			continue
+		}
+		data := map[string]any{"backup": nil}
+		if sv, err := s.store.GetService(r.Context(), svcID); err == nil {
+			data["service"] = sv.Name
+		}
+		if id, ok := now[svcID]; ok {
+			data["backup"] = id
+			if b, err := s.store.GetBackup(r.Context(), id); err == nil {
+				data["backupCreatedAt"] = b.CreatedAt
+			}
+		}
+		svc := svcID
+		s.audit(r, &projectID, "previews.seed", "service", &svc, data)
+	}
+}
+
+func mergeKeys(a, b map[uuid.UUID]uuid.UUID) map[uuid.UUID]bool {
+	out := map[uuid.UUID]bool{}
+	for k := range a {
+		out[k] = true
+	}
+	for k := range b {
+		out[k] = true
+	}
+	return out
+}
+
+// checkSeeds refuses seeds a preview could not start from: each must be a successful logical
+// backup of a database of the base environment, one per database. Its errors are meant for people.
+func (s *Server) checkSeeds(ctx context.Context, projectID, baseID uuid.UUID, seeds []PreviewSeed) error {
+	seen := map[uuid.UUID]bool{}
+	for _, sd := range seeds {
+		if seen[sd.ServiceID] {
+			return errors.New("one backup per database")
+		}
+		seen[sd.ServiceID] = true
+		sv, err := s.store.GetService(ctx, sd.ServiceID)
+		if err != nil || sv.ProjectID != projectID || sv.Kind != "database" || sv.StandbyOf != nil {
+			return errors.New("only a database of the project can start from a backup")
+		}
+		b, err := s.store.GetBackup(ctx, sd.BackupID)
+		if err != nil {
+			return errors.New("the chosen backup does not exist")
+		}
+		if b.ServiceID != sv.ID || b.EnvironmentID != baseID {
+			return errors.New("the backup must be of the base environment's database: choose the seeds again")
+		}
+		if b.Kind != "logical" || b.Status != "succeeded" {
+			return errors.New("only a successful logical backup can start a preview's database")
+		}
+	}
+	return nil
 }
 
 const (
@@ -597,6 +690,8 @@ type previewsOut struct {
 	// given to the workspace reaches (ADR 0045). GitHub.Token is also true when a connection reads
 	// one of Repos.
 	Unread []string `json:"unread" nullable:"false"`
+	// Databases are the base environment's databases, with the backup each starts previews from.
+	Databases []PreviewDatabase `json:"databases" nullable:"false"`
 }
 
 type previewGitHub struct {
@@ -631,11 +726,29 @@ func (s *Server) previewsOf(ctx context.Context, projectID uuid.UUID) (previewsO
 	if out.Previews, err = s.store.listPreviews(ctx, projectID); err != nil {
 		return out, err
 	}
-	out.Repos, out.Apps, out.Unread = []string{}, []PreviewApp{}, []string{}
+	out.Repos, out.Apps, out.Unread, out.Databases = []string{}, []PreviewApp{}, []string{}, []PreviewDatabase{}
 	if base, err := s.previewBase(ctx, projectID, ps); err == nil {
 		out.Base = &base
+		seeds := map[uuid.UUID]uuid.UUID{}
+		for _, sd := range ps.Seeds {
+			seeds[sd.ServiceID] = sd.BackupID
+		}
 		if svcs, err := s.store.ListServices(ctx, projectID); err == nil {
 			for _, sv := range svcs {
+				if sv.Kind == "database" && sv.StandbyOf == nil {
+					if _, err := s.store.GetInstance(ctx, sv.ID, base.ID); err != nil {
+						continue
+					}
+					db := PreviewDatabase{ID: sv.ID, Name: sv.Name, Engine: engineOf(sv.Template)}
+					if id, ok := seeds[sv.ID]; ok {
+						db.Seed = &PreviewSeedChoice{BackupID: id, Missing: true}
+						if b, err := s.store.GetBackup(ctx, id); err == nil {
+							db.Seed.CreatedAt, db.Seed.SizeBytes, db.Seed.Missing = b.CreatedAt, b.SizeBytes, false
+						}
+					}
+					out.Databases = append(out.Databases, db)
+					continue
+				}
 				if sv.Kind != "app" || sv.StandbyOf != nil {
 					continue
 				}
@@ -715,11 +828,28 @@ func (s *Server) putPreviews(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if len(in.Seeds) > 0 {
+		base, err := s.previewBase(r.Context(), p.ID, in.PreviewSettings)
+		if err != nil {
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+		if err := s.checkSeeds(r.Context(), p.ID, base.ID, in.Seeds); err != nil {
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+	}
+	before, err := s.store.previewSettings(r.Context(), p.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := s.store.setPreviewSettings(r.Context(), p.ID, in.PreviewSettings); err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.audit(r, &p.ID, "previews.update", "project", &p.ID, in.PreviewSettings)
+	s.auditSeeds(r, p.ID, before.Seeds, in.Seeds)
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 	defer cancel()
 	if err := s.reconcilePreviews(ctx, p.ID, true); err != nil {

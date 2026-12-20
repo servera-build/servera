@@ -384,7 +384,7 @@ func (s *Server) reconcilePreviews(ctx context.Context, projectID uuid.UUID, ano
 		case pr.Fork && (row.ApprovedSHA == "" || row.ApprovedSHA != pr.HeadSHA):
 			row.State = "fork"
 		case pr.Fork && active < ps.limit():
-			envID, err := s.createPreview(ctx, p, base, row.Repo, pr, &forkPin{ref: o.host.changeRef(pr.Number), sha: row.ApprovedSHA})
+			envID, err := s.createPreview(ctx, p, base, row.Repo, pr, &forkPin{ref: o.host.changeRef(pr.Number), sha: row.ApprovedSHA}, nil)
 			if err != nil {
 				s.log.Warn("previews: create", "repo", row.Repo, "number", pr.Number, "err", err)
 				row.State = "waiting"
@@ -399,7 +399,7 @@ func (s *Server) reconcilePreviews(ctx context.Context, projectID uuid.UUID, ano
 				s.followBranch(ctx, projectID, *row.EnvironmentID, row.Repo, pr)
 			}
 		case active < ps.limit():
-			envID, err := s.createPreview(ctx, p, base, row.Repo, pr, nil)
+			envID, err := s.createPreview(ctx, p, base, row.Repo, pr, nil, ps.Seeds)
 			if err != nil {
 				s.log.Warn("previews: create", "repo", row.Repo, "number", pr.Number, "err", err)
 				row.State = "waiting"
@@ -434,7 +434,8 @@ type forkPin struct{ ref, sha string }
 // createPreview makes a change request's environment: a copy of base whose services built from the
 // change request's repository follow its branch (or, for a fork, build its approved commit), with
 // empty databases under new passwords and a generated domain wherever base has one, and deploys it.
-func (s *Server) createPreview(ctx context.Context, p Project, base Environment, repo string, pr changeRequest, pin *forkPin) (uuid.UUID, error) {
+// seeds are the backups its databases start from (ADR 0085); a fork's preview (pin) never uses them.
+func (s *Server) createPreview(ctx context.Context, p Project, base Environment, repo string, pr changeRequest, pin *forkPin, seeds []PreviewSeed) (uuid.UUID, error) {
 	env, err := s.store.CreateEnvironment(ctx, p.ID, fmt.Sprintf("pr-%d", pr.Number), &base.ID)
 	if err != nil {
 		return uuid.Nil, err
@@ -491,7 +492,30 @@ func (s *Server) createPreview(ctx context.Context, p Project, base Environment,
 			deploy = append(deploy, sv)
 		}
 	}
-	for _, sv := range deploy {
+	now, later := deploy, []Service(nil)
+	var states []SeedState
+	if pin == nil && len(seeds) > 0 {
+		states = s.seedStates(ctx, seeds, deploy, base.ID)
+		seeded := map[uuid.UUID]bool{}
+		for _, st := range states {
+			seeded[st.ServiceID] = true
+		}
+		now, later = splitForSeeds(deploy, seeded)
+	}
+	if len(states) > 0 {
+		run := SeedRun{EnvironmentID: env.ID, ProjectID: p.ID, Databases: states}
+		for _, sv := range later {
+			run.Apps = append(run.Apps, sv.ID)
+		}
+		if err := s.store.createSeedRun(ctx, run); err != nil {
+			// The apps must never wait for seeds nobody restores: they deploy with empty databases.
+			s.log.Warn("previews: seeds", "environment", env.ID, "err", err)
+			now, later = deploy, nil
+		} else {
+			defer func() { go s.runSeeds(context.Background(), env.ID) }()
+		}
+	}
+	for _, sv := range now {
 		var err error
 		if pinned[sv.ID] {
 			_, err = s.enqueueCommit(ctx, sv.ID, env.ID, "create", nil, pin.sha)

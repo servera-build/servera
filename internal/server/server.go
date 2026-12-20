@@ -226,6 +226,7 @@ func (s *Server) Run(ctx context.Context) error {
 		case <-time.After(45 * time.Second):
 		}
 		s.recoverRebuilds(ctx, started)
+		s.recoverPreviewSeeds(ctx)
 	}()
 	s.recordVersion(ctx)
 	s.loadReleaseFeed(ctx)

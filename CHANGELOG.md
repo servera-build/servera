@@ -22,6 +22,44 @@ How to write an entry:
   from the same repository restore before their apps deploy, so migrations and reviews run on
   realistic data. Pull requests from forks always start empty, and the choice is in the audit log.
 
+- **Apache Superset template.** Dashboards, charts and SQL exploration over your databases, in one
+  step: Superset with its Postgres and Valkey, and its admin created with a generated password
+  before it serves, so no one else can sign in first.
+
+- **Outline template.** A team wiki and knowledge base with real-time editing, in one step:
+  Outline on Postgres, Redis and a bucket for its files, signing in through your OpenID Connect
+  provider (the Pocket ID or Keycloak template) or with emailed links. Its workspace is created
+  before it serves, so no stranger can claim it.
+
+- **Chatwoot template.** A shared inbox for website live chat, email and social messages, with a
+  help center, in one step: Chatwoot and Sidekiq on Postgres and Redis, with attachments in a
+  bucket, set up with its super admin's password generated, so its onboarding page is never open
+  to strangers.
+
+- **LibreChat template.** A ChatGPT-style chat for OpenAI, Anthropic, Google and many more
+  providers at once, in one step: LibreChat on MongoDB with Meilisearch for search and its files in
+  a bucket, set up with its admin's password generated and sign-up off, so no stranger can make an
+  account.
+
+- **Langfuse template.** LLM observability for the AI apps you run, with traces, evaluations,
+  prompt management and costs, in one step: Langfuse with its worker, ClickHouse, Postgres and
+  Redis, its files in a bucket, and its first user, organisation, project and API keys made from
+  generated secrets, with sign-up off.
+
+- **Penpot template.** Design and prototype as a team, in one step: Penpot with its exporter on
+  Postgres and Valkey, with its files in a bucket, and its first profile's password generated, so
+  no stranger can register or sign in first.
+
+### Fixed
+
+- **Adding a server to a pre-release installation.** The join command now names the installation's
+  version. Without it the installer pulled `latest`, which only a stable release has, so a server
+  added to a pre-release installation stopped at "cannot pull" before it joined.
+
+### Upgrade notes
+
+- Nothing to do.
+
 ## v0.1.0-rc.31 (2026-12-20)
 
 A computer at home can be a server, or the whole installation through a Cloudflare Tunnel, and old

@@ -119,8 +119,11 @@ lists what is done (✅) and what remains.
   keeps, with a proxied record for every hostname it serves ([ADR 0086](adr/0086-an-installation-with-no-public-server.md));
   ○ more servers in a tunnel installation; ○ moving it to a public address
 - ✅ Servera on your own computer: a guide for an Ubuntu VM on a Mac (checked with Lima on Apple
-  Silicon), Windows or another Linux ([guide](guides/your-own-computer.md)); ○ checked on Windows;
-  ○ the Mac app starting such a VM itself
+  Silicon), Windows or another Linux ([guide](guides/your-own-computer.md)); ○ checked on Windows
+- 🚧 A Mac as a server in one click: Servera for Mac's This Mac → Use This Mac runs a Linux VM with
+  a bundled Lima and joins it behind a router, starts it at login and keeps the Mac awake
+  ([ADR 0088](adr/0088-a-mac-as-a-server-in-one-click.md)); checked against a development
+  installation; ○ in a Mac release; ○ checked against a real installation; ○ Windows
 - ✅ `servera` CLI with Railway's commands and flags (device login, `up` from a local directory,
   logs, variables, `run`/`shell`, `ssh`/`connect` into containers, domains, volumes, backups, PITR,
   `api`) and a local MCP server with Railway's tool names plus Postgres tuning tools

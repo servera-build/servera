@@ -1,0 +1,191 @@
+# Penpot with its exporter, Postgres, Valkey and an S3 bucket. A Servera template
+# (templates/README.md); `docker compose up` runs it too. Anyone could register on a stock Penpot,
+# so public registration is off and the backend makes the first profile itself once it is up: the
+# first sign-in is PENPOT_ADMIN_EMAIL with the generated PENPOT_ADMIN_PASSWORD. Invite people from a
+# team; invitations are sent by email, so set up SMTP first (the guide says how).
+#
+# Left out of Penpot's own Compose file: the Admin Console (it manages Penpot Enterprise
+# organizations, and Penpot runs without it), the MCP server, and Mailpit. Penpot's files live in
+# a bucket instead of the volume its frontend and backend share.
+x-servera:
+  name: Penpot
+  description: Open-source design and prototyping for teams, a Figma alternative, on Postgres and Valkey; needs about 3-4 GB of memory (a JVM backend and a Chromium exporter), and files live in a bucket on the control plane's disk.
+  category: Design
+  website: https://penpot.app
+  license: MPL-2.0
+  icon: { color: "var(--fg)" }
+
+# The flags the frontend, backend and exporter share. Registration is off: only the profile made
+# below and people invited to a team can sign up. Email verification and secure session cookies
+# stay on, as Penpot asks of an instance on the internet. disable-admin-console because the Admin
+# Console is not deployed; enable-prepl-server lets the backend's own manage.py make the first
+# profile (it listens on localhost inside the backend only).
+x-flags: &flags
+  PENPOT_FLAGS: disable-registration enable-login-with-password enable-prepl-server disable-admin-console
+
+services:
+  # Penpot's web app, and the proxy to the backend and the exporter.
+  frontend:
+    image: penpotapp/frontend:2.20
+    x-servera: { name: Penpot }
+    ports: ["8080:8080"]
+    environment:
+      <<: *flags
+      # Penpot's address. Only the frontend has a domain, so the backend and the exporter read it
+      # from the frontend's /js/config.js when they start (see their commands).
+      PENPOT_PUBLIC_URI: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      PENPOT_BACKEND_URI: http://backend:6060
+      PENPOT_EXPORTER_URI: http://exporter:6061
+    # The image's entrypoint writes nginx's configuration and then runs this. Penpot's nginx looks
+    # the backend and the exporter up once, when it starts: it would not start before them, and
+    # would keep a redeployed backend's old address. Passing each request on by a URL that holds
+    # a variable makes nginx look them up as requests come in, through the container's resolver.
+    # Every such location forwards the path as it came, so $request_uri keeps it the same.
+    command:
+      - bash
+      - -c
+      - |
+        set -eu
+        conf=/etc/nginx/nginx.conf
+        # Written in place: the image's user can write the file, not the directory.
+        new=$$(sed -E 's#proxy_pass (http://[^$$; ]+:[0-9]+)(/[^$$; ]*)?;#proxy_pass \1$$request_uri;#' "$$conf")
+        printf '%s\n' "$$new" > "$$conf"
+        if grep -E 'proxy_pass http://[^$$;]*;' "$$conf"; then echo "nginx: a fixed upstream is left" >&2; exit 1; fi
+        exec nginx -g 'daemon off;'
+
+  backend:
+    image: penpotapp/backend:2.20
+    x-servera: { name: Backend }
+    environment:
+      <<: *flags
+      # The master key sessions, invitations and tokens are derived from; keep it once set.
+      PENPOT_SECRET_KEY: ${PENPOT_SECRET_KEY}
+      # The exporter's own key, so it does not need the master key.
+      PENPOT_EXPORTER_SHARED_KEY: ${PENPOT_EXPORTER_SHARED_KEY}
+      # The start command builds PENPOT_DATABASE_URI from this: Servera adds the user and password
+      # to a database URL, which Penpot's JDBC driver does not accept.
+      PENPOT_DATABASE_HOST: postgres
+      PENPOT_DATABASE_USERNAME: penpot
+      PENPOT_DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      PENPOT_REDIS_URI: redis://redis/0
+      PENPOT_TELEMETRY_ENABLED: "false"
+      # Files go to S3: on Servera the bucket's endpoint, key, name and region. With an endpoint set,
+      # Penpot addresses the bucket by path, as Garage needs. The frontend fetches a file from the
+      # presigned URL the backend redirects to, so browsers never talk to the bucket.
+      PENPOT_OBJECTS_STORAGE_BACKEND: s3
+      PENPOT_OBJECTS_STORAGE_S3_ENDPOINT: http://minio:9000
+      PENPOT_OBJECTS_STORAGE_S3_BUCKET: penpot
+      PENPOT_OBJECTS_STORAGE_S3_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-penpot-files}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      # Read by the profile setup below, not by Penpot.
+      PENPOT_ADMIN_EMAIL: ${PENPOT_ADMIN_EMAIL:-admin@example.com}
+      PENPOT_ADMIN_PASSWORD: ${PENPOT_ADMIN_PASSWORD}
+      PENPOT_ADMIN_NAME: ${PENPOT_ADMIN_NAME:-Admin}
+    # Reads Penpot's address from the frontend (asset and export links are built from it), starts
+    # the backend as its image does, then, once it answers, makes PENPOT_ADMIN_EMAIL a profile with
+    # PENPOT_ADMIN_PASSWORD unless one exists. Afterwards it changes nothing, so change the password
+    # in Penpot, not in the variables. If the profile cannot be made, the container stops, so the
+    # deploy fails instead of serving a Penpot no one can sign in to.
+    command:
+      - bash
+      - -c
+      - |
+        set -u
+        PENPOT_PUBLIC_URI=$$(python3 - <<'URI'
+        import re, sys, time, urllib.request
+        for _ in range(120):
+            try:
+                js = urllib.request.urlopen("http://frontend:8080/js/config.js", timeout=5).read().decode()
+                m = re.search(r'penpotPublicURI = "([^"]+)"', js)
+                if m:
+                    print(m.group(1))
+                    sys.exit(0)
+            except Exception:
+                pass
+            time.sleep(5)
+        sys.exit("Penpot's address: the frontend did not answer in 10 minutes")
+        URI
+        ) || exit 1
+        export PENPOT_PUBLIC_URI PENPOT_DATABASE_URI="postgresql://$$PENPOT_DATABASE_HOST/penpot"
+        echo "Penpot's address: $$PENPOT_PUBLIC_URI"
+        bash run.sh &
+        pid=$$!
+        trap 'kill -TERM "$$pid"' TERM INT
+        tries=0
+        until python3 -c 'import urllib.request; urllib.request.urlopen("http://localhost:6060/readyz", timeout=5)' 2>/dev/null; do
+          tries=$$((tries + 1))
+          if [ "$$tries" -ge 120 ] || ! kill -0 "$$pid" 2>/dev/null; then
+            echo "Profile setup: the backend stopped or did not answer in 10 minutes" >&2
+            kill -TERM "$$pid" 2>/dev/null; wait "$$pid"; exit 1
+          fi
+          sleep 5
+        done
+        if python3 manage.py search-profile -e "$$PENPOT_ADMIN_EMAIL" | grep -qiF -- "$$PENPOT_ADMIN_EMAIL"; then
+          echo "Profile setup: $$PENPOT_ADMIN_EMAIL exists already"
+        elif python3 manage.py create-profile -e "$$PENPOT_ADMIN_EMAIL" -n "$$PENPOT_ADMIN_NAME" -p "$$PENPOT_ADMIN_PASSWORD"; then
+          echo "Profile setup: $$PENPOT_ADMIN_EMAIL can sign in; registration is off"
+        else
+          echo "Profile setup: could not create $$PENPOT_ADMIN_EMAIL" >&2
+          kill -TERM "$$pid"; wait "$$pid"; exit 1
+        fi
+        wait "$$pid"
+    depends_on: [frontend, postgres, redis, minio]
+
+  # Renders exports (PNG, SVG, PDF) in a headless Chromium.
+  exporter:
+    image: penpotapp/exporter:2.20
+    x-servera: { name: Exporter }
+    environment:
+      <<: *flags
+      PENPOT_EXPORTER_SHARED_KEY: ${PENPOT_EXPORTER_SHARED_KEY}
+      # The frontend on the private network, which the exporter's browser opens.
+      PENPOT_INTERNAL_URI: http://frontend:8080
+      PENPOT_REDIS_URI: redis://redis/0
+    # Penpot's address, read from the frontend as the backend does; the exporter puts it in the
+    # links of the files it renders.
+    command:
+      - bash
+      - -c
+      - |
+        set -u
+        for tries in $$(seq 120); do
+          PENPOT_PUBLIC_URI=$$(curl -fsS "$$PENPOT_INTERNAL_URI/js/config.js" 2>/dev/null | sed -n 's/^var penpotPublicURI = "\(.*\)";$$/\1/p')
+          [ -n "$$PENPOT_PUBLIC_URI" ] && break
+          sleep 5
+        done
+        if [ -z "$$PENPOT_PUBLIC_URI" ]; then echo "Penpot's address: the frontend did not answer in 10 minutes" >&2; exit 1; fi
+        export PENPOT_PUBLIC_URI
+        exec node app.js
+    depends_on: [frontend, redis]
+
+  # The S3 server Penpot keeps its files in, for `docker compose up`. On Servera it becomes a
+  # bucket, and Penpot gets the bucket's endpoint, key, name and region instead. Silo is a
+  # maintained fork of MinIO, whose images are no longer published.
+  minio:
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    x-servera: { name: Files }
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-penpot-files}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio:/data
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: penpot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: penpot
+    volumes:
+      - postgres:/var/lib/postgresql
+
+  redis:
+    image: valkey/valkey:9
+    x-servera: { name: Valkey }
+
+volumes:
+  minio:
+  postgres:

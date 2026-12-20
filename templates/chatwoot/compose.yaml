@@ -1,0 +1,174 @@
+# Chatwoot with Sidekiq, its Postgres (with pgvector), Redis and an S3 bucket. A Servera template
+# (templates/README.md); `docker compose up` runs it too. Chatwoot's onboarding page makes its first
+# visitor the super admin, so the web service sets Chatwoot up itself before it serves: the page is
+# never open, and the first sign-in is CHATWOOT_ADMIN_EMAIL with the generated
+# CHATWOOT_ADMIN_PASSWORD, at / for the inbox and at /super_admin for the installation's settings.
+# Sign-up is off: invite agents from Settings → Agents once email is set up (MAILER_SENDER_EMAIL and
+# the SMTP_* variables in Chatwoot's documentation, on both services).
+#
+# Web and Sidekiq share attachments through the bucket instead of a volume. Left out of Chatwoot's
+# own Compose file: the image's development entrypoint, which runs `bundle install` at each start.
+x-servera:
+  name: Chatwoot
+  description: A shared inbox for website live chat, email and social messages, with a help center, on Postgres with pgvector and Redis; needs about 2 GB of memory, and files live in a bucket on the control plane's disk.
+  category: Communication
+  website: https://www.chatwoot.com
+  license: MIT
+  icon: { color: "#1f93ff" }
+
+# What the web service and Sidekiq share: one Chatwoot configuration in two roles.
+x-chatwoot: &chatwoot
+  RAILS_ENV: production
+  NODE_ENV: production
+  INSTALLATION_ENV: docker
+  RAILS_LOG_TO_STDOUT: "true"
+  # Signs sessions and cookies; the same in both roles. Chatwoot wants it alphanumeric.
+  SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+  # Encrypts two-factor secrets and other sensitive columns; with all three set, Chatwoot offers
+  # two-factor sign-in. Never change them once set, or what they encrypted cannot be read.
+  ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY: ${ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY}
+  ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY: ${ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY}
+  ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT: ${ACTIVE_RECORD_ENCRYPTION_SALT_SECRET}
+  # The address in emails, widget scripts and webhooks.
+  FRONTEND_URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+  # Only invited agents get in. Chatwoot keeps this in its installation settings, so
+  # /super_admin → Settings changes it afterwards.
+  ENABLE_ACCOUNT_SIGNUP: "false"
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_USERNAME: chatwoot
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  POSTGRES_DATABASE: chatwoot
+  REDIS_URL: redis://redis:6379
+  # Attachments, avatars and help center images. Chatwoot uploads them itself and links to them
+  # with signed URLs: on Servera the bucket's public endpoint, key, name and region, addressed by
+  # path as Garage needs.
+  ACTIVE_STORAGE_SERVICE: s3_compatible
+  STORAGE_ENDPOINT: http://minio:9000
+  STORAGE_BUCKET_NAME: chatwoot-files
+  STORAGE_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-chatwoot-files}
+  STORAGE_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+  STORAGE_REGION: us-east-1
+  STORAGE_FORCE_PATH_STYLE: "true"
+
+services:
+  chatwoot:
+    image: chatwoot/chatwoot:v4.21.0
+    x-servera: { name: Chatwoot }
+    ports: ["3000:3000"]
+    environment:
+      <<: *chatwoot
+      # Read by the admin setup below, not by Chatwoot.
+      CHATWOOT_ADMIN_EMAIL: ${CHATWOOT_ADMIN_EMAIL:-admin@example.com}
+      CHATWOOT_ADMIN_PASSWORD: ${CHATWOOT_ADMIN_PASSWORD}
+      CHATWOOT_ADMIN_NAME: ${CHATWOOT_ADMIN_NAME:-Admin}
+      CHATWOOT_ACCOUNT_NAME: ${CHATWOOT_ACCOUNT_NAME:-Support}
+    # Sets Chatwoot up before it serves; only this service does, so Sidekiq waits for it. It waits
+    # for Postgres and Redis, then creates or migrates the database. While Chatwoot has no super
+    # admin, it makes CHATWOOT_ADMIN_EMAIL one with CHATWOOT_ADMIN_PASSWORD and an account named
+    # CHATWOOT_ACCOUNT_NAME it administers, as the onboarding page would, and closes that page. The
+    # generated password has no symbol, which Chatwoot asks of passwords people choose, so only that
+    # rule is skipped. If any of this fails, the server does not start. Afterwards it changes
+    # nothing, so change the password in Chatwoot, not in the variables.
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        tries=0
+        until pg_isready -q -h "$$POSTGRES_HOST" -p "$$POSTGRES_PORT" && ruby -ruri -rsocket -e 'u = URI(ENV["REDIS_URL"]); TCPSocket.new(u.host, u.port || 6379).close' 2>/dev/null; do
+          tries=$$((tries + 1))
+          if [ "$$tries" -ge 60 ]; then echo "Postgres or Redis did not answer in 5 minutes" >&2; exit 1; fi
+          sleep 5
+        done
+        rm -f /app/tmp/pids/server.pid
+        bundle exec rails db:chatwoot_prepare
+        cat > /tmp/admin-setup.rb <<'RUBY'
+        if SuperAdmin.exists?
+          puts "Admin setup: Chatwoot is set up already"
+        else
+          email = ENV.fetch("CHATWOOT_ADMIN_EMAIL").strip.downcase
+          password = ENV.fetch("CHATWOOT_ADMIN_PASSWORD")
+          ActiveRecord::Base.transaction do
+            account = Account.create!(
+              name: ENV.fetch("CHATWOOT_ACCOUNT_NAME"),
+              custom_attributes: { "onboarding_step" => "account_details" }
+            )
+            user = SuperAdmin.new(
+              name: ENV.fetch("CHATWOOT_ADMIN_NAME"),
+              email: email,
+              password: password,
+              password_confirmation: password
+            )
+            user.skip_confirmation!
+            user.validate
+            errors = user.errors.reject { |e| %i[password password_confirmation].include?(e.attribute) }
+            raise errors.map(&:full_message).join(", ") if errors.any?
+            user.save!(validate: false)
+            AccountUser.create!(account: account, user: user, role: :administrator)
+          end
+          puts "Admin setup: " + email + " is the super admin; sign-up is off"
+        end
+        Redis::Alfred.delete(Redis::Alfred::CHATWOOT_INSTALLATION_ONBOARDING)
+        abort "Chatwoot has no super admin" unless SuperAdmin.exists?
+        RUBY
+        bundle exec rails runner /tmp/admin-setup.rb
+        rm -f /tmp/admin-setup.rb
+        exec bundle exec rails server -p 3000 -b 0.0.0.0
+    depends_on: [postgres, redis, minio]
+
+  # Runs Chatwoot's background jobs: email, webhooks, channel syncs, reports. It waits until the
+  # web service has set the database up, then starts.
+  sidekiq:
+    image: chatwoot/chatwoot:v4.21.0
+    x-servera: { name: Sidekiq }
+    restart: on-failure
+    environment:
+      <<: *chatwoot
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        export PGPASSWORD="$$POSTGRES_PASSWORD"
+        tries=0
+        until [ "$$(psql -h "$$POSTGRES_HOST" -p "$$POSTGRES_PORT" -U "$$POSTGRES_USERNAME" -d "$$POSTGRES_DATABASE" -tAc "SELECT 1 FROM users WHERE type = 'SuperAdmin' LIMIT 1" 2>/dev/null)" = 1 ]; do
+          tries=$$((tries + 1))
+          if [ "$$tries" -ge 120 ]; then echo "Chatwoot was not set up in 10 minutes" >&2; exit 1; fi
+          sleep 5
+        done
+        exec bundle exec sidekiq -C config/sidekiq.yml
+    depends_on: [postgres, redis, minio]
+
+  # The S3 server Chatwoot keeps its files in, for `docker compose up`. On Servera it becomes a
+  # bucket, and Chatwoot gets the bucket's endpoint, key, name and region instead. Silo is a
+  # maintained fork of MinIO, whose images are no longer published.
+  minio:
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    x-servera: { name: Files }
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-chatwoot-files}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio:/data
+
+  # Postgres 18 with pgvector, which Chatwoot's schema needs for its AI features. On Servera it is
+  # a managed Postgres 18, whose image has pgvector too.
+  postgres:
+    image: pgvector/pgvector:pg18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: chatwoot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: chatwoot
+    volumes:
+      - postgres:/var/lib/postgresql
+
+  redis:
+    image: valkey/valkey:9
+    x-servera: { name: Redis }
+
+volumes:
+  minio:
+  postgres:

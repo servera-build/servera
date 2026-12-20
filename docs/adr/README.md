@@ -93,6 +93,7 @@ record supersedes an earlier one.
 | [0085](0085-servers-without-a-public-address.md) | Servers without a public address | Accepted |
 | [0086](0086-an-installation-with-no-public-server.md) | An installation with no public server: Cloudflare Tunnel | Accepted |
 | [0087](0087-seeding-previews-from-a-chosen-backup.md) | Starting previews' databases from a chosen backup | Accepted |
+| [0088](0088-a-mac-as-a-server-in-one-click.md) | A Mac as a server, in one click | Accepted |
 
 ## Template
 

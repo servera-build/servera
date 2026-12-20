@@ -1,0 +1,155 @@
+# LibreChat with its MongoDB, Meilisearch and an S3 bucket. A Servera template (templates/README.md);
+# `docker compose up` runs it too. Sign-up is off, and the container makes the first account itself
+# before it serves: the first sign-in is LIBRECHAT_ADMIN_EMAIL with the generated
+# LIBRECHAT_ADMIN_PASSWORD, and that account is LibreChat's admin. Add people in the service's shell
+# (`servera ssh -s LibreChat`, then `cd /app && npm run create-user`), or turn sign-up on for a
+# while with ALLOW_REGISTRATION=true.
+#
+# OpenAI, Anthropic and Google are on with each person's own key, entered in the model picker. For
+# one key for everyone, put it in OPENAI_API_KEY, ANTHROPIC_API_KEY or GOOGLE_KEY instead of
+# user_provided. Left out of LibreChat's own deployment: the nginx client (the API serves the app),
+# the admin panel, and RAG (rag_api with a pgvector Postgres), which chat with files can do without.
+x-servera:
+  name: LibreChat
+  description: A ChatGPT-style chat for OpenAI, Anthropic, Google and many more providers at once, with agents, file chat, search and multi-user accounts, on MongoDB and Meilisearch; files live in a bucket on the control plane's disk. Plan on about 1 GB of memory.
+  category: AI
+  website: https://www.librechat.ai
+  license: MIT
+  icon: { full: true }
+
+services:
+  librechat:
+    image: registry.librechat.ai/librechat-ai/librechat:v0.8.9
+    x-servera: { name: LibreChat }
+    ports: ["3080:3080"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3080"
+      NODE_ENV: production
+      DOMAIN_CLIENT: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      DOMAIN_SERVER: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      MONGO_URI: mongodb://librechat:${MONGO_INITDB_ROOT_PASSWORD}@mongodb:27017/LibreChat?authSource=admin
+      # Search over past conversations.
+      SEARCH: "true"
+      MEILI_HOST: http://meilisearch:7700
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      MEILI_NO_ANALYTICS: "true"
+      # Encrypt the keys people save (CREDS_*) and sign sessions (JWT_*). LibreChat wants CREDS_KEY
+      # as 64 and CREDS_IV as 32 hexadecimal characters, so the start command below turns the
+      # generated values into those; they must never change after the first deploy, or LibreChat
+      # cannot read the keys people saved.
+      CREDS_KEY: ${CREDS_KEY}
+      CREDS_IV_SECRET: ${CREDS_IV_SECRET}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      # Only the account made below can sign in until you turn sign-up on.
+      ALLOW_REGISTRATION: "false"
+      ALLOW_SOCIAL_REGISTRATION: "false"
+      ALLOW_SOCIAL_LOGIN: "false"
+      # Resetting a password sends an email, which needs EMAIL_* set up.
+      ALLOW_PASSWORD_RESET: "false"
+      # Each person enters their own key; put a key here for one key for everyone.
+      OPENAI_API_KEY: user_provided
+      ANTHROPIC_API_KEY: user_provided
+      GOOGLE_KEY: user_provided
+      # The start command writes librechat.yaml here, with files kept in the bucket. Point it at
+      # the URL of a librechat.yaml of your own (keeping fileStrategy: s3) to configure more.
+      CONFIG_PATH: /app/librechat.yaml
+      # Files (uploads, generated images, avatars) go to S3: on Servera the bucket's endpoint, key,
+      # name and region. People's browsers load images from the bucket with signed URLs.
+      AWS_ENDPOINT_URL: http://minio:9000
+      AWS_BUCKET_NAME: librechat-files
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-librechat-files}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      AWS_REGION: us-east-1
+      AWS_FORCE_PATH_STYLE: "true"
+      # Scheduled chats need a shared Redis when LibreChat runs as several replicas; this one runs as
+      # one, which LibreChat wants said before it arms its scheduler.
+      SCHEDULES_SINGLE_PROCESS: "true"
+      # Logs go to the container's output only, not to files that grow in it.
+      LOG_TO_FILE: "false"
+      # Read by the admin setup below, not by LibreChat.
+      LIBRECHAT_ADMIN_EMAIL: ${LIBRECHAT_ADMIN_EMAIL:-admin@example.com}
+      LIBRECHAT_ADMIN_PASSWORD: ${LIBRECHAT_ADMIN_PASSWORD}
+      LIBRECHAT_ADMIN_NAME: ${LIBRECHAT_ADMIN_NAME:-Admin}
+    # Waits for MongoDB, writes librechat.yaml, then starts LibreChat as its image does. While
+    # LibreChat has no account it makes LIBRECHAT_ADMIN_EMAIL with LIBRECHAT_ADMIN_PASSWORD using
+    # LibreChat's own create-user script; the first account is the admin. Once there is an account it
+    # changes nothing, so change the password in LibreChat afterwards, not in the variables. The
+    # script runs with node, not `npm run create-user`, which would print the password in the logs.
+    command:
+      - bash
+      - -c
+      - |
+        set -eu
+        tries=0
+        until (exec 3<>/dev/tcp/mongodb/27017) 2>/dev/null; do
+          tries=$$((tries + 1))
+          if [ "$$tries" -ge 60 ]; then echo "MongoDB did not answer in 5 minutes" >&2; exit 1; fi
+          sleep 5
+        done
+        # Keeps a value that is hex of the right length already, as from an earlier LibreChat.
+        hex() {
+          if printf '%s' "$$1" | grep -Eq "^[0-9a-fA-F]{$$2}$$"; then printf '%s' "$$1"
+          else printf '%s' "$$1" | sha256sum | cut -c1-"$$2"; fi
+        }
+        CREDS_KEY=$$(hex "$$CREDS_KEY" 64)
+        CREDS_IV=$$(hex "$$CREDS_IV_SECRET" 32)
+        export CREDS_KEY CREDS_IV
+        printf '%s\n' 'version: 1.3.19' 'cache: true' 'fileStrategy: s3' > /app/librechat.yaml
+        cd /app
+        users=$$(node -e '
+          const mongoose = require("mongoose");
+          mongoose.connect(process.env.MONGO_URI)
+            .then(async () => {
+              console.log(await mongoose.connection.db.collection("users").countDocuments());
+              await mongoose.disconnect();
+            })
+            .catch((e) => { console.error(e.message); process.exit(1); });
+        ')
+        if [ "$$users" = 0 ]; then
+          email=$$LIBRECHAT_ADMIN_EMAIL
+          node config/create-user.js "$$email" "$$LIBRECHAT_ADMIN_NAME" "$${email%%@*}" \
+            "$$LIBRECHAT_ADMIN_PASSWORD" --email-verified=true
+          echo "Admin setup: $$email is the admin; sign-up is off"
+        fi
+        exec node api/server/index.js
+    depends_on: [mongodb, meilisearch, minio]
+
+  # Search over conversations, the same image as the Meilisearch template, on its own volume.
+  meilisearch:
+    image: getmeili/meilisearch:v1.60.1
+    x-servera: { name: Meilisearch }
+    environment:
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meilisearch:/meili_data
+
+  # The S3 server LibreChat keeps its files in, for `docker compose up`. On Servera it becomes a
+  # bucket, and LibreChat gets the bucket's endpoint, key, name and region instead. Silo is a
+  # maintained fork of MinIO, whose images are no longer published.
+  minio:
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    x-servera: { name: Files }
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-librechat-files}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio:/data
+
+  mongodb:
+    image: mongo:8
+    x-servera: { name: MongoDB }
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: librechat
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+    volumes:
+      - mongodb:/data/db
+
+volumes:
+  meilisearch:
+  minio:
+  mongodb:

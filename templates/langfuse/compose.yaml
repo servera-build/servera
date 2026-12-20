@@ -1,0 +1,170 @@
+# Langfuse with its worker, ClickHouse, Postgres, Redis and an S3 bucket. A Servera template
+# (templates/README.md); `docker compose up` runs it too. Langfuse makes its first organisation,
+# project and user itself at each start (its headless initialisation), so no sign-up page waits for
+# a stranger: the first sign-in is LANGFUSE_INIT_USER_EMAIL with the generated
+# LANGFUSE_INIT_USER_PASSWORD, as owner of the organisation, and sign-up is off. The project's API
+# keys are ready too: pk-lf- and sk-lf- followed by the generated LANGFUSE_PUBLIC_KEY and
+# LANGFUSE_SECRET_KEY (the langfuse service's LANGFUSE_INIT_PROJECT_PUBLIC_KEY and
+# LANGFUSE_INIT_PROJECT_SECRET_KEY hold the whole keys), for the SDKs' LANGFUSE_PUBLIC_KEY,
+# LANGFUSE_SECRET_KEY and LANGFUSE_BASE_URL (https://<the domain>); they send traces over
+# OpenTelemetry, which Langfuse 4 takes in.
+#
+# Left out of Langfuse's own Compose file: the optional AI gateway.
+x-servera:
+  name: Langfuse
+  description: LLM observability for the AI apps you run, with traces, evaluations, prompt management and costs, on ClickHouse, Postgres and Redis; wants 16 GB of memory, and its files live in a bucket on the control plane's disk.
+  category: AI
+  website: https://langfuse.com
+  license: MIT
+  icon: { full: true }
+
+# What the web app and the worker share: one Langfuse configuration in two roles.
+x-langfuse: &langfuse
+  DATABASE_URL: postgresql://langfuse:${POSTGRES_PASSWORD}@postgres:5432/langfuse
+  # Hashes the API keys; the same in both roles, and never changed after the first deploy.
+  SALT: ${LANGFUSE_SALT_SECRET}
+  # Read by the start commands below, which turn it into ENCRYPTION_KEY (see there).
+  LANGFUSE_ENCRYPTION_SECRET: ${LANGFUSE_ENCRYPTION_SECRET}
+  TELEMETRY_ENABLED: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: langfuse
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_CONNECTION_STRING: redis://redis:6379
+  # Events, media and batch exports, in one bucket under three prefixes: on Servera the bucket's
+  # endpoint, key, name and region. Media is uploaded from the browser to presigned URLs, so its
+  # endpoint is the bucket's public one; Langfuse addresses the bucket by path, as Garage needs.
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-langfuse-files}
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-langfuse-files}
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_BATCH_EXPORT_ENABLED: "true"
+  LANGFUSE_S3_BATCH_EXPORT_BUCKET: langfuse
+  LANGFUSE_S3_BATCH_EXPORT_PREFIX: exports/
+  LANGFUSE_S3_BATCH_EXPORT_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_BATCH_EXPORT_EXTERNAL_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_BATCH_EXPORT_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-langfuse-files}
+  LANGFUSE_S3_BATCH_EXPORT_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+  LANGFUSE_S3_BATCH_EXPORT_REGION: us-east-1
+  LANGFUSE_S3_BATCH_EXPORT_FORCE_PATH_STYLE: "true"
+
+services:
+  # The web app and API. Its image migrates Postgres and ClickHouse before it serves.
+  langfuse:
+    image: docker.langfuse.com/langfuse/langfuse:4
+    x-servera: { name: Langfuse }
+    ports: ["3000:3000"]
+    environment:
+      <<: *langfuse
+      NEXTAUTH_URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      # Only the user below, and the people an owner invites, can sign in.
+      AUTH_DISABLE_SIGNUP: "true"
+      # The headless initialisation, at each start: it creates what is missing and changes nothing
+      # that exists, so change the user's password in Langfuse, not in the variables.
+      LANGFUSE_INIT_ORG_ID: ${LANGFUSE_INIT_ORG_ID:-default-org}
+      LANGFUSE_INIT_ORG_NAME: ${LANGFUSE_INIT_ORG_NAME:-My Organization}
+      LANGFUSE_INIT_PROJECT_ID: ${LANGFUSE_INIT_PROJECT_ID:-default-project}
+      LANGFUSE_INIT_PROJECT_NAME: ${LANGFUSE_INIT_PROJECT_NAME:-My Project}
+      # Langfuse's keys start with pk-lf- and sk-lf-, so each key is its prefix and the 32
+      # characters generated for the template.
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-${LANGFUSE_PUBLIC_KEY}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-${LANGFUSE_SECRET_KEY}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-admin@example.com}
+      LANGFUSE_INIT_USER_NAME: ${LANGFUSE_INIT_USER_NAME:-Admin}
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD}
+    # Langfuse wants ENCRYPTION_KEY as 64 hex characters (it encrypts the LLM providers' keys kept
+    # for the playground and evaluations), and a generated secret is 32 letters and digits; so the
+    # key is the SHA-256 of LANGFUSE_ENCRYPTION_SECRET, the same in both roles and at every start.
+    # The image's entrypoint still runs first and migrates; this starts the server as it does.
+    command:
+      - sh
+      - -c
+      - |
+        ENCRYPTION_KEY=$$(node -e 'process.stdout.write(require("node:crypto").createHash("sha256").update(process.env.LANGFUSE_ENCRYPTION_SECRET).digest("hex"))')
+        export ENCRYPTION_KEY
+        exec node ./web/server.js
+    depends_on: [postgres, redis, clickhouse, minio]
+
+  # Processes the events the API takes in and writes them to ClickHouse, and runs evaluations and
+  # exports. Without a domain of its own it has no NEXTAUTH_URL: set it to the web app's URL to
+  # have the links in its emails and Slack messages, once email is set up (SMTP_CONNECTION_URL and
+  # EMAIL_FROM_ADDRESS on both services).
+  worker:
+    image: docker.langfuse.com/langfuse/langfuse-worker:4
+    x-servera: { name: Worker }
+    expose: ["3030"]
+    environment:
+      <<: *langfuse
+    command:
+      - sh
+      - -c
+      - |
+        ENCRYPTION_KEY=$$(node -e 'process.stdout.write(require("node:crypto").createHash("sha256").update(process.env.LANGFUSE_ENCRYPTION_SECRET).digest("hex"))')
+        export ENCRYPTION_KEY
+        exec node worker/dist/index.js
+    depends_on: [postgres, redis, clickhouse, minio]
+
+  # Where the traces, observations and scores live. Pinned to the release Langfuse's own Compose
+  # file uses. ClickHouse raises its own open-files limit at start, so the server's defaults do.
+  # It logs to its output at warning level rather than to files that grow on its volume.
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.3.62.3
+    x-servera: { name: ClickHouse }
+    expose: ["8123", "9000"]
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+    command:
+      - bash
+      - -c
+      - |
+        printf '%s\n' '<clickhouse><logger><level>warning</level><console>1</console><log remove="1"/><errorlog remove="1"/></logger></clickhouse>' \
+          > /etc/clickhouse-server/config.d/servera-logs.xml
+        exec /entrypoint.sh
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+
+  # The S3 server Langfuse keeps its files in, for `docker compose up`. On Servera it becomes a
+  # bucket, and Langfuse gets the bucket's endpoint, key, name and region instead. Silo is a
+  # maintained fork of MinIO, whose images are no longer published.
+  minio:
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    x-servera: { name: Files }
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-langfuse-files}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio:/data
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: langfuse
+    volumes:
+      - postgres:/var/lib/postgresql
+
+  redis:
+    image: valkey/valkey:9
+    x-servera: { name: Redis }
+
+volumes:
+  clickhouse:
+  minio:
+  postgres:

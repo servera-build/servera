@@ -167,6 +167,12 @@ belong to their owners and only name the app a template deploys.
 | LightRAG | its logo from [HKUDS/LightRAG](https://github.com/HKUDS/LightRAG/blob/main/lightrag_webui/src/assets/logo.svg) (MIT), drawn as it is |
 | LocalAI | a generic processor mark, Lucide's [cpu](https://lucide.dev/icons/cpu) (ISC): LocalAI's own mark is not licensed for use as an app icon |
 | changedetection.io | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/changedetection.svg) (Apache-2.0), drawn as a one-colour mark |
+| Apache Superset | Simple Icons 16.40.0; the mark itself is Apache Superset's, under the [ASF's trademark policy](https://www.apache.org/foundation/marks/) |
+| Outline | Simple Icons 16.40.0 |
+| Chatwoot | Simple Icons 16.40.0 |
+| LibreChat | its logo from [danny-avila/LibreChat](https://github.com/danny-avila/LibreChat/blob/main/client/public/assets/logo.svg) (MIT), drawn as it is without its hidden layers |
+| Langfuse | its logo from [langfuse/langfuse](https://github.com/langfuse/langfuse/blob/main/web/public/icon.svg) (MIT), drawn as it is |
+| Penpot | Simple Icons 16.40.0 |
 
 ## Adding a template
 

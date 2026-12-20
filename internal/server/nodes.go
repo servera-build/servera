@@ -125,6 +125,11 @@ func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
 func (s *Server) joinCommand(n Node, token string) string {
 	url := s.publicURL()
 	cmd := fmt.Sprintf("curl -fsSL %s/install.sh -o install.sh && sudo bash install.sh --join %s --node-token %s", url, url, token)
+	// The installer pulls `latest` unless told a version, and `latest` names only a stable release:
+	// a server joins with the installation's own version.
+	if releaseCheckable(s.cfg.Version) {
+		cmd += " --version v" + strings.TrimPrefix(s.cfg.Version, "v")
+	}
 	if !n.Public {
 		cmd += " --no-public-address"
 	}

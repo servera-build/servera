@@ -6,12 +6,46 @@ distribution is Ubuntu 24.04 or 26.04, and in a virtual machine otherwise.
 
 | Your computer | How | Checked |
 | --- | --- | --- |
+| Mac, as a server of an installation | One click in Servera for Mac, see below | Apple Silicon, against a development installation |
 | Mac (Apple Silicon or Intel) | An Ubuntu VM with [Lima](https://lima-vm.io) or [Multipass](https://canonical.com/multipass) | Lima on Apple Silicon, see below |
 | Windows 10/11 | An Ubuntu VM with Multipass or Hyper-V | Not yet |
 | Linux, Ubuntu 24.04 or 26.04 | Directly, as on a server ([installation](installation.md)) | Yes (it is the server platform) |
 | Other Linux distributions | An Ubuntu VM (Multipass, or your distribution's virtualization) | Not yet |
 
+## A Mac, in one click
+
+Servera for Mac makes the Mac you use it on a server of an installation you administer: its CPUs,
+memory and disk run services, and they answer on the installation's domains through its public
+servers. Nothing to install or type.
+
+1. In Servera for Mac, open **Servers**. Under **This Mac**, click **Use This Mac**.
+2. Choose how much of the Mac the server may take: CPUs, memory and disk (the disk fills only as it
+   is used). Leave **Keep this Mac awake while it serves** on unless it is a laptop you carry.
+3. Click **Use This Mac**. The first time, macOS lists **Servera** under Login Items: its helper,
+   Servera Host, runs the server and starts it when you log in. If macOS asks you to allow it, the
+   section says so and opens Login Items.
+
+The first setup downloads Ubuntu and takes a few minutes; the section shows each step. The Mac then
+appears in the list of servers, **behind a router**: it takes no traffic from the internet itself,
+and it runs only what you move to it (a service's **Settings → Server**). Its services stay on it,
+and wait for it while it is off.
+
+- **Stop** shuts its VM down and **Start** brings it back; **Remove** takes it out of the
+  installation and deletes the VM. A server that still runs services or holds volumes cannot be
+  removed: move them away first.
+- It needs an installation with at least one server with a public address, which takes the traffic
+  ([multi-node guide](multi-node.md#a-machine-behind-a-router)). An installation that runs through a
+  Cloudflare Tunnel is one server, so it cannot take this Mac.
+- The VM has no access to the Mac's GPU. A service that needs a local model can reach one running on
+  macOS itself at `host.lima.internal`.
+- Everything the server stores is in Servera Host's container
+  (`~/Library/Containers/build.servera.vm`), and **Remove** deletes it.
+
+How it works, and why: [ADR 0088](../adr/0088-a-mac-as-a-server-in-one-click.md).
+
 ## A Mac, with Lima
+
+To run a whole installation on a Mac, or without the app:
 
 Lima installs without an administrator password (`brew install lima`) and runs Ubuntu with Apple's
 own virtualization. Multipass works the same way once installed, but its installer asks for one.

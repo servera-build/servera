@@ -1,0 +1,199 @@
+# Outline with its Postgres, Redis and an S3 bucket. A Servera template (templates/README.md);
+# `docker compose up` runs it too. Outline has no passwords: people sign in through an OpenID Connect
+# provider (OIDC_* below; the Pocket ID and Keycloak templates make one) or with a link emailed over
+# SMTP (SMTP_* below). Both are empty at first, so nobody can sign in until you fill one in and
+# redeploy. While Outline has no workspace, its page offers to create one, with its admin, to anyone,
+# so the container creates the workspace itself before it serves: OUTLINE_ADMIN_EMAIL is its admin.
+# Set it to the email your provider gives you (marked verified there) before you sign in: the first
+# sign-in with that email is the admin. Others who sign in through the provider join as members.
+x-servera:
+  name: Outline
+  description: Team wiki and knowledge base with real-time collaborative editing, signing in through your OpenID Connect provider or emailed links, on Postgres and Redis; files live in a bucket on the control plane's disk.
+  category: Productivity
+  website: https://www.getoutline.com
+  license: BSL-1.1
+  icon: { color: "var(--fg)" }
+
+services:
+  outline:
+    image: outlinewiki/outline:1.13
+    x-servera: { name: Outline }
+    ports: ["3000:3000"]
+    environment:
+      URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+      SECRET_KEY: ${SECRET_KEY}
+      UTILS_SECRET: ${UTILS_SECRET}
+      DATABASE_URL: postgres://outline:${POSTGRES_PASSWORD}@postgres:5432/outline
+      PGSSLMODE: disable
+      REDIS_URL: redis://redis:6379
+      # TLS ends at Servera's proxy, which sends the X-Forwarded-* headers Outline trusts.
+      FORCE_HTTPS: "false"
+      # Servera offers Outline's updates; this only stops it reporting to its maintainers.
+      TELEMETRY: "false"
+      # Uploads go from the browser straight to S3 with presigned POSTs: on Servera the bucket's
+      # public endpoint, key, name and region. Outline addresses the bucket by path.
+      FILE_STORAGE: s3
+      AWS_S3_UPLOAD_BUCKET_URL: http://minio:9000
+      AWS_S3_UPLOAD_BUCKET_NAME: outline-files
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-outline-files}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      AWS_REGION: us-east-1
+      AWS_S3_FORCE_PATH_STYLE: "true"
+      AWS_S3_ACL: private
+      FILE_STORAGE_UPLOAD_MAX_SIZE: "262144000"
+      # Sign-in through an OpenID Connect provider, off while these are empty. Make a client in the
+      # provider with the callback URL https://<this domain>/auth/oidc.callback, paste its ID and
+      # secret here, and its issuer (Pocket ID: its domain's URL; Keycloak:
+      # https://<domain>/realms/<realm>); Outline finds the rest from the issuer's discovery document.
+      OIDC_CLIENT_ID: ""
+      OIDC_CLIENT_SECRET: ""
+      OIDC_ISSUER_URL: ""
+      # The sign-in button's label.
+      OIDC_DISPLAY_NAME: OpenID Connect
+      # Sign-in with an emailed link, and notification emails, off while SMTP_HOST is empty. An
+      # emailed link signs in people Outline knows only (the admin, people invited), and
+      # SMTP_SECURE "false" is for port 587 (STARTTLS).
+      SMTP_HOST: ""
+      SMTP_PORT: "465"
+      SMTP_SECURE: "true"
+      SMTP_USERNAME: ""
+      SMTP_PASSWORD: ""
+      SMTP_FROM_EMAIL: ""
+      # Read by the workspace setup below, not by Outline.
+      OUTLINE_ADMIN_EMAIL: ${OUTLINE_ADMIN_EMAIL:-admin@example.com}
+      OUTLINE_ADMIN_NAME: ${OUTLINE_ADMIN_NAME:-Admin}
+      OUTLINE_WORKSPACE_NAME: ${OUTLINE_WORKSPACE_NAME:-Wiki}
+    # Sets Outline up before it serves, then starts it as its image does. While Outline has no
+    # workspace (the first start), it runs Outline on a port no domain reaches, which migrates the
+    # database, and creates the workspace with OUTLINE_ADMIN_EMAIL as its admin through Outline's own
+    # setup call; then that call refuses everyone. Until the admin first signs in, and while nobody
+    # else has joined, each start sets the admin's email to OUTLINE_ADMIN_EMAIL, so it can be
+    # changed in the variables; afterwards change it in Outline.
+    command:
+      - bash
+      - -c
+      - |
+        set -eu
+        # Outline wants SECRET_KEY as 64 hex characters, so the 32 generated ones are given in their
+        # hex form, the same on every start. A value that is 64 characters already is passed as it is.
+        if [ "$${#SECRET_KEY}" -eq 32 ]; then
+          SECRET_KEY=$$(node -e 'process.stdout.write(Buffer.from(process.env.SECRET_KEY, "utf8").toString("hex"))')
+          export SECRET_KEY
+        fi
+        node - <<'SETUP'
+        const { spawn } = require("node:child_process");
+        const { Client } = require("pg");
+        const env = process.env;
+        const email = env.OUTLINE_ADMIN_EMAIL.trim().toLowerCase();
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        async function query(sql, args) {
+          const c = new Client({ connectionString: env.DATABASE_URL });
+          await c.connect();
+          try {
+            return await c.query(sql, args);
+          } finally {
+            await c.end();
+          }
+        }
+        async function workspaces() {
+          try {
+            return (await query("SELECT count(*)::int AS n FROM teams")).rows[0].n;
+          } catch (e) {
+            if (e.code === "42P01") return 0; // no tables before the first migration
+            throw e;
+          }
+        }
+        (async () => {
+          let n;
+          for (let i = 0; ; i++) {
+            try {
+              n = await workspaces();
+              break;
+            } catch (e) {
+              if (i >= 60) throw new Error("Postgres did not answer in 5 minutes: " + e.message);
+              await sleep(5000);
+            }
+          }
+          if (n === 0) {
+            const app = spawn(process.execPath, ["build/server/index.js"], {
+              env: { ...env, PORT: "3001" },
+              stdio: "inherit",
+            });
+            const exited = new Promise((r) => app.on("exit", r));
+            const base = "http://127.0.0.1:3001";
+            for (let i = 0; ; i++) {
+              try {
+                if ((await fetch(base + "/_health")).ok) break;
+              } catch {}
+              if (i >= 120) throw new Error("Outline did not answer within 10 minutes");
+              await sleep(5000);
+            }
+            const res = await fetch(base + "/api/installation.create", {
+              method: "POST",
+              redirect: "manual",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                teamName: env.OUTLINE_WORKSPACE_NAME,
+                userName: env.OUTLINE_ADMIN_NAME,
+                userEmail: email,
+              }),
+            });
+            const body = await res.text();
+            app.kill("SIGTERM");
+            await exited;
+            if ((await workspaces()) === 0) {
+              throw new Error("Outline answered " + res.status + ": " + body.slice(0, 500));
+            }
+            // The setup call signs its caller in; nobody kept that session, so the admin counts as
+            // invited until they first sign in.
+            await query(
+              'UPDATE users SET "lastActiveAt" = NULL, "lastActiveIp" = NULL, "lastSignedInAt" = NULL, "lastSignedInIp" = NULL'
+            );
+            console.log("Workspace setup: " + email + " is the admin of " + env.OUTLINE_WORKSPACE_NAME);
+          }
+          const moved = await query(
+            'UPDATE users SET email = $$1, "updatedAt" = now() WHERE role = $$2 AND "lastSignedInAt" IS NULL' +
+              ' AND "deletedAt" IS NULL AND email <> $$1' +
+              ' AND (SELECT count(*) FROM users) = 1' +
+              ' AND NOT EXISTS (SELECT 1 FROM user_authentications a WHERE a."userId" = users.id)',
+            [email, "admin"]
+          );
+          if (moved.rowCount > 0) console.log("Workspace setup: the admin's email is now " + email);
+        })().catch((e) => {
+          console.error("Workspace setup failed: " + e.message);
+          process.exit(1);
+        });
+        SETUP
+        exec node build/server/index.js
+    depends_on: [postgres, redis, minio]
+
+  # The S3 server Outline keeps its files in, for `docker compose up`. On Servera it becomes a
+  # bucket, and Outline gets the bucket's endpoint, key, name and region instead. Silo is a
+  # maintained fork of MinIO, whose images are no longer published.
+  minio:
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    x-servera: { name: Files }
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-outline-files}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio:/data
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: outline
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: outline
+    volumes:
+      - postgres:/var/lib/postgresql
+
+  redis:
+    image: valkey/valkey:9
+    x-servera: { name: Redis }
+
+volumes:
+  minio:
+  postgres:

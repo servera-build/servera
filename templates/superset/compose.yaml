@@ -1,0 +1,121 @@
+# Apache Superset with its Postgres (its own data, not the data it analyses) and Valkey for its
+# caches. A Servera template (templates/README.md); `docker compose up` runs it too. The container
+# sets Superset up before it serves: while Superset has no user yet it creates the admin, so the
+# first sign-in is admin (SUPERSET_ADMIN_USERNAME) with the generated SUPERSET_ADMIN_PASSWORD, and
+# no page waits for whoever finds the domain first. Sign-up is off: add people in Settings → List
+# Users. The first start migrates the database for a minute or two.
+#
+# Left out of Superset's own Compose file: the Celery worker and beat, which only alerts and reports,
+# thumbnails and asynchronous SQL Lab queries need; queries run in the web server instead.
+x-servera:
+  name: Apache Superset
+  description: "Business intelligence: dashboards, charts and SQL exploration over your databases, on Postgres and Valkey. Needs about 1 GB of memory."
+  category: Analytics
+  website: https://superset.apache.org
+  license: Apache-2.0
+  icon: { color: "#20a6c9" }
+
+services:
+  superset:
+    image: apache/superset:6.1.0
+    x-servera: { name: Superset }
+    ports: ["8088:8088"]
+    environment:
+      # Read by superset_config.py, which the command below writes from them.
+      DATABASE_URL: postgresql://superset:${POSTGRES_PASSWORD}@postgres:5432/superset
+      REDIS_URL: redis://redis:6379
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
+      SUPERSET_CONFIG_PATH: /tmp/superset_config.py
+      # The image ships without database drivers. The command installs the Postgres one; for other
+      # databases Superset analyses, add a variable SUPERSET_EXTRA_PACKAGES with pip requirements
+      # separated by spaces (`pymysql clickhouse-connect`) and redeploy.
+      # Read by the admin setup below, not by Superset.
+      SUPERSET_ADMIN_USERNAME: ${SUPERSET_ADMIN_USERNAME:-admin}
+      SUPERSET_ADMIN_EMAIL: ${SUPERSET_ADMIN_EMAIL:-admin@example.com}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
+    # Superset's configuration is a Python file, which a template cannot mount, so the command writes
+    # it from the variables above. It installs the Postgres driver (the image has none) into the
+    # volume, once per Python version and set of packages, migrates the database, creates the admin
+    # while Superset has no user (afterwards it changes nothing, so change the password in Superset,
+    # not in the variables), sets up roles and permissions, and starts the image's own server.
+    command:
+      - bash
+      - -c
+      - |
+        set -eu
+        cat > "$$SUPERSET_CONFIG_PATH" <<'CONFIG'
+        # Written by the container's command at each start; set the variables instead.
+        import os
+
+        SECRET_KEY = os.environ["SUPERSET_SECRET_KEY"]
+        SQLALCHEMY_DATABASE_URI = os.environ["DATABASE_URL"]
+        REDIS_URL = os.environ["REDIS_URL"]
+
+        # Servera's proxy terminates HTTPS and passes the request's scheme and host on.
+        ENABLE_PROXY_FIX = True
+        PROXY_FIX_CONFIG = {"x_for": 1, "x_proto": 1, "x_host": 1, "x_port": 0, "x_prefix": 1}
+
+        # Only the admin adds people.
+        AUTH_USER_REGISTRATION = False
+
+        # Superset's cache and its query results' cache in Valkey; dashboard filter state and
+        # explore forms stay in Postgres, as by default, so they survive a flushed cache.
+        CACHE_CONFIG = {
+            "CACHE_TYPE": "RedisCache",
+            "CACHE_DEFAULT_TIMEOUT": 86400,
+            "CACHE_KEY_PREFIX": "superset_",
+            "CACHE_REDIS_URL": REDIS_URL,
+        }
+        DATA_CACHE_CONFIG = {**CACHE_CONFIG, "CACHE_KEY_PREFIX": "superset_data_"}
+        # Sign-in attempts are rate limited; count them in Valkey rather than per process.
+        RATELIMIT_STORAGE_URI = REDIS_URL
+        CONFIG
+        wait_for() {
+          tries=0
+          until (exec 3<>/dev/tcp/$$1/$$2) 2>/dev/null; do
+            tries=$$((tries + 1))
+            if [ "$$tries" -ge 60 ]; then echo "$$1 did not answer in 5 minutes" >&2; exit 1; fi
+            sleep 5
+          done
+        }
+        packages="psycopg2-binary==2.9.13 $${SUPERSET_EXTRA_PACKAGES:-}"
+        target="$$SUPERSET_HOME/packages/$$(python -c 'import sys; print("python%d.%d" % sys.version_info[:2])')"
+        if [ "$$(cat "$$target/.requirements" 2>/dev/null)" != "$$packages" ]; then
+          rm -rf "$$target"
+          # Word splitting is wanted: the packages are separated by spaces.
+          uv pip install --quiet --no-cache --python /app/.venv/bin/python --target "$$target" $$packages
+          echo "$$packages" > "$$target/.requirements"
+        fi
+        export PYTHONPATH="$$PYTHONPATH:$$target"
+        wait_for postgres 5432
+        superset db upgrade
+        users=$$(python -c 'import os, psycopg2; c = psycopg2.connect(os.environ["DATABASE_URL"]).cursor(); c.execute("SELECT count(*) FROM ab_user"); print(c.fetchone()[0])')
+        if [ "$$users" = 0 ]; then
+          superset fab create-admin --username "$$SUPERSET_ADMIN_USERNAME" --email "$$SUPERSET_ADMIN_EMAIL" \
+            --password "$$SUPERSET_ADMIN_PASSWORD" --firstname Superset --lastname Admin
+        else
+          echo "Admin setup: Superset has users already"
+        fi
+        superset init
+        exec /app/docker/entrypoints/run-server.sh
+    volumes:
+      - superset:/app/superset_home
+    depends_on: [postgres, redis]
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: superset
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: superset
+    volumes:
+      - postgres:/var/lib/postgresql
+
+  redis:
+    image: valkey/valkey:9
+    x-servera: { name: Valkey }
+
+volumes:
+  superset:
+  postgres:

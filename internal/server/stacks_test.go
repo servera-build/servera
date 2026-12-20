@@ -69,8 +69,13 @@ func TestTemplates(t *testing.T) {
 				continue
 			}
 			if sv.Managed {
+				// A database offered in one version (MongoDB) has no Versions, so the file's tag picks none.
 				tpl, _ := templateByKey(sv.Database)
-				if !slices.Contains(tpl.Versions, sv.Version) {
+				offered := sv.Version == ""
+				if len(tpl.Versions) > 0 {
+					offered = slices.Contains(tpl.Versions, sv.Version)
+				}
+				if !offered {
 					t.Errorf("%s/%s: %s %s is not offered (%v)", st.Key, sv.Name, sv.Database, sv.Version, tpl.Versions)
 				}
 				continue

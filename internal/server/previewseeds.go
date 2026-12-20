@@ -24,9 +24,12 @@ type SeedRun struct {
 	ProjectID     uuid.UUID   `json:"-"`
 	Databases     []SeedState `json:"databases"`
 	// Apps are the services deployed once the databases are seeded, whatever became of the seeds.
-	Apps       []uuid.UUID `json:"apps"`
-	AppsQueued bool        `json:"appsQueued"`
-	FinishedAt *time.Time  `json:"-"`
+	Apps []uuid.UUID `json:"apps"`
+	// HeldAutoDeploy are the apps whose deploy on push is off until the seeds are done, so a push
+	// meanwhile does not deploy them on empty databases.
+	HeldAutoDeploy []uuid.UUID `json:"heldAutoDeploy,omitempty"`
+	AppsQueued     bool        `json:"appsQueued"`
+	FinishedAt     *time.Time  `json:"-"`
 }
 
 // SeedState is what became of one database's seed in a preview.
@@ -238,12 +241,39 @@ func (s *Server) seedDatabase(ctx context.Context, envID uuid.UUID, st SeedState
 	return nil
 }
 
+// holdAutoDeploy turns off deploy on push for the services that wait for the seeds, and returns
+// those it turned off.
+func (s *Server) holdAutoDeploy(ctx context.Context, envID uuid.UUID, later []Service) []uuid.UUID {
+	var held []uuid.UUID
+	for _, sv := range later {
+		inst, err := s.store.GetInstance(ctx, sv.ID, envID)
+		if err != nil || !inst.Config.Source.AutoDeploy {
+			continue
+		}
+		cfg := inst.Config
+		cfg.Source.AutoDeploy = false
+		if err := s.store.UpdateInstanceConfig(ctx, sv.ID, envID, cfg); err == nil {
+			held = append(held, sv.ID)
+		}
+	}
+	return held
+}
+
 // finishSeeds deploys a seeded preview's apps (once), records each seed's result, and updates the
 // pull request's comment.
 func (s *Server) finishSeeds(ctx context.Context, envID uuid.UUID) {
 	r, err := s.store.seedRun(ctx, envID)
 	if err != nil || r.FinishedAt != nil {
 		return
+	}
+	for _, id := range r.HeldAutoDeploy {
+		if inst, err := s.store.GetInstance(ctx, id, envID); err == nil && !inst.Config.Source.AutoDeploy {
+			cfg := inst.Config
+			cfg.Source.AutoDeploy = true
+			if err := s.store.UpdateInstanceConfig(ctx, id, envID, cfg); err != nil {
+				s.log.Warn("previews: deploy on push after seeds", "service", id, "err", err)
+			}
+		}
 	}
 	if !r.AppsQueued {
 		started := map[uuid.UUID]bool{}

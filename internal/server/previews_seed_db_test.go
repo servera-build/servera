@@ -207,3 +207,40 @@ func TestFinishSeedsAuditsInTheWorkspace(t *testing.T) {
 		t.Errorf("run after finishing: %+v", r)
 	}
 }
+
+// While a preview's seeds restore, a push to the pull request must not deploy its apps: their
+// auto-deploy is held and given back when the seeds are done (ADR 0085).
+func TestSeedsHoldAutoDeployUntilDone(t *testing.T) {
+	t.Parallel()
+	f := newSeedFixture(t)
+	ctx := t.Context()
+	f.s.hub = newHub(f.s)
+	inst, err := f.s.store.GetInstance(ctx, f.app.ID, f.other.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := inst.Config
+	cfg.Source.AutoDeploy = true
+	if err := f.s.store.UpdateInstanceConfig(ctx, f.app.ID, f.other.ID, cfg); err != nil {
+		t.Fatal(err)
+	}
+	autoDeploy := func() bool {
+		inst, err := f.s.store.GetInstance(ctx, f.app.ID, f.other.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return inst.Config.Source.AutoDeploy
+	}
+	held := f.s.holdAutoDeploy(ctx, f.other.ID, []Service{f.app, f.db})
+	if len(held) != 1 || held[0] != f.app.ID || autoDeploy() {
+		t.Fatalf("held %v, autoDeploy %v; want the app held and off", held, autoDeploy())
+	}
+	run := SeedRun{EnvironmentID: f.other.ID, ProjectID: f.project.ID, Apps: []uuid.UUID{f.app.ID}, HeldAutoDeploy: held}
+	if err := f.s.store.createSeedRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	f.s.finishSeeds(ctx, f.other.ID)
+	if !autoDeploy() {
+		t.Error("auto-deploy is still off after the seeds finished")
+	}
+}

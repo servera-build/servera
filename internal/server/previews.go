@@ -525,13 +525,20 @@ func (s *Server) createPreview(ctx context.Context, p Project, base Environment,
 		now, later = splitForSeeds(deploy, seeded)
 	}
 	if len(states) > 0 {
-		run := SeedRun{EnvironmentID: env.ID, ProjectID: p.ID, Databases: states}
+		run := SeedRun{EnvironmentID: env.ID, ProjectID: p.ID, Databases: states, HeldAutoDeploy: s.holdAutoDeploy(ctx, env.ID, later)}
 		for _, sv := range later {
 			run.Apps = append(run.Apps, sv.ID)
 		}
 		if err := s.store.createSeedRun(ctx, run); err != nil {
 			// The apps must never wait for seeds nobody restores: they deploy with empty databases.
 			s.log.Warn("previews: seeds", "environment", env.ID, "err", err)
+			for _, id := range run.HeldAutoDeploy {
+				if inst, err := s.store.GetInstance(ctx, id, env.ID); err == nil {
+					cfg := inst.Config
+					cfg.Source.AutoDeploy = true
+					_ = s.store.UpdateInstanceConfig(ctx, id, env.ID, cfg)
+				}
+			}
 			now, later = deploy, nil
 		} else {
 			defer func() { go s.runSeeds(context.Background(), env.ID) }()

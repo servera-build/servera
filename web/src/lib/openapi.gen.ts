@@ -6040,6 +6040,7 @@ export interface components {
             id: string;
             number: number;
             repo: string;
+            seeds?: components["schemas"]["SeedState"][];
             /** @enum {string} */
             state: "active" | "waiting" | "fork" | "approval" | "dismissed";
             title: string;
@@ -6651,6 +6652,18 @@ export interface components {
             name?: components["schemas"]["ScimName"];
             schemas: string[] | null;
             userName: string;
+        };
+        SeedState: {
+            /** Format: date-time */
+            backupCreatedAt: string;
+            /** Format: uuid */
+            backupId: string;
+            detail?: string;
+            /** Format: uuid */
+            serviceId: string;
+            serviceName: string;
+            /** @enum {string} */
+            state: "pending" | "restoring" | "done" | "failed";
         };
         Series: {
             /** Format: uuid */

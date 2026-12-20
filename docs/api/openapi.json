@@ -21582,6 +21582,12 @@
           "repo": {
             "type": "string"
           },
+          "seeds": {
+            "items": {
+              "$ref": "#/components/schemas/SeedState"
+            },
+            "type": "array"
+          },
           "state": {
             "enum": [
               "active",
@@ -23770,6 +23776,45 @@
           "id",
           "userName",
           "active"
+        ],
+        "type": "object"
+      },
+      "SeedState": {
+        "properties": {
+          "backupCreatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "backupId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceName": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "restoring",
+              "done",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "serviceId",
+          "serviceName",
+          "backupId",
+          "backupCreatedAt",
+          "state"
         ],
         "type": "object"
       },

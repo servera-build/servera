@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -285,4 +287,20 @@ func (s *Server) recoverPreviewSeeds(ctx context.Context) {
 		}
 		go s.runSeeds(ctx, envID)
 	}
+}
+
+// seedLines are the pull request comment's lines about a preview's seeds, one per database.
+func seedLines(seeds []SeedState, baseName string) string {
+	var b strings.Builder
+	for _, d := range seeds {
+		switch d.State {
+		case "done":
+			fmt.Fprintf(&b, "- %s started from a backup of %s taken %s\n", d.ServiceName, baseName, d.BackupCreatedAt.UTC().Format("2006-01-02 15:04 UTC"))
+		case "failed":
+			fmt.Fprintf(&b, "- %s started empty: %s\n", d.ServiceName, strings.TrimSuffix(d.Detail, "."))
+		default:
+			fmt.Fprintf(&b, "- %s: restoring its backup\n", d.ServiceName)
+		}
+	}
+	return b.String()
 }

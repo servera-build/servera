@@ -10,10 +10,10 @@ import { Select, Switch } from '@/components/ui/Input'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api } from '@/lib/api'
 import { repoLabel } from '@/lib/github'
-import { relativeTime } from '@/lib/format'
-import { githubQuery, keys, useIsAdmin } from '@/lib/queries'
+import { absoluteTime, bytes, relativeTime } from '@/lib/format'
+import { githubQuery, keys, useBackups, useIsAdmin } from '@/lib/queries'
 import { useIsProjectAdmin } from '@/lib/workspace'
-import type { Environment, PreviewSettings, ProjectPreviews, PullRequestPreview } from '@/lib/types'
+import type { Environment, PreviewDatabase, PreviewSettings, ProjectPreviews, PullRequestPreview, SeedState } from '@/lib/types'
 import { SectionHeader } from './SettingsPage'
 
 /** How long a preview's app stays awake unasked (ADR 0066): 0 is the default, 30 minutes. */
@@ -117,7 +117,7 @@ export function PreviewsSection({ projectId, environments }: { projectId: string
                       </option>
                     ))}
                   </Select>
-                  <span className="text-xs text-fg-subtle">Its settings and variables; never its data.</span>
+                  <span className="text-xs text-fg-subtle">Its settings and variables; its data only as chosen below.</span>
                 </label>
                 <label className="flex flex-col gap-2">
                   <span className="text-body font-medium">At most</span>
@@ -150,6 +150,17 @@ export function PreviewsSection({ projectId, environments }: { projectId: string
                   <span className="text-xs text-fg-subtle">Apps with a domain, unasked for that long. The next visit wakes them.</span>
                 </label>
               </div>
+            )}
+            {settings.enabled && d.base && d.databases.length > 0 && (
+              <Seeds
+                projectId={projectId}
+                baseId={d.base.id}
+                baseName={d.base.name}
+                databases={d.databases}
+                settings={settings}
+                saving={save.isPending}
+                onChange={(seeds) => change({ seeds })}
+              />
             )}
           </section>
 
@@ -411,6 +422,7 @@ function PullRequests({ projectId, previews, baseName }: { projectId: string; pr
                 <span>· {p.author} · {relativeTime(p.updatedAt)}</span>
               </p>
             </div>
+            {p.seeds?.map((sd) => <SeedBadge key={sd.serviceId} seed={sd} />)}
             <Badge tone={st.tone}>{st.label}</Badge>
             {admin && (p.state === 'fork' || p.state === 'approval') && (
               <Button size="sm" onClick={() => setApproving(p)}>
@@ -462,5 +474,117 @@ function PullRequests({ projectId, previews, baseName }: { projectId: string; pr
         )}
       </ConfirmDialog>
     </ul>
+  )
+}
+
+/**
+ * The backup each database of the base environment starts its previews from (ADR 0085): empty by
+ * default, chosen by project admins, never for pull requests from forks.
+ */
+function Seeds({
+  projectId,
+  baseId,
+  baseName,
+  databases,
+  settings,
+  saving,
+  onChange,
+}: {
+  projectId: string
+  baseId: string
+  baseName: string
+  databases: PreviewDatabase[]
+  settings: PreviewSettings
+  saving: boolean
+  onChange: (seeds: NonNullable<PreviewSettings['seeds']>) => void
+}) {
+  const admin = useIsProjectAdmin(projectId)
+  const seeds = settings.seeds ?? []
+  const choose = (serviceId: string, backupId: string) =>
+    onChange([...seeds.filter((s) => s.serviceId !== serviceId), ...(backupId ? [{ serviceId, backupId }] : [])])
+  return (
+    <div className="flex flex-col gap-3 border-t border-border px-5 py-4">
+      <div>
+        <p className="text-body font-medium">Start databases from a backup</p>
+        <p className="mt-0.5 text-caption leading-relaxed text-fg-subtle">
+          The backup&apos;s data reaches the code of every pull request that gets a preview. Prefer a backup of an anonymized
+          environment. Pull requests from forks always start empty.
+        </p>
+      </div>
+      {databases.map((db) => (
+        <SeedRow
+          key={db.id}
+          db={db}
+          baseId={baseId}
+          baseName={baseName}
+          value={seeds.find((s) => s.serviceId === db.id)?.backupId ?? ''}
+          disabled={saving || !admin}
+          onChange={(backupId) => choose(db.id, backupId)}
+        />
+      ))}
+    </div>
+  )
+}
+
+function SeedRow({
+  db,
+  baseId,
+  baseName,
+  value,
+  disabled,
+  onChange,
+}: {
+  db: PreviewDatabase
+  baseId: string
+  baseName: string
+  value: string
+  disabled: boolean
+  onChange: (backupId: string) => void
+}) {
+  const backups = useBackups(db.id, baseId)
+  const usable = (backups.data ?? []).filter((b) => b.kind === 'logical' && b.status === 'succeeded')
+  const missing = db.seed?.missing
+  return (
+    <label className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-4">
+      <span className="truncate text-body">{db.name}</span>
+      <span className="flex flex-col gap-1">
+        <Select value={missing ? '' : value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Empty (default)</option>
+          {usable.map((b) => (
+            <option key={b.id} value={b.id}>
+              {absoluteTime(b.createdAt, { seconds: false })} · {bytes(b.sizeBytes)}
+            </option>
+          ))}
+        </Select>
+        {missing ? (
+          <span className="text-xs text-warning">The chosen backup no longer exists: previews start {db.name} empty.</span>
+        ) : (
+          db.seed && (
+            <span className="text-xs text-fg-subtle">
+              A backup of {baseName} taken {relativeTime(db.seed.createdAt)}.
+            </span>
+          )
+        )}
+      </span>
+    </label>
+  )
+}
+
+const SEED: Record<SeedState['state'], { label: string; tone: 'success' | 'neutral' | 'warning' }> = {
+  pending: { label: 'Restoring', tone: 'neutral' },
+  restoring: { label: 'Restoring', tone: 'neutral' },
+  done: { label: 'From a Backup', tone: 'success' },
+  failed: { label: 'Started Empty', tone: 'warning' },
+}
+
+/** What became of one database's seed in a preview. */
+function SeedBadge({ seed }: { seed: SeedState }) {
+  const st = SEED[seed.state]
+  return (
+    <span title={seed.detail ? `${seed.serviceName}: ${seed.detail}` : seed.serviceName}>
+      <Badge tone={st.tone}>
+        {seed.serviceName}: {st.label}
+      </Badge>
+    </span>
   )
 }

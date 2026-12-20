@@ -155,9 +155,11 @@ type Preview struct {
 	ApprovedSHA   string     `json:"approvedSha,omitempty"`
 	ApprovedBy    string     `json:"approvedBy,omitempty"`
 	EnvironmentID *uuid.UUID `json:"environmentId,omitempty"`
-	UpdatedAt     time.Time  `json:"updatedAt"`
-	commentID     *int64
-	commentBody   string
+	// Seeds are what became of the backups its databases started from (ADR 0085).
+	Seeds       []SeedState `json:"seeds,omitempty"`
+	UpdatedAt   time.Time   `json:"updatedAt"`
+	commentID   *int64
+	commentBody string
 }
 
 func (s *Store) previewSettings(ctx context.Context, projectID uuid.UUID) (PreviewSettings, error) {
@@ -618,10 +620,19 @@ func (s *Server) previewCommentBody(ctx context.Context, p Project, row *Preview
 		}
 		fmt.Fprintf(&b, "| %s | %s | %s |\n", sv.Name, link, word)
 	}
+	if r, err := s.store.seedRun(ctx, envID); err == nil && len(r.Databases) > 0 {
+		baseName := "the base environment"
+		if ps, err := s.store.previewSettings(ctx, p.ID); err == nil {
+			if base, err := s.previewBase(ctx, p.ID, ps); err == nil {
+				baseName = base.Name
+			}
+		}
+		b.WriteString("\n" + seedLines(r.Databases, baseName))
+	}
 	if row.State == "approval" {
 		fmt.Fprintf(&b, "\nNewer commits of this %s come from a fork: they run once a maintainer of the project approves them in Servera.\n", change)
 	}
-	fmt.Fprintf(&b, "\n[Open in Servera](%s/projects/%s?env=%s) · The preview starts with empty databases and is deleted when the %s is closed.\n",
+	fmt.Fprintf(&b, "\n[Open in Servera](%s/projects/%s?env=%s) · The preview's databases start empty unless the project starts them from a backup, and it is deleted when the %s is closed.\n",
 		s.publicURL(), p.ID, envID, change)
 	return b.String()
 }
@@ -749,6 +760,13 @@ func (s *Server) previewsOf(ctx context.Context, projectID uuid.UUID) (previewsO
 	}
 	if out.Previews, err = s.store.listPreviews(ctx, projectID); err != nil {
 		return out, err
+	}
+	for i := range out.Previews {
+		if id := out.Previews[i].EnvironmentID; id != nil {
+			if r, err := s.store.seedRun(ctx, *id); err == nil {
+				out.Previews[i].Seeds = r.Databases
+			}
+		}
 	}
 	out.Repos, out.Apps, out.Unread, out.Databases = []string{}, []PreviewApp{}, []string{}, []PreviewDatabase{}
 	if base, err := s.previewBase(ctx, projectID, ps); err == nil {

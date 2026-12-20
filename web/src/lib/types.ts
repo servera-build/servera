@@ -54,6 +54,8 @@ export type PreviewSettings = Schemas['PreviewSettings']
 export type PullRequestPreview = Schemas['Preview']
 
 export type ProjectPreviews = Schemas['PreviewsOut']
+export type PreviewDatabase = Schemas['PreviewDatabase']
+export type SeedState = Schemas['SeedState']
 
 export type ProjectDetail = Schemas['ProjectDetail']
 

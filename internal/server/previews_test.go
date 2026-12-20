@@ -1,7 +1,9 @@
 package server
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -91,5 +93,26 @@ func TestMarkInterrupted(t *testing.T) {
 	}
 	if r.Databases[1].State != "pending" || r.Databases[2].State != "done" {
 		t.Errorf("other databases changed: %+v", r.Databases[1:])
+	}
+}
+
+// The pull request's comment says where each seeded database's data came from, or why it is empty.
+func TestSeedLines(t *testing.T) {
+	if got := seedLines(nil, "production"); got != "" {
+		t.Errorf("no seeds: %q, want nothing", got)
+	}
+	at := time.Date(2026, 12, 19, 14, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		st   SeedState
+		want string
+	}{
+		{SeedState{ServiceName: "Postgres", State: "done", BackupCreatedAt: at}, "Postgres started from a backup of production taken 2026-12-19 14:00 UTC"},
+		{SeedState{ServiceName: "Postgres", State: "failed", Detail: "the database did not start in time"}, "Postgres started empty: the database did not start in time"},
+		{SeedState{ServiceName: "Postgres", State: "pending"}, "Postgres: restoring its backup"},
+		{SeedState{ServiceName: "Postgres", State: "restoring"}, "Postgres: restoring its backup"},
+	} {
+		if got := seedLines([]SeedState{c.st}, "production"); !strings.Contains(got, c.want) {
+			t.Errorf("%s seed: %q, want it to contain %q", c.st.State, got, c.want)
+		}
 	}
 }

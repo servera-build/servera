@@ -2,7 +2,7 @@
 # alongside CouchDB in the single image, with their data on the same volume.
 x-servera:
   name: Budibase
-  description: A low-code builder for internal tools, forms and workflows on your own data. Needs about 2 GB of memory.
+  description: A low-code builder for internal tools, forms and workflows on your own data. Needs about 4 GB of memory.
   category: Productivity
   website: https://budibase.com
   license: GPL-3.0
@@ -11,10 +11,11 @@ x-servera:
 
 services:
   budibase:
-    image: budibase/budibase:4.6.0
+    image: budibase/budibase:v4.6.0
     x-servera: { name: Budibase }
     ports: ["80:80"]
     environment:
+      LANG: C.UTF-8
       BB_ADMIN_USER_EMAIL: ${BB_ADMIN_USER_EMAIL:-admin@example.com}
       BB_ADMIN_USER_PASSWORD: ${BB_ADMIN_USER_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}

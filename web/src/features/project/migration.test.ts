@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasService, Cutover, CutoverPlan, MigrationCopy, MigrationEnv, ServiceState } from '@/lib/types'
-import { about, canMoveBack, health, lastCopyTook, leftByHand, pausesAtFirst, readMove, reviewed, switchSteps, withoutProxy } from './migration'
+import { about, canMoveBack, health, lastCopyTook, leftByHand, missing, pausesAtFirst, readMove, reviewed, startedEmpty, switchSteps, withoutProxy } from './migration'
 
-const service = (id: string, is: ServiceState['is'] = 'online', o: { doing?: ServiceState['doing']; lastFailed?: boolean; domains?: Array<[string, string]> } = {}) =>
+const service = (id: string, is: ServiceState['is'] = 'online', o: { doing?: ServiceState['doing']; lastFailed?: boolean; domains?: Array<[string, string]>; volumes?: string[] } = {}) =>
   ({
     service: { id, name: id },
     state: { is, doing: o.doing, lastFailed: o.lastFailed },
     domains: (o.domains ?? []).map(([hostname, state]) => ({ id: hostname, hostname, kind: 'custom', dns: { state } })),
+    volumes: (o.volumes ?? []).map((mountPath) => ({ mountPath })),
   }) as unknown as CanvasService
 
 const copy = (serviceId: string, state: MigrationCopy['state'] = 'done', o: Partial<MigrationCopy> = {}): MigrationCopy => ({
@@ -19,12 +20,12 @@ const copy = (serviceId: string, state: MigrationCopy['state'] = 'done', o: Part
 })
 
 const env = (o: Partial<MigrationEnv> = {}): MigrationEnv => ({
-  railwayId: 'e',
+  sourceId: 'e',
   name: 'production',
   environmentId: 'env',
   services: [
-    { railwayId: 'r1', serviceId: 'web', name: 'web', kind: 'app' },
-    { railwayId: 'r2', serviceId: 'db', name: 'db', kind: 'database', engine: 'postgres' },
+    { sourceId: 'r1', serviceId: 'web', name: 'web', kind: 'app' },
+    { sourceId: 'r2', serviceId: 'db', name: 'db', kind: 'database', engine: 'postgres' },
   ],
   copies: [],
   ...o,
@@ -92,7 +93,7 @@ describe('the steps of a move', () => {
   })
 
   it('has only the steps there is something for', () => {
-    const plain = env({ services: [{ railwayId: 'r1', serviceId: 'web', name: 'web', kind: 'app' }] })
+    const plain = env({ services: [{ sourceId: 'r1', serviceId: 'web', name: 'web', kind: 'app' }] })
     expect(readMove(plain, [service('web')])?.steps.map((s) => s.id)).toEqual(['import', 'services', 'finish'])
     expect(readMove(plain, [web])?.steps.map((s) => s.id)).toEqual(['import', 'services', 'switch', 'finish'])
     // Without a domain there is nothing to switch, only data to bring once more.
@@ -112,6 +113,76 @@ describe('the steps of a move', () => {
     // Not counted there: nothing is claimed.
     expect(said([orders(-1, 3)])).toEqual({ at: when, detail: ['db: 3 rows in 1 table'] })
     expect(said([])).toEqual({ at: when, detail: [] })
+    // The time is that of a copy, not of a failure.
+    const failed = env({ copies: [copy('db', 'failed')], cutover: cutover('failed') })
+    expect(readMove(failed, [web, db])?.steps.find((s) => s.id === 'data')?.result).toEqual({ at: undefined, detail: [] })
+  })
+
+  describe('from Dokploy', () => {
+    const files = service('web', 'online', { volumes: ['/data/', '/uploads'] })
+    const e = env({ services: [...env().services.slice(1), { sourceId: 'r1', serviceId: 'web', name: 'web', kind: 'app', volumes: ['/data', '/uploads'] }] })
+    const NOW = Date.parse('2026-12-22T10:30:00Z')
+    const command = { madeAt: '2026-12-22T10:20:00Z', expiresAt: '2026-12-22T11:20:00Z' }
+    const read = (copies: MigrationCopy[], o: Partial<MigrationEnv> = {}, services = [files, db], now = NOW) => readMove({ ...e, copies, ...o }, services, now, 'dokploy')
+    const how = (m: ReturnType<typeof read>) => m && `${m.now.id} ${m.tone} ${m.waiting ? 'waiting ' : ''}${m.data.map((d) => d.state).join()}`
+    const all = [copy('db'), copy('web', 'done', { path: '/data' }), copy('web', 'done', { path: '/uploads' })]
+    const orders = (source: number, target: number) => ({ counts: [{ name: 'public.orders', source, target }] })
+
+    it('copies volumes too, and tells of differences right away', () => {
+      const data = [copy('db', 'done', orders(5, 3)), all[1]]
+      expect(read(data)?.now.id).toBe('data')
+      expect(read([...data, copy('web', 'failed', { path: '/uploads' })])?.tone).toBe('danger')
+      const whole = read([...data, all[2]])
+      expect(whole?.steps.map((s) => s.id)).toEqual(['import', 'data', 'services', 'finish'])
+      expect(whole?.steps[1].result).toEqual({ text: 'orders differs', tone: 'warning', detail: ['orders: 5 on Dokploy, 3 here'] })
+    })
+
+    it('says that it is the same only without a warning', () => {
+      const result = (copies: MigrationCopy[]) => read(copies)?.steps[1].result
+      const same = copy('db', 'done', orders(5, 5))
+      expect(result([same, all[1], all[2]])?.text).toBe('Same as on Dokploy')
+      const changed = copy('web', 'done', { path: '/data', warnings: ['/data: 2 of its files changed'] })
+      expect(result([same, changed, all[2]])).toEqual({ text: '1 warning', tone: 'warning', detail: ['web: /data: 2 of its files changed'] })
+      expect(result([copy('db', 'done', orders(5, 3)), changed, all[2]])).toMatchObject({ text: 'orders differs', detail: ['orders: 5 on Dokploy, 3 here', 'web: /data: 2 of its files changed'] })
+    })
+
+    it('waits for a command that is out, until it has sent everything or is too old', () => {
+      expect(how(read([]))).toBe('data undefined none,none,none')
+      expect(how(read([], { command }))).toBe('data warning waiting none,none,none')
+      expect(how(read([], { command }, undefined, Date.parse(command.expiresAt)))).toBe('data undefined none,none,none')
+      // Between two of them, and when all is copied again.
+      expect(how(read([all[0]], { command }))).toBe('data warning waiting done,none,none')
+      expect(how(read(all, { command }))).toBe('data warning waiting done,done,done')
+      expect(read(all)?.now.id).toBe('finish')
+    })
+
+    it('waits anew for what failed before the command was made, or by its being made', () => {
+      const failed = (finishedAt: string) => how(read([copy('db', 'failed', { finishedAt, error: 'x' })], { command }))
+      expect(failed('2026-12-22T10:02:00Z')).toBe('data warning waiting none,none,none')
+      expect(failed('2026-12-22T10:20:01Z')).toBe('data warning waiting none,none,none')
+      expect(failed('2026-12-22T10:25:00Z')).toBe('data danger waiting failed,none,none')
+    })
+
+    it('makes a new command for everything that is not here, or for all of it', () => {
+      const ids = (copies: MigrationCopy[]) => missing(read(copies)!.data).map((d) => d.id)
+      expect(ids([copy('db', 'failed')])).toEqual(['db', 'web/data', 'web/uploads'])
+      // A service is copied as a whole.
+      expect(ids([all[0], all[1]])).toEqual(['web/data', 'web/uploads'])
+      expect(ids([copy('db', 'running'), all[1], all[2]])).toEqual(['db'])
+      expect(ids(all)).toEqual(['db', 'web/data', 'web/uploads'])
+    })
+
+    it('leaves out what was deleted here', () => {
+      const failed = [copy('db', 'failed'), all[1], copy('web', 'failed', { path: '/uploads' })]
+      expect(how(read(failed, {}, [service('web', 'online', { volumes: ['/data'] })]))).toBe('finish undefined done')
+    })
+
+    it('knows what an import before copies left empty', () => {
+      const names = (o: Partial<MigrationEnv['services'][number]>, web = files) => startedEmpty(env({ services: env().services.map((s) => ({ ...s, engine: undefined, ...o })) }), [web, db]).map((s) => s.service.name)
+      expect(names({})).toEqual(['web', 'db'])
+      expect(names({}, service('web'))).toEqual(['db'])
+      expect(names({ container: 'shop-a1b2c3' })).toEqual([])
+    })
   })
 
   it('knows the domains whose proxy stayed off', () => {

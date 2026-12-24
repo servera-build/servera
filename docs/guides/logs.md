@@ -3,8 +3,8 @@
 **Logs** in a project shows every service of the selected environment in one stream; **Logs** in a
 service shows that one. Lines are kept centrally (ADR 0020): they outlive redeploys and are
 searchable over the whole retention period, 7 days by default (`SERVERA_LOG_RETENTION=720h` keeps
-30). The same store feeds the lines someone put on [Health](observability.md), `servera logs` and
-the MCP `get-logs` tool.
+30). The same store feeds the lines someone put on [Health](observability.md), `servera logs`
+([full screen](cli.md#full-screen) with `-i`) and the MCP `get-logs` tool.
 
 A service with a domain also has its **Requests** here: see [HTTP logs](http-logs.md).
 

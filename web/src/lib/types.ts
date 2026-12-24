@@ -270,7 +270,7 @@ export interface DeploymentLogLine {
 
 export type CreateServiceInput = Schemas['CreateServiceRequest']
 
-// ---- Railway import (internal/server/importer.go) ----
+// ---- Import from Railway and Dokploy (internal/server/importer.go, dokploy.go) ----
 
 export type RailwayProject = Schemas['RailwayProject']
 
@@ -281,7 +281,7 @@ export type ImportPlan = Schemas['ImportPlan']
 /** A custom domain in the import preview. The import never changes DNS. */
 export type ImportDomain = Schemas['ImportDomain']
 
-/** GET /projects/{id}/migration: a move from Railway, kept until it is finished (ADR 0025). */
+/** GET /projects/{id}/migration: a move from Railway or Dokploy, kept until it is finished (ADR 0025, 0121). */
 export type Migration = Schemas['Migration']
 
 export type MigrationEnv = Schemas['MigrationEnv']
@@ -307,7 +307,14 @@ export type GitHubStatus = Schemas['GithubStatusResponse']
 export type GitHubManifest = Schemas['GithubManifestResponse']
 
 /** A ready-made project: a self-hosted app and the database it needs (internal/server/stacks.go). */
-export type Stack = Schemas['Stack']
+export type Stack = Schemas['Stack'] & {
+  /** A project of this workspace saved as a template (ADR 0124), listed among the others. */
+  saved?: ProjectTemplate
+}
+
+export type ProjectTemplate = Schemas['ProjectTemplate']
+export type TemplateDraft = Schemas['TemplateDraft']
+export type TemplateDraftValue = Schemas['TemplateDraftValue']
 
 /** A repository in the pickers: GitHub's, or a GitLab, Gitea or Forgejo connection's (ADR 0044). */
 export type GitHubRepo = Schemas['GitRepo']
@@ -430,6 +437,8 @@ export type PGVersionInfo = Schemas['PGVersionInfo']
 export type RedisVersionInfo = Schemas['RedisVersionInfo']
 
 export type MySQLVersionInfo = Schemas['MySQLVersionInfo']
+
+export type MongoVersionInfo = Schemas['MongoVersionInfo']
 
 /** What a running database is and can move to, by its engine. */
 export type DBVersionInfo = Schemas['DbVersionResponse']

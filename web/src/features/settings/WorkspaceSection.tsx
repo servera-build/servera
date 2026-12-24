@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
@@ -9,10 +9,11 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem } from '@/components/ui/Menu'
 import { api } from '@/lib/api'
 import { pluralize } from '@/lib/format'
-import { keys, useIsAdmin, useProjects } from '@/lib/queries'
+import { keys, projectTemplatesQuery, useIsAdmin, useProjects } from '@/lib/queries'
 import type { Workspace } from '@/lib/types'
 import { setCurrentWorkspace, useWorkspace } from '@/lib/workspace'
 import { NamePictureDialog } from './NamePictureDialog'
+import { TemplatesDialog } from './TemplatesDialog'
 
 /**
  * The rest of Settings → People: the workspace itself (ADR 0042), how people sign in and what they
@@ -26,8 +27,11 @@ export function WorkspaceSection({ workspace }: { workspace: Workspace }) {
   // What the server would refuse is said before anybody asks.
   const kept = workspaces.length === 1 ? 'It is your only one' : projects > 0 ? `It has ${pluralize(projects, 'project')}` : undefined
   const manages = workspace.role === 'owner' || workspace.role === 'admin'
-  const [open, setOpen] = useState<'workspace' | 'delete' | 'new'>()
+  const { data: templates } = useQuery({ ...projectTemplatesQuery(workspace.id), enabled: manages })
+  const [open, setOpen] = useState<'workspace' | 'delete' | 'new' | 'templates'>()
   const close = () => setOpen(undefined)
+  // With the last one the dialog goes, and does not come back with the next.
+  if (open === 'templates' && templates && !templates.length) close()
   const save = useMutation({
     mutationFn: async ({ name, picture }: { name?: string; picture?: Blob | null }) => {
       if (picture) await api.setWorkspaceLogo(workspace.id, picture)
@@ -65,6 +69,9 @@ export function WorkspaceSection({ workspace }: { workspace: Workspace }) {
       {isAdmin && <Row title="Sign-In" to={{ to: '/settings/$pane', params: { pane: 'sign-in' } }} />}
       {manages && <Row title="Activity Log" to={{ to: '/settings/$pane', params: { pane: 'activity' } }} />}
 
+      {manages && !!templates?.length && <Row title="Templates" value={templates.length} onPress={() => setOpen('templates')} />}
+
+      <TemplatesDialog open={open === 'templates'} onOpenChange={(o) => !o && close()} workspaceId={workspace.id} templates={templates ?? []} />
       <NamePictureDialog
         open={open === 'workspace'}
         onOpenChange={(o) => !o && close()}

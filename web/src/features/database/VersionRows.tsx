@@ -13,14 +13,14 @@ import { Tooltip } from '@/components/ui/Tooltip'
 import { api, errorMessage } from '@/lib/api'
 import { bytes, relativeTime } from '@/lib/format'
 import { keys } from '@/lib/queries'
-import type { DBVersionInfo, MySQLVersionInfo, PGVersionInfo, RedisVersionInfo } from '@/lib/types'
+import type { DBVersionInfo, MongoVersionInfo, MySQLVersionInfo, PGVersionInfo, RedisVersionInfo } from '@/lib/types'
 import { useIsProjectAdmin } from '@/lib/workspace'
 import type { ServiceContext } from '../service/ServicePage'
 import { Anchor } from '../service/settings/fields'
 import { RebuildDialog } from './RebuildDialog'
 import { useStaged } from './useStaged'
 import { useVersion } from './useVersion'
-import { buildChange, imageWaits, modulesOf, nameOfImage, rebuildState, redisOffer, supportOf, upgrades, versionName } from './versions'
+import { buildChange, imageWaits, modulesOf, nameOfImage, rebuildState, redisOffer, supportOf, unfinished, upgrades, versionName } from './versions'
 
 /** On a phone, what a row has to say takes its whole width, and the controls go under it. */
 const wide = 'max-sm:[&>span:first-child]:basis-full'
@@ -30,7 +30,29 @@ export function VersionRows({ ctx }: { ctx: ServiceContext }) {
   const info = useVersion(ctx)
   const d = info.data
   if (d && 'targets' in d) return <PostgresVersion ctx={ctx} info={d} readAt={info.dataUpdatedAt} />
-  if (d && 'flavor' in d) return <MySQLVersion ctx={ctx} info={d} />
+  if (d && 'flavor' in d) {
+    return (
+      <InPlaceVersion
+        ctx={ctx}
+        info={d}
+        name={d.flavor === 'mariadb' ? 'MariaDB' : 'MySQL'}
+        does={(to) => [`It restarts on ${to} and converts its data.`, 'The only way back is that backup, in a new database.']}
+      />
+    )
+  }
+  if (d && 'compatibility' in d) {
+    return (
+      <>
+        <InPlaceVersion
+          ctx={ctx}
+          info={d}
+          name="MongoDB"
+          does={(to) => [`It restarts on ${to}, with its data as it is.`, `You can go back to ${d.compatibility} until you finish the upgrade.`]}
+        />
+        <FinishUpgrade ctx={ctx} info={d} />
+      </>
+    )
+  }
   if (d && 'modules' in d) return <RedisVersion ctx={ctx} info={d} />
   if (info.isError) {
     return (
@@ -189,16 +211,27 @@ function NewerBuild({ ctx, info }: { ctx: ServiceContext; info: PGVersionInfo })
   )
 }
 
-function MySQLVersion({ ctx, info }: { ctx: ServiceContext; info: MySQLVersionInfo }) {
+/** MySQL, MariaDB and MongoDB upgrade on the data they have: the newer server opens it. */
+function InPlaceVersion({
+  ctx,
+  info,
+  name,
+  does,
+}: {
+  ctx: ServiceContext
+  info: MySQLVersionInfo | MongoVersionInfo
+  name: string
+  /** What the deploy does after the backup, and the way back from it. */
+  does: (to: string) => string[]
+}) {
   const { service } = ctx.node
   const admin = useIsProjectAdmin(ctx.projectId)
   const staged = useStaged(ctx)
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState<string>()
-  const name = info.flavor === 'mariadb' ? 'MariaDB' : 'MySQL'
   const to = picked ?? info.upgrades[0]
   const upgrade = useMutation({
-    mutationFn: () => api.mysqlUpgrade(service.id, ctx.environment.id, to),
+    mutationFn: () => api.dbUpgrade(service.id, ctx.environment.id, to),
     meta: { silent: true },
     onSuccess: () => {
       setOpen(false)
@@ -235,8 +268,7 @@ function MySQLVersion({ ctx, info }: { ctx: ServiceContext; info: MySQLVersionIn
               {[
                 'Nothing changes until you deploy it.',
                 'Then it is backed up first.',
-                `It restarts on ${name} ${to} and converts its data.`,
-                'The only way back is that backup, in a new database.',
+                ...does(`${name} ${to}`),
               ]}
             </Steps>
             {upgrade.error && <ErrorState message={errorMessage(upgrade.error)} />}
@@ -249,6 +281,44 @@ function MySQLVersion({ ctx, info }: { ctx: ServiceContext; info: MySQLVersionIn
           </DialogFooter>
         </DialogContent>
       </DialogRoot>
+    </>
+  )
+}
+
+/** After an upgrade MongoDB keeps its data as the older release has it, until it is told that all is well. */
+function FinishUpgrade({ ctx, info }: { ctx: ServiceContext; info: MongoVersionInfo }) {
+  const { service } = ctx.node
+  const envId = ctx.environment.id
+  const qc = useQueryClient()
+  const admin = useIsProjectAdmin(ctx.projectId)
+  const [asking, setAsking] = useState(false)
+  const to = unfinished(info)
+  const finish = useMutation({
+    mutationFn: () => api.dbAction(service.id, envId, 'finish-upgrade'),
+    onSuccess: () => {
+      setAsking(false)
+      void qc.invalidateQueries({ queryKey: keys.dbVersion(service.id, envId) })
+    },
+  })
+  if (!to || imageWaits(ctx.node)) return null
+  return (
+    <>
+      <Row title={`Upgrade to ${to}`} note={`You can go back to ${info.compatibility} until you finish it. Do that once your apps work.`} className={wide}>
+        {admin && (
+          <Button size="sm" onClick={() => setAsking(true)}>
+            Finish…
+          </Button>
+        )}
+      </Row>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={`Finish the Upgrade to ${to}?`}
+        description={`Its data moves to the format of ${to}, and MongoDB ${info.compatibility} can no longer open it. Nothing restarts.`}
+        confirmLabel="Finish"
+        loading={finish.isPending}
+        onConfirm={() => finish.mutate()}
+      />
     </>
   )
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -662,6 +663,9 @@ func (s *Server) startMoveBack(ctx context.Context, uid uuid.UUID, m *Migration,
 // recoverMigrations ends what a restart interrupted: copies and cutovers say so, and Move Back
 // stays available for what was switched.
 func (s *Server) recoverMigrations(ctx context.Context) {
+	if err := os.RemoveAll(s.moveDir()); err != nil {
+		s.log.Warn("migrations: remove what had arrived", "err", err)
+	}
 	ids, err := s.store.UnfinishedMigrations(ctx)
 	if err != nil {
 		s.log.Warn("migrations: recover", "err", err)
@@ -672,6 +676,7 @@ func (s *Server) recoverMigrations(ctx context.Context) {
 			now := time.Now().UTC()
 			for i := range m.Environments {
 				e := &m.Environments[i]
+				e.Command = nil
 				for k := range e.Copies {
 					if e.Copies[k].State == "running" {
 						e.Copies[k].State, e.Copies[k].FinishedAt = "failed", &now

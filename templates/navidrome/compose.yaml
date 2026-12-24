@@ -38,8 +38,11 @@ services:
             if [ "$$tries" -ge 120 ]; then echo "Navidrome did not start; its log:" >&2; cat /tmp/setup.log >&2; exit 1; fi
             sleep 1
           done
-          body=$$(printf '{"username":"%s","password":"%s"}' "$$NAVIDROME_ADMIN_USER" "$$NAVIDROME_ADMIN_PASSWORD")
-          status=$$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$$body" http://127.0.0.1:4534/auth/createAdmin)
+          # printf is the shell's own, and sed and curl read their standard input, so the password is in
+          # no process's arguments.
+          json() { printf '%s' "$$1" | sed 's/[\\"]/\\&/g'; }
+          status=$$(printf '{"username":"%s","password":"%s"}' "$$(json "$$NAVIDROME_ADMIN_USER")" "$$(json "$$NAVIDROME_ADMIN_PASSWORD")" |
+            curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:4534/auth/createAdmin)
           kill "$$server"
           wait "$$server" 2>/dev/null
           case "$$status" in

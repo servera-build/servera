@@ -43,8 +43,9 @@ place without taking the terminal over.
      `Error:`, errno names), JSON lines as message and fields, stack frames under their message;
      `--http` in aligned columns;
    - `login`, `version`, `upgrade`, `redeploy` and the update notice.
-4. **Later:** `servera logs -i`, a full-screen viewer like the dashboard's log page (filter, pause,
-   jump to errors, a line's context), on Bubble Tea and the project log endpoints that exist.
+4. **`servera logs -i`**, a full-screen viewer like the dashboard's log page (filter, pause, jump to
+   errors, a line's context), on Bubble Tea and the project log endpoints that exist. It leaves the
+   mouse to the terminal, so text can still be selected there.
 
 ## Alternatives considered
 

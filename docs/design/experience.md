@@ -182,7 +182,9 @@ stopped one is faint. A map names all of its services, or, where one name has no
 stand alone. Pointing at a service
 names it and its state; pressing it goes straight to that service. A finger opens the project, and the
 keyboard goes from project to project, not through their services. A project's own picture shows beside its name;
-without one there is none, since the same mark on every card says nothing.
+without one there is none, since the same mark on every card says nothing. A right-click on a card,
+or a finger held on it, offers what can be done: open it, here or in a new tab, star it, go to its
+settings and, for an owner, delete it.
 
 Starred projects stand first, then the ones that changed last. They keep their places while one looks:
 the order is made new when one comes back. One or two stand in the middle of the
@@ -197,11 +199,12 @@ in a project as a dialog. A field on top takes anything: a repository's link, an
 for a template ("wordpress"). Under it, always in this order:
 
 Git Repository · Folder · Your AI Agent · Database · Template · Container Image · Function · Cron Job · Bucket
-· Compose File · Move from Railway · Empty Service (at home: Empty Project)
+· Compose File · Move from Railway · Move from Dokploy (administrators) · Empty Service (at home: Empty Project)
 
 A folder dropped anywhere on the window does what the field would: a dialog says what it becomes, and has
 a field for each value that only a person knows. Each choice asks only for what it
-cannot work out, creates the thing, deploys it, and opens it on its deployment. The first screen of
+cannot work out (an empty project for its name, with one filled in), creates
+the thing, deploys it, and opens it on its deployment. The first screen of
 a new installation is this page.
 
 ### The map
@@ -312,7 +315,9 @@ list. A meter is neutral until something is wrong with what it measures; then it
 colour of that problem, amber or red. A busy processor is no problem, and stays grey.
 
 A server's page is its name and address, the three meters (choosing one draws its last day), and what
-runs on it with the memory each takes, the largest first. Its system, versions, private address and
+uses its CPU, memory or disk, the largest first, each with its share of the server: services, the other
+containers, and for the disk volumes, images and the build cache. What has no name of its own is one row at
+the end. Its system, versions, private address and
 disks are under **Details** in its menu, with what can be done with it. One that is offline has no meters: nobody can read them.
 A build server says so where others are simply online, and lists what it is building before what runs on it.
 What has to do with build servers shows in a service's settings and in Search only once there is one.

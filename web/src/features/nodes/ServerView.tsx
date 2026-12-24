@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { HardDrive, Hammer, Layers } from 'lucide-react'
+import { Box, HardDrive, Layers, Package } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Page } from '@/components/Page'
 import { Dot, EmptyRow, Group, Groups, Row, ShowMore } from '@/components/Pane'
@@ -11,11 +11,12 @@ import { Button } from '@/components/ui/Button'
 import { Done } from '@/components/ui/DoneButton'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { Segmented } from '@/components/ui/Tabs'
 import { api, errorMessage } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 import { useDialog } from '@/lib/dialog'
-import { bytes, pluralize, stopwatch } from '@/lib/format'
+import { bytes, percent, pluralize, stopwatch } from '@/lib/format'
 import { useFlash } from '@/lib/motion'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { keys } from '@/lib/queries'
@@ -24,7 +25,7 @@ import type { ClusterNode, NodeContents, SourceConfig } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useRunning } from '@/lib/useNow'
 import { JoinCommand } from './AddServerDialog'
-import { belongs, takers, type Taker } from './contents'
+import { belongs, FEW, largestFew, takers, type Taker } from './contents'
 import { DayLine } from './DayLine'
 import { Meter } from './Meter'
 import { behindRouter, inTone, meanwhile, MEASURES, publicAddress, share, standing, takesWork, toneOf, troubles, usage, whereabouts, type Measure, type Standing, type Trouble } from './node'
@@ -149,6 +150,8 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
               retry={contents.refetch}
               away={away}
               measure={by ?? (diskTrouble || onlyData ? 'disk' : 'memory')}
+              // An open day goes along.
+              onMeasure={(m) => (chosen ? choose(m) : setBy(m))}
               space={space}
               onFree={diskTrouble || !n.online ? undefined : free}
             />
@@ -348,8 +351,6 @@ function Building({ contents: c }: { contents: NodeContents }) {
 
 // ---- what runs on it --------------------------------------------------------------------------
 
-const FEW = 10
-
 /** What takes the measure, the largest first, each leading to its service. */
 function Takes({
   node: n,
@@ -358,6 +359,7 @@ function Takes({
   retry,
   away,
   measure,
+  onMeasure,
   space,
   onFree,
 }: {
@@ -367,6 +369,7 @@ function Takes({
   retry: () => unknown
   away: boolean
   measure: Measure
+  onMeasure: (m: Measure) => void
   space: FreeSpace
   /** Offered here while it answers, unless a problem above offers it already. */
   onFree?: () => void
@@ -388,29 +391,18 @@ function Takes({
   if (list.length === 0 && contents.reported && (away || n.buildServer)) return null
   const rest = list.filter((t) => t.other === 'rest')
   const named = list.filter((t) => t.other !== 'rest')
-  const shown = all || named.length <= FEW + 1 ? named : named.slice(0, FEW)
+  // Old images are what goes first: the button stands with them, or with the rest where they are not told apart.
+  const frees = measure !== 'disk' ? undefined : list.some((t) => t.key === 'images') ? 'images' : 'rest'
+  const shown = all ? named : largestFew(named, frees)
+  const row = (t: Taker) => <TakerRow key={t.key} taker={t} {...(t.key === frees && { space, onFree })} />
   return (
-    <Group title={list.length > 0 && headed && MEASURES.find((m) => m.id === measure)!.label}>
-      {shown.map((t) => (
-        <TakerRow key={t.key} taker={t} />
-      ))}
+    <Group
+      title={list.length > 0 && headed && 'What uses it'}
+      action={list.length > 0 && n.online && <Segmented label="Sorted by" value={measure} onChange={onMeasure} options={MEASURES.map((m) => ({ value: m.id, label: m.label }))} />}
+    >
+      {shown.map(row)}
       <ShowMore left={named.length - shown.length} onPress={() => setAll(true)} />
-      {rest.map((t) => (
-        <Row
-          key={t.key}
-          className={onFree ? undefined : inLine}
-          lead={<Glyph other="rest" />}
-          title={<span title="Images, builds, logs and the system">{t.name}</span>}
-          value={space.freed != null ? <Done>{space.freed > 0 ? `${bytes(space.freed)} freed` : 'Nothing to free'}</Done> : t.figure}
-        >
-          {/* The answer takes its place while it stands: on a phone there is no room for both. */}
-          {onFree && space.freed == null && (
-            <Button size="sm" loading={space.pending} onClick={onFree}>
-              Free Up Space
-            </Button>
-          )}
-        </Row>
-      ))}
+      {rest.map(row)}
       {list.length === 0 && <EmptyRow>{contents.reported ? 'Nothing runs here' : `What runs here shows ${n.online ? 'in a moment' : 'once it is back'}`}</EmptyRow>}
     </Group>
   )
@@ -419,7 +411,7 @@ function Takes({
 /** The figures stand in one column, also where nothing leads on. */
 const inLine = 'pr-12!'
 
-const glyphs = { volume: HardDrive, work: Hammer, rest: Layers }
+const glyphs = { volume: HardDrive, container: Box, kept: Package, rest: Layers }
 
 function Glyph({ other }: { other: NonNullable<Taker['other']> }) {
   const Icon = glyphs[other]
@@ -446,17 +438,38 @@ const Named = ({ name, of }: { name: string; of?: string }) => (
   </>
 )
 
-function TakerRow({ taker: t }: { taker: Taker }) {
+/** One of them; with `onFree` its space can be freed at once. */
+function TakerRow({ taker: t, space, onFree }: { taker: Taker; space?: FreeSpace; onFree?: () => void }) {
+  const freed = space?.freed
   return (
     <Row
       to={t.to}
-      className={t.to ? undefined : inLine}
+      className={t.to || onFree ? undefined : inLine}
       lead={t.service ? <Mark of={t.service} /> : <Glyph other={t.other ?? 'volume'} />}
       title={<Named name={t.name} of={t.of} />}
       note={t.trouble?.text}
       tone={t.trouble && t.trouble.tone !== 'neutral' ? t.trouble.tone : undefined}
-      value={t.figure}
-    />
+      value={freed != null ? <Done>{freed > 0 ? `${bytes(freed)} freed` : 'Nothing to free'}</Done> : <Figure taker={t} />}
+    >
+      {/* The answer takes its place while it stands: on a phone there is no room for both. */}
+      {onFree && freed == null && (
+        <Button size="sm" loading={space?.pending} onClick={onFree}>
+          Free Up Space
+        </Button>
+      )}
+    </Row>
+  )
+}
+
+/** How much it takes, and how much of the whole server that is. */
+function Figure({ taker: t }: { taker: Taker }) {
+  if (t.share == null || !t.figure) return t.figure
+  return (
+    <span className="flex items-center justify-end gap-3">
+      {t.figure}
+      <Meter value={t.share} className="w-20 shrink-0 max-sm:hidden" />
+      <span className="w-12 shrink-0 text-right text-fg-subtle max-sm:w-auto">{percent(t.share)}</span>
+    </span>
   )
 }
 

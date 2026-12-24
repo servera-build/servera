@@ -58,10 +58,10 @@ link, shown to copy and send however you like. It works for 7 days, once, and on
 An installation that only runs [on your own computer](your-own-computer.md) has to be published first:
 the link would open nowhere else.
 
-The link is not the only way in for someone who already has an account: their open invitations wait
-at the top of the workspace menu (a dot on the workspace's name says so), with **Join** and a
+The link is not the only way in for someone whose address is proven, by the link in an invitation's
+email or by an [identity provider](sign-in.md): their open invitations wait at the top of the workspace menu (a dot on the workspace's name says so), with **Join** and a
 decline button, and signing in through an identity provider joins them on its own
-([sign-in](sign-in.md)). A declined invitation leaves the workspace's pending ones, like a withdrawn
+([sign-in](sign-in.md)). Without an email server or a provider, send them the link of each. A declined invitation leaves the workspace's pending ones, like a withdrawn
 one.
 
 An invitation that waits is in the same list. Its ⋯ menu says when it ends, and has **New Link** (the

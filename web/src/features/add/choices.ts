@@ -14,8 +14,13 @@ export const CHOICES = [
   { key: 'bucket', name: 'Bucket', words: 's3 storage object files uploads images minio r2' },
   { key: 'compose', name: 'Compose File', words: 'docker yaml yml stack import' },
   { key: 'railway', name: 'Move from Railway', words: 'import migrate migration' },
+  { key: 'dokploy', name: 'Move from Dokploy', words: 'import migrate migration' },
   { key: 'empty', name: 'Empty Service', words: 'blank nothing scratch' },
 ] as const
+
+/** Moving from Dokploy calls an address somebody typed: only the installation's administrator does. */
+export const mayChoose = (key: Choice, admin: boolean) => admin || key !== 'dokploy'
+export const ADMIN_ONLY = 'Only an administrator of this Servera can move a project from Dokploy'
 
 export type Choice = (typeof CHOICES)[number]['key']
 

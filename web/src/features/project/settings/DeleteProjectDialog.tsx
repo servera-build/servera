@@ -8,7 +8,7 @@ import { DeleteDialog } from './DeleteDialog'
 import { whatStops } from './stops'
 
 /** Deletes a project, which can be put back for a week (ADR 0100). */
-export function DeleteProjectDialog({ project, open, onClose }: { project: Project; open: boolean; onClose: () => void }) {
+export function DeleteProjectDialog({ project, open, onClose }: { project: Pick<Project, 'id' | 'name'>; open: boolean; onClose: () => void }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const projects = useProjects().data

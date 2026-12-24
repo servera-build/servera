@@ -63,18 +63,19 @@ services:
               "http://127.0.0.1:8080/index.php?module=Installation&action=$$action" "$$@"
           }
           echo "Installing Matomo for $$MATOMO_DOMAIN"
+          # curl reads the passwords from a pipe: its arguments are there for every process to read.
           step welcome
           step databaseSetup --data-urlencode "host=$$MATOMO_DATABASE_HOST" \
             --data-urlencode "username=$$MATOMO_DATABASE_USERNAME" \
-            --data-urlencode "password=$$MATOMO_DATABASE_PASSWORD" \
+            --data-urlencode password@<(printf %s "$$MATOMO_DATABASE_PASSWORD") \
             --data-urlencode "dbname=$$MATOMO_DATABASE_DBNAME" \
             --data-urlencode "tables_prefix=$$MATOMO_DATABASE_TABLES_PREFIX" \
             --data-urlencode "adapter=$$MATOMO_DATABASE_ADAPTER" \
             --data-urlencode "schema=Mariadb" --data-urlencode "clientProtocol=https"
           step tablesCreation
           step setupSuperUser --data-urlencode "login=$$MATOMO_ADMIN_USER" \
-            --data-urlencode "password=$$MATOMO_ADMIN_PASSWORD" \
-            --data-urlencode "password_bis=$$MATOMO_ADMIN_PASSWORD" \
+            --data-urlencode password@<(printf %s "$$MATOMO_ADMIN_PASSWORD") \
+            --data-urlencode password_bis@<(printf %s "$$MATOMO_ADMIN_PASSWORD") \
             --data-urlencode "email=$$MATOMO_ADMIN_EMAIL"
           step firstWebsiteSetup --data-urlencode "siteName=$$MATOMO_SITE_NAME" \
             --data-urlencode "url=$$MATOMO_SITE_URL" \

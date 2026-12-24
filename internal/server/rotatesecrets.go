@@ -61,6 +61,7 @@ var sealedColumns = []sealedColumn{
 	{"registry_credentials", "secret_enc", "id", "''", boundTo(registryAAD)},
 	{"sign_in_providers", "client_secret", "id", "''", boundToID},
 	{"plans", "sealed", "id", "''", boundToID},
+	{"project_templates", "content_enc", "id", "''", boundTo(templateAAD)},
 }
 
 // settingSecretsRotated is written in the transaction that replaces the secrets. An attempt that was

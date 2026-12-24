@@ -98,7 +98,22 @@ func TestAddressWaitsForTheApp(t *testing.T) {
 	if ds, err := f.store.ListDomains(ctx, sv.ID, f.env.ID); err != nil || len(ds) != 1 || asked.Load() != 2 {
 		t.Errorf("domains %+v (%v) after asking %d times", ds, err, asked.Load())
 	}
+	// Removed, it does not come back in an environment made from this one; while it is there, a copy gets its own.
+	mayOpen := func(name string) (open bool) {
+		env, err := f.store.CreateEnvironment(ctx, f.project.ID, name, &f.env.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.one(t, &open, `SELECT auto_domain FROM service_instances WHERE service_id=$1 AND environment_id=$2`, sv.ID, env.ID)
+		return open
+	}
+	if !mayOpen("staging") {
+		t.Error("the copy of an app with a domain gets none")
+	}
 	f.exec(t, `DELETE FROM domains WHERE service_id=$1`, sv.ID)
+	if mayOpen("testing") {
+		t.Error("a removed domain comes back in a new environment")
+	}
 	f.exec(t, `UPDATE deployments SET status='removed' WHERE id=$1`, dep.ID)
 	asked.Store(0)
 	f.s.autoDomain(ctx, dep)

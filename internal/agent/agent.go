@@ -130,6 +130,7 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 			return nil, err
 		}
 	}
+	dropMoved(cfg.DataDir)
 	priv, pub, err := meshKeys(cfg.DataDir)
 	if err != nil {
 		return nil, fmt.Errorf("mesh keys: %w", err)
@@ -190,6 +191,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	go a.syncGuardLoop(ctx)
 	go a.takeover.Start(ctx)
 	go a.runtime.RunVolumeMeter(ctx)
+	go a.runtime.RunContainerMeter(ctx)
 	go a.shipper.Run(ctx)
 	backoff := time.Second
 	for {
@@ -262,7 +264,7 @@ func (a *Agent) session(ctx context.Context) error {
 		Jobs:            a.knownJobs(),
 		Witness:         a.cfg.Witness,
 		NoPublicAddress: a.cfg.NoPublicAddress,
-		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageNames, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck, protocol.FeatureJobs, protocol.FeatureExecWaits, protocol.FeatureHome},
+		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageNames, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck, protocol.FeatureJobs, protocol.FeatureExecWaits, protocol.FeatureHome, protocol.FeatureUploads},
 	}); err != nil {
 		return err
 	}
@@ -523,7 +525,7 @@ func (a *Agent) statusLoop(ctx context.Context, conn *wire.Conn) {
 		ws, err := a.runtime.Status(ctx)
 		if err == nil {
 			a.desiredMu.Lock()
-			st := protocol.NodeStatus{Revision: a.applied, Error: a.applyErr, Workloads: ws, Capacity: a.capacity(ctx), VolumeSize: a.runtime.VolumeSizes(), EnvNetworks: a.runtime.EnvNetworks(), Takeover: a.takeover.Status(),
+			st := protocol.NodeStatus{Revision: a.applied, Error: a.applyErr, Workloads: ws, Capacity: a.capacity(ctx), VolumeSize: a.runtime.VolumeSizes(), Others: a.runtime.OtherContainers(), Disk: a.runtime.DiskUse(), EnvNetworks: a.runtime.EnvNetworks(), Takeover: a.takeover.Status(),
 				LastRequests: a.access.LastRequests(), NetworkAddrs: a.runtime.selfAddrs(ctx), Functions: a.runtime.gw.statuses(),
 				MeshHandshakes: a.runtime.meshHandshakes(ctx)}
 			a.desiredMu.Unlock()
@@ -678,10 +680,24 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
 			data, err = a.runtime.MySQLProbe(ctx, p)
 		}
+	case protocol.RequestMongoProbe:
+		var p protocol.MongoProbeRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			data, err = a.runtime.MongoProbe(ctx, p)
+		}
 	case protocol.RequestImportDB:
 		var p protocol.ImportDBRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
-			data, err = a.runtime.ImportDB(ctx, p)
+			if p.Upload == nil {
+				data, err = a.runtime.ImportDB(ctx, p)
+				break
+			}
+			var file string
+			if file, err = a.fetchMoved(ctx, p.Upload); err == nil {
+				data, err = a.runtime.LoadDump(ctx, file, p)
+				_ = os.Remove(file)
+			}
+			err = ofACopy(err)
 		}
 	case protocol.RequestStartUpgrade:
 		var p protocol.StartUpgradeRequest
@@ -758,7 +774,19 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 	case protocol.RequestVolumeRestore:
 		var p protocol.VolumeRestoreRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			if p.Upload != nil {
+				var file string
+				if file, err = a.fetchMoved(ctx, p.Upload); err != nil {
+					err = ofACopy(err)
+					break
+				}
+				defer os.Remove(file)
+				p.Location, p.SHA256 = filepath.Base(file), p.Upload.SHA256
+			}
 			err = a.runtime.VolumeRestore(ctx, a.cfg.DataDir+"/backups", a.cfg.AgentImage, p)
+			if p.Upload != nil {
+				err = ofACopy(err)
+			}
 		}
 	case protocol.RequestBinlogShip:
 		var p protocol.BinlogShipRequest

@@ -55,8 +55,8 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
   the requesting client, address and time. A code can be approved once.
 - The backup recovery key, the backup destination, upgrades and the sign-in providers can only be
   read or changed from a dashboard session (an API token cannot add a provider that vouches for any
-  address); an account with two-step sign-in or an administrator's is joined to a provider only by
-  its owner, signed in ([sign-in](../guides/sign-in.md#who-gets-in)). Resetting a password or two-step
+  address); an account with two-step sign-in, an administrator's, or one whose address nobody proved is
+  joined to a provider only by its owner, signed in ([sign-in](../guides/sign-in.md#who-gets-in)). Resetting a password or two-step
   sign-in on the server revokes the account's API tokens too; restricted tokens cannot see nodes or GitHub. See [API tokens](../guides/api-tokens.md).
 - Rotating a node's token or removing the node disconnects its agent immediately. Uploaded source
   is served only to the node building it: while a build server builds it to that one, not to the one its
@@ -93,6 +93,9 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
   something. The login's password is derived from the installation's secret key, another one for every
   database, and stored nowhere ([ADR 0119](../adr/0119-a-login-that-can-only-read.md),
   [ADR 0072](../adr/0072-internal-security-review.md)).
+- What goes by an account's address (other open invitations, a provider's sign-in and its groups) is only
+  for an address that is proven: by the link in an invitation's email, a code mailed to it, or a provider.
+  The link an inviter gets is another one and proves nothing.
 - GitHub webhooks are accepted only with a configured secret and a valid signature, and only for a
   full commit id.
 

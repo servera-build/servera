@@ -1,0 +1,753 @@
+{
+  "project.all": [
+    {
+      "projectId": "proj-shop",
+      "name": "Shop",
+      "env": "REGION=eu-central\nSENTRY=\"https://key@sentry.example.com/1\"",
+      "environments": [
+        {
+          "environmentId": "env-staging",
+          "name": "staging",
+          "isDefault": false,
+          "env": "LOG_LEVEL=debug",
+          "applications": [
+            {
+              "applicationId": "app-web-staging",
+              "name": "web"
+            }
+          ],
+          "postgres": [],
+          "redis": [],
+          "mysql": [],
+          "mariadb": [],
+          "mongo": [],
+          "libsql": [],
+          "compose": []
+        },
+        {
+          "environmentId": "env-prod",
+          "name": "production",
+          "isDefault": true,
+          "env": "LOG_LEVEL=info",
+          "applications": [
+            {
+              "applicationId": "app-web",
+              "name": "web"
+            },
+            {
+              "applicationId": "app-api",
+              "name": "api"
+            },
+            {
+              "applicationId": "app-docs",
+              "name": "docs"
+            },
+            {
+              "applicationId": "app-upload",
+              "name": "landing"
+            }
+          ],
+          "postgres": [
+            {
+              "postgresId": "pg-main",
+              "name": "postgres"
+            }
+          ],
+          "redis": [
+            {
+              "redisId": "redis-main",
+              "name": "cache"
+            }
+          ],
+          "mysql": [
+            {
+              "mysqlId": "mysql-main",
+              "name": "orders"
+            }
+          ],
+          "mariadb": [],
+          "mongo": [
+            {
+              "mongoId": "mongo-main",
+              "name": "events"
+            }
+          ],
+          "libsql": [
+            {
+              "libsqlId": "libsql-main",
+              "name": "edge"
+            }
+          ],
+          "compose": [
+            {
+              "composeId": "compose-stats",
+              "name": "stats"
+            },
+            {
+              "composeId": "compose-git",
+              "name": "monitoring"
+            },
+            {
+              "composeId": "compose-shop",
+              "name": "tools"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "project.one?projectId=proj-shop": {
+    "projectId": "proj-shop",
+    "name": "Shop",
+    "env": "REGION=eu-central\nSENTRY=\"https://key@sentry.example.com/1\"",
+    "environments": [
+      {
+        "environmentId": "env-staging",
+        "name": "staging",
+        "isDefault": false,
+        "env": "LOG_LEVEL=debug",
+        "applications": [
+          {
+            "applicationId": "app-web-staging",
+            "name": "web"
+          }
+        ],
+        "postgres": [],
+        "redis": [],
+        "mysql": [],
+        "mariadb": [],
+        "mongo": [],
+        "libsql": [],
+        "compose": []
+      },
+      {
+        "environmentId": "env-prod",
+        "name": "production",
+        "isDefault": true,
+        "env": "LOG_LEVEL=info",
+        "applications": [
+          {
+            "applicationId": "app-web",
+            "name": "web"
+          },
+          {
+            "applicationId": "app-api",
+            "name": "api"
+          },
+          {
+            "applicationId": "app-docs",
+            "name": "docs"
+          },
+          {
+            "applicationId": "app-upload",
+            "name": "landing"
+          }
+        ],
+        "postgres": [
+          {
+            "postgresId": "pg-main",
+            "name": "postgres"
+          }
+        ],
+        "redis": [
+          {
+            "redisId": "redis-main",
+            "name": "cache"
+          }
+        ],
+        "mysql": [
+          {
+            "mysqlId": "mysql-main",
+            "name": "orders"
+          }
+        ],
+        "mariadb": [],
+        "mongo": [
+          {
+            "mongoId": "mongo-main",
+            "name": "events"
+          }
+        ],
+        "libsql": [
+          {
+            "libsqlId": "libsql-main",
+            "name": "edge"
+          }
+        ],
+        "compose": [
+          {
+            "composeId": "compose-stats",
+            "name": "stats"
+          },
+          {
+            "composeId": "compose-git",
+            "name": "monitoring"
+          },
+          {
+            "composeId": "compose-shop",
+            "name": "tools"
+          }
+        ]
+      }
+    ]
+  },
+  "environment.one?environmentId=env-prod": {
+    "environmentId": "env-prod",
+    "name": "production",
+    "isDefault": true,
+    "env": "LOG_LEVEL=info",
+    "projectId": "proj-shop",
+    "applications": [
+      {
+        "applicationId": "app-web",
+        "name": "web"
+      },
+      {
+        "applicationId": "app-api",
+        "name": "api"
+      },
+      {
+        "applicationId": "app-docs",
+        "name": "docs"
+      },
+      {
+        "applicationId": "app-upload",
+        "name": "landing"
+      }
+    ],
+    "postgres": [
+      {
+        "postgresId": "pg-main",
+        "name": "postgres"
+      }
+    ],
+    "redis": [
+      {
+        "redisId": "redis-main",
+        "name": "cache"
+      }
+    ],
+    "mysql": [
+      {
+        "mysqlId": "mysql-main",
+        "name": "orders"
+      }
+    ],
+    "mariadb": [],
+    "mongo": [
+      {
+        "mongoId": "mongo-main",
+        "name": "events"
+      }
+    ],
+    "libsql": [
+      {
+        "libsqlId": "libsql-main",
+        "name": "edge"
+      }
+    ],
+    "compose": [
+      {
+        "composeId": "compose-stats",
+        "name": "stats"
+      },
+      {
+        "composeId": "compose-git",
+        "name": "monitoring"
+      },
+      {
+        "composeId": "compose-shop",
+        "name": "tools"
+      }
+    ]
+  },
+  "environment.one?environmentId=env-staging": {
+    "environmentId": "env-staging",
+    "name": "staging",
+    "isDefault": false,
+    "env": "LOG_LEVEL=debug",
+    "projectId": "proj-shop",
+    "applications": [
+      {
+        "applicationId": "app-web-staging",
+        "name": "web"
+      }
+    ],
+    "postgres": [],
+    "redis": [],
+    "mysql": [],
+    "mariadb": [],
+    "mongo": [],
+    "libsql": [],
+    "compose": []
+  },
+  "application.one?applicationId=app-web": {
+    "description": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "applicationStatus": "done",
+    "serverId": null,
+    "domains": [
+      {
+        "domainId": "d-shop.example.test",
+        "host": "shop.example.test",
+        "https": true,
+        "port": 3000,
+        "path": "/",
+        "serviceName": null,
+        "stripPath": false,
+        "enabled": true,
+        "certificateType": "letsencrypt"
+      },
+      {
+        "domainId": "d-shop-web-k3x9a1-1-2-3-4.sslip.io",
+        "host": "shop-web-k3x9a1-1-2-3-4.sslip.io",
+        "https": false,
+        "port": 3000,
+        "path": "/",
+        "serviceName": null,
+        "stripPath": false,
+        "enabled": true,
+        "certificateType": "letsencrypt"
+      },
+      {
+        "domainId": "d-path",
+        "host": "shop.example.test",
+        "https": true,
+        "port": 3000,
+        "path": "/old",
+        "serviceName": null,
+        "stripPath": false,
+        "enabled": true,
+        "certificateType": "letsencrypt"
+      }
+    ],
+    "mounts": [
+      {
+        "type": "volume",
+        "mountPath": "/app/uploads",
+        "hostPath": null,
+        "volumeName": "data",
+        "content": null
+      },
+      {
+        "type": "bind",
+        "mountPath": "/app/cache",
+        "hostPath": "/srv/cache",
+        "volumeName": null,
+        "content": null
+      },
+      {
+        "type": "bind",
+        "mountPath": "/var/run/docker.sock",
+        "hostPath": "/var/run/docker.sock",
+        "volumeName": null,
+        "content": null
+      },
+      {
+        "type": "file",
+        "mountPath": "/app/config.json",
+        "hostPath": null,
+        "volumeName": null,
+        "content": "{}"
+      }
+    ],
+    "name": "web",
+    "sourceType": "github",
+    "owner": "acme",
+    "repository": "shop",
+    "branch": "main",
+    "buildPath": "/apps/web",
+    "watchPaths": [
+      "apps/web/**"
+    ],
+    "autoDeploy": true,
+    "buildType": "nixpacks",
+    "replicas": 2,
+    "memoryLimit": "536870912",
+    "cpuLimit": "500000000",
+    "shmSize": null,
+    "args": null,
+    "command": null,
+    "buildArgs": "COMMIT=${{environment.LOG_LEVEL}}-1\nSHORT=other\nGREETING='hello # world'",
+    "buildSecrets": "NPM_TOKEN=npm-secret\nVAULTED=${{vault.X}}",
+    "ports": [],
+    "redirects": [],
+    "security": [
+      {
+        "username": "team",
+        "password": "made-up"
+      }
+    ],
+    "healthCheckSwarm": null,
+    "applicationId": "app-web",
+    "appName": "shop-web-k3x9a1",
+    "env": "# database\nDATABASE_URL=postgresql://shop:pg-secret@shop-postgres-a1b2c3:5432/shop\nAPI_URL=\"http://shop-api-q7w8e9:4000\"\nLOG_LEVEL=${{environment.LOG_LEVEL}}\nSENTRY_DSN=${{project.SENTRY}}\nGREETING='hello # world'\nSHORT=abc # a comment\nCOPY=${{GREETING}}\nPUBLIC_URL=https://shop-web-k3x9a1-1-2-3-4.sslip.io/x\nSTRIPE=${{vault.stripe.key}}\nGONE=${{project.GONE}}"
+  },
+  "application.one?applicationId=app-web-staging": {
+    "description": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "applicationStatus": "done",
+    "serverId": null,
+    "domains": [
+      {
+        "domainId": "d-staging.shop.example.test",
+        "host": "staging.shop.example.test",
+        "https": true,
+        "port": 3000,
+        "path": "/",
+        "serviceName": null,
+        "stripPath": false,
+        "enabled": true,
+        "certificateType": "letsencrypt"
+      }
+    ],
+    "mounts": [],
+    "name": "web",
+    "sourceType": "github",
+    "owner": "acme",
+    "repository": "shop",
+    "branch": "develop",
+    "buildPath": "/apps/web",
+    "watchPaths": [
+      "apps/web/**"
+    ],
+    "autoDeploy": true,
+    "buildType": "nixpacks",
+    "replicas": 1,
+    "memoryLimit": "536870912",
+    "cpuLimit": "500000000",
+    "shmSize": null,
+    "args": null,
+    "command": null,
+    "buildArgs": null,
+    "buildSecrets": null,
+    "ports": [],
+    "redirects": [],
+    "security": [],
+    "healthCheckSwarm": null,
+    "applicationId": "app-web-staging",
+    "appName": "shop-web-s5t6u7",
+    "env": "LOG_LEVEL=${{environment.LOG_LEVEL}}"
+  },
+  "application.one?applicationId=app-api": {
+    "description": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "applicationStatus": "done",
+    "serverId": null,
+    "domains": [],
+    "mounts": [],
+    "applicationId": "app-api",
+    "name": "api",
+    "appName": "shop-api-q7w8e9",
+    "sourceType": "docker",
+    "dockerImage": "ghcr.io/acme/api:1.4",
+    "username": "acme-bot",
+    "password": "made-up",
+    "env": "REDIS_URL=redis://default:redis-secret@shop-cache-d4e5f6:6379",
+    "command": "node server.js",
+    "args": [
+      "--port",
+      "4000"
+    ],
+    "replicas": 1,
+    "autoDeploy": true,
+    "ports": [
+      {
+        "publishedPort": 2223,
+        "targetPort": 22,
+        "protocol": "tcp"
+      },
+      {
+        "publishedPort": 5353,
+        "targetPort": 53,
+        "protocol": "udp"
+      }
+    ],
+    "redirects": [],
+    "security": [],
+    "updateConfigSwarm": {
+      "Parallelism": 1
+    }
+  },
+  "application.one?applicationId=app-docs": {
+    "description": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "applicationStatus": "done",
+    "serverId": null,
+    "domains": [],
+    "mounts": [],
+    "applicationId": "app-docs",
+    "name": "docs",
+    "appName": "shop-docs-z1y2x3",
+    "sourceType": "gitlab",
+    "gitlabOwner": "acme",
+    "gitlabRepository": "docs",
+    "gitlabPathNamespace": "acme/team/docs",
+    "gitlabBranch": "main",
+    "gitlabBuildPath": "/",
+    "gitlab": {
+      "gitlabUrl": "https://gitlab.example.test"
+    },
+    "buildType": "static",
+    "publishDirectory": "dist",
+    "isStaticSpa": true,
+    "env": "",
+    "autoDeploy": false,
+    "replicas": 1,
+    "ports": [],
+    "redirects": [],
+    "security": []
+  },
+  "application.one?applicationId=app-upload": {
+    "description": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "applicationStatus": "done",
+    "serverId": null,
+    "domains": [],
+    "mounts": [],
+    "applicationId": "app-upload",
+    "name": "landing",
+    "appName": "shop-landing-m4n5o6",
+    "sourceType": "drop",
+    "buildType": "dockerfile",
+    "dockerfile": "./Dockerfile",
+    "env": null,
+    "replicas": 1,
+    "ports": [],
+    "redirects": [],
+    "security": []
+  },
+  "postgres.one?postgresId=pg-main": {
+    "description": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "applicationStatus": "done",
+    "serverId": null,
+    "domains": [],
+    "mounts": [
+      {
+        "type": "volume",
+        "mountPath": "/var/lib/postgresql/data",
+        "hostPath": null,
+        "volumeName": "data",
+        "content": null
+      }
+    ],
+    "postgresId": "pg-main",
+    "name": "postgres",
+    "appName": "shop-postgres-a1b2c3",
+    "databaseName": "shop",
+    "databaseUser": "shop",
+    "databasePassword": "pg-secret",
+    "dockerImage": "postgres:17",
+    "memoryLimit": "1073741824",
+    "cpuLimit": "500000000",
+    "shmSize": "268435456",
+    "env": null,
+    "command": null,
+    "args": null,
+    "externalPort": 5433,
+    "backups": [
+      {
+        "backupId": "b1"
+      }
+    ]
+  },
+  "redis.one?redisId=redis-main": {
+    "description": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "applicationStatus": "done",
+    "serverId": null,
+    "domains": [],
+    "mounts": [
+      {
+        "type": "volume",
+        "mountPath": "/data",
+        "hostPath": null,
+        "volumeName": "data",
+        "content": null
+      }
+    ],
+    "redisId": "redis-main",
+    "name": "cache",
+    "appName": "shop-cache-d4e5f6",
+    "databasePassword": "redis-secret",
+    "dockerImage": "redis:8",
+    "env": null
+  },
+  "mysql.one?mysqlId=mysql-main": {
+    "description": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "applicationStatus": "done",
+    "serverId": null,
+    "domains": [],
+    "mounts": [
+      {
+        "type": "volume",
+        "mountPath": "/var/lib/mysql",
+        "hostPath": null,
+        "volumeName": "data",
+        "content": null
+      }
+    ],
+    "mysqlId": "mysql-main",
+    "name": "orders",
+    "appName": "shop-orders-g7h8i9",
+    "databaseName": "orders",
+    "databaseUser": "orders",
+    "databasePassword": "mysql-secret",
+    "databaseRootPassword": "mysql-root",
+    "dockerImage": "mysql:8",
+    "env": null,
+    "backups": []
+  },
+  "mongo.one?mongoId=mongo-main": {
+    "description": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "applicationStatus": "done",
+    "serverId": null,
+    "domains": [],
+    "mounts": [
+      {
+        "type": "volume",
+        "mountPath": "/data/db",
+        "hostPath": null,
+        "volumeName": "data",
+        "content": null
+      }
+    ],
+    "mongoId": "mongo-main",
+    "name": "events",
+    "appName": "shop-events-j1k2l3",
+    "databaseUser": "events",
+    "databasePassword": "mongo-secret",
+    "dockerImage": "mongo:8",
+    "replicaSets": true,
+    "env": null,
+    "backups": []
+  },
+  "compose.one?composeId=compose-stats": {
+    "description": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "applicationStatus": "done",
+    "serverId": null,
+    "domains": [
+      {
+        "domainId": "d-stats.example.test",
+        "host": "stats.example.test",
+        "https": true,
+        "port": 3000,
+        "path": "/",
+        "serviceName": "umami",
+        "stripPath": false,
+        "enabled": true,
+        "certificateType": "letsencrypt"
+      }
+    ],
+    "mounts": [],
+    "composeId": "compose-stats",
+    "name": "stats",
+    "appName": "shop-stats-p4q5r6",
+    "sourceType": "raw",
+    "composeType": "docker-compose",
+    "env": "DB_PASSWORD=stats-secret\nLEVEL=${{environment.LOG_LEVEL}}",
+    "composeFile": "services:\n  umami:\n    image: ghcr.io/umami-software/umami:3\n    ports: [\"3000:3000\", \"2525:25\", \"9090:9090\"]\n    command: [\"node\", \"server.js\"]\n    entrypoint: [\"sh\", \"-c\"]\n    environment:\n      DATABASE_URL: postgresql://umami:${DB_PASSWORD}@postgres:5432/umami\n      LOG_LEVEL: ${LEVEL}\n      STACK: ${APP_NAME}\n      UNSET: \"${NOWHERE}\"\n    volumes:\n      - umami-files:/files\n  postgres:\n    image: postgres:17-alpine\n    environment:\n      POSTGRES_USER: umami\n      POSTGRES_PASSWORD: ${DB_PASSWORD}\n      POSTGRES_DB: umami\n    volumes:\n      - umami-db:/var/lib/postgresql/data\nvolumes:\n  umami-files:\n  umami-db:\n"
+  },
+  "compose.one?composeId=compose-git": {
+    "description": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "applicationStatus": "done",
+    "serverId": null,
+    "domains": [],
+    "mounts": [],
+    "composeId": "compose-git",
+    "name": "monitoring",
+    "appName": "shop-monitoring-t7",
+    "sourceType": "github",
+    "composeFile": "",
+    "env": ""
+  },
+  "compose.one?composeId=compose-shop": {
+    "description": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "applicationStatus": "done",
+    "serverId": null,
+    "domains": [
+      {
+        "domainId": "dom-admin",
+        "host": "admin.example.test",
+        "https": true,
+        "port": 8080,
+        "path": "/",
+        "serviceName": "admin",
+        "enabled": true
+      }
+    ],
+    "mounts": [],
+    "composeId": "compose-shop",
+    "name": "tools",
+    "appName": "shop-tools-u8",
+    "sourceType": "git",
+    "composeType": "docker-compose",
+    "customGitUrl": "https://git.example.test/shop/tools.git",
+    "customGitBranch": "main",
+    "customGitSSHKeyId": null,
+    "composePath": "./deploy/docker-compose.yml",
+    "createEnvFile": true,
+    "autoDeploy": true,
+    "watchPaths": [
+      "admin/**"
+    ],
+    "composeFile": "",
+    "env": "API_HOST=api.example.test\nSENTRY_KEY=made-up-sentry"
+  },
+  "compose.getConvertedCompose?composeId=compose-git": "null\n",
+  "compose.getConvertedCompose?composeId=compose-shop": "services:\n  admin:\n    build:\n      context: ../admin\n      dockerfile: docker/Dockerfile\n      target: run\n      args:\n        NODE_ENV: production\n        API_URL: https://${API_HOST}\n        SENTRY_KEY: null\n    env_file: .env\n    environment:\n      QUEUE_URL: redis://queue:6379\n    labels:\n      - traefik.docker.network=dokploy-network\n      - traefik.enable=true\n      - traefik.http.routers.shop-tools-u8-9-web.rule=Host(`admin.example.test`)\n    networks:\n      - dokploy-network\n      - default\n  mailer:\n    build: ..\n    volumes:\n      - spool:/spool\n  outside:\n    build: ../../other\n  queue:\n    image: redis:8\nvolumes:\n  spool:\nnetworks:\n  dokploy-network:\n    external: true\n",
+  "schedule.list?id=app-web&scheduleType=application": [
+    {
+      "scheduleId": "s-nightly-report",
+      "name": "nightly-report",
+      "cronExpression": "0 3 * * *",
+      "command": "made-up-command",
+      "shellType": "bash",
+      "enabled": true,
+      "timezone": null,
+      "serviceName": null
+    },
+    {
+      "scheduleId": "s-clean-up",
+      "name": "clean-up",
+      "cronExpression": "0 3 * * *",
+      "command": "made-up-command",
+      "shellType": "bash",
+      "enabled": true,
+      "timezone": null,
+      "serviceName": null
+    }
+  ],
+  "schedule.list?id=app-web-staging&scheduleType=application": [],
+  "schedule.list?id=app-api&scheduleType=application": [],
+  "schedule.list?id=app-docs&scheduleType=application": [],
+  "schedule.list?id=compose-stats&scheduleType=compose": [
+    {
+      "scheduleId": "s-vacuum",
+      "name": "vacuum",
+      "cronExpression": "0 3 * * *",
+      "command": "made-up-command",
+      "shellType": "bash",
+      "enabled": true,
+      "timezone": null,
+      "serviceName": "umami"
+    },
+    {
+      "scheduleId": "s-gone",
+      "name": "gone",
+      "cronExpression": "0 3 * * *",
+      "command": "made-up-command",
+      "shellType": "bash",
+      "enabled": true,
+      "timezone": null,
+      "serviceName": "old"
+    }
+  ],
+  "schedule.list?id=compose-shop&scheduleType=compose": []
+}

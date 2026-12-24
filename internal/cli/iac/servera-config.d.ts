@@ -158,6 +158,11 @@ declare module "servera/config" {
     version?: "12.3" | "11.8" | "11.4" | "10.11";
   }
 
+  interface MongoOptions extends Omit<DatabaseOptions, "version" | "extensions"> {
+    /** The MongoDB release a new database runs ("9.0" by default). An existing database keeps its own; a newer one is an upgrade in place. */
+    version?: "9.0" | "8.3" | "8.0" | "7.0";
+  }
+
   interface Service {
     readonly name: string;
     /** Reference one of this service's variables, e.g. db.ref("DATABASE_URL"). */
@@ -184,7 +189,7 @@ declare module "servera/config" {
   function mysql(name?: string | MySQLOptions, options?: MySQLOptions): Service;
   function mariadb(name?: string | MariaDBOptions, options?: MariaDBOptions): Service;
   function redis(name?: string | RedisOptions, options?: RedisOptions): Service;
-  function mongo(name?: string | DatabaseOptions, options?: DatabaseOptions): Service;
+  function mongo(name?: string | MongoOptions, options?: MongoOptions): Service;
   /** Reference a shared variable of the environment. */
   function shared(variable: string): Reference;
   /** Read a secret from the environment of `servera config plan/apply` (e.g. a CI secret). */

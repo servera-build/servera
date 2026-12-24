@@ -345,7 +345,7 @@ func (s *Server) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrNotFound):
 		uid = ids.New()
 		name := firstNonEmpty(in.name, in.email[:strings.IndexByte(in.email, '@')])
-		if _, err := s.store.db.Exec(ctx, `INSERT INTO users (id,email,name,password_hash,admin) VALUES ($1,$2,$3,'',false)`, uid, in.email, name); err != nil {
+		if _, err := s.store.db.Exec(ctx, `INSERT INTO users (id,email,name,password_hash,admin,email_proven) VALUES ($1,$2,$3,'',false,true)`, uid, in.email, name); err != nil {
 			scimFail(w, http.StatusInternalServerError, "", "the account could not be made")
 			return
 		}
@@ -703,6 +703,16 @@ func (s *Server) setGroupMembers(ctx context.Context, p SignInProvider, group uu
 	return s.syncSCIMGroups(ctx, p, affected)
 }
 
+// scimGroupNames are the groups a provider's SCIM has a person in.
+func (s *Store) scimGroupNames(ctx context.Context, provider, user uuid.UUID) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT g.display_name FROM scim_group_members m JOIN scim_groups g ON g.id=m.group_id
+		WHERE m.user_id=$1 AND g.provider_id=$2`, user, provider)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 // syncSCIMGroups applies the provider's group mappings to people by their SCIM groups.
 func (s *Server) syncSCIMGroups(ctx context.Context, p SignInProvider, users []uuid.UUID) error {
 	if len(p.GroupMappings) == 0 {
@@ -714,12 +724,7 @@ func (s *Server) syncSCIMGroups(ctx context.Context, p SignInProvider, users []u
 			continue
 		}
 		seen[u] = true
-		rows, err := s.store.db.Query(ctx, `SELECT g.display_name FROM scim_group_members m JOIN scim_groups g ON g.id=m.group_id
-			WHERE m.user_id=$1 AND g.provider_id=$2`, u, p.ID)
-		if err != nil {
-			return err
-		}
-		groups, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		groups, err := s.store.scimGroupNames(ctx, p.ID, u)
 		if err != nil {
 			return err
 		}

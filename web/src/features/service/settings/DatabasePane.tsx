@@ -24,7 +24,7 @@ import { RestartRows } from './Restart'
 import { LimitRows } from './Scale'
 import { ServerRow } from './Server'
 import { VolumeRow } from './Storage'
-import { dataCheck, useImageUpdate } from './useImageUpdate'
+import { DATA_CHECK, useImageUpdate } from './useImageUpdate'
 import { useSave, useSettings, useWaiting } from './useSettings'
 
 /**
@@ -143,7 +143,7 @@ function AnotherImage({ open, onClose }: { open: boolean; onClose: () => void })
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title="Use Another Image"
-        description={`${engine === 'postgres' ? 'It has to be built on the official PostgreSQL image. ' : ''}${dataCheck(engine)}`}
+        description={`${engine === 'postgres' ? 'It has to be built on the official PostgreSQL image. ' : ''}${DATA_CHECK}`}
       >
         <ImageForm now={config.source.image} submit="Use Image" onSave={(image) => save.mutateAsync((c) => withValue(c, 'source.image', image))} onDone={onClose} />
       </DialogContent>

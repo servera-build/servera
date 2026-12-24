@@ -1,9 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import { Toaster } from 'sonner'
 import { TooltipProvider } from '@/components/ui/Tooltip'
 import { api, isApiError, onUnauthorized } from '@/lib/api'
 import { endSession, hasSessionEnded, isPageOpen } from '@/lib/session'
+import { keepToastTime } from '@/lib/toastTimer'
 import { forgetMe, queryClient } from './queryClient'
 import { router } from './router'
 
@@ -37,6 +39,7 @@ onUnauthorized(async ({ who }) => {
 })
 
 export function App() {
+  useEffect(keepToastTime, [])
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

@@ -20,8 +20,9 @@ copying database data adds a temporary TCP proxy to the Railway database and rem
 **+ → Move from Railway** (the page `/import/railway`) asks one thing at a time:
 
 1. **The token.**
-2. **The project.** A token that sees only one goes straight on.
-3. **What Comes Over**: the project's environments, services, databases and domains, all of them
+2. **The projects.** Tick one, several or all; each becomes a project of its own here. A token that sees
+   only one goes straight on.
+3. **What Comes Over**: the environments, services, databases and domains of each project, all of them
    ticked. Untick what should stay behind; when a service still needs one you left out, its line says
    so. A line in amber is something to see to yourself. Each domain shows where it points now, and
    one that a service here already has cannot come again. One that could not be added by hand
@@ -188,6 +189,15 @@ as `root` with the password the import carried over:
 The copy goes MySQL to MySQL and MariaDB to MariaDB, as the import maps them; a newer release on the
 Servera side (Railway's `mysql:8` to MySQL 9.7) is fine, as the copy is logical.
 
+### MongoDB
+
+A MongoDB copy takes every database the source's user can read. A collection that is here already is
+replaced by the source's; others stay. The source's accounts and roles come along with their
+passwords, so apps that sign in with an account of their own keep working. The exception is the account
+with the name of this database's own (`MONGO_INITDB_ROOT_USERNAME`): it keeps the password in its
+variables. A source user that may not read the accounts, as with one database only, brings the data
+alone.
+
 Volume files of non-database services still have to be copied by hand (for example
 `railway ssh` + `tar`), an automated volume copy is planned.
 
@@ -222,7 +232,7 @@ A generated domain outside the main environment gets the environment's name:
 | GitHub source (repo, branch, root directory, watch paths) | repository source, auto-deploy on |
 | Docker image | image source |
 | Function (Bun, its code in the service) | a Bun [function](functions.md) with the same code in `index.ts` |
-| Postgres / Redis / MySQL / MariaDB / Mongo template images | Servera database templates (Servera's PostgreSQL 18, Valkey 9 with its modules, MongoDB 8; MySQL and MariaDB keep their series: `mysql:8` becomes MySQL 8.4, `mysql:9` MySQL 9.7, `mariadb:11` MariaDB 11.8) with the **same user names, passwords and database names**, so connection strings stay valid. A MariaDB stays MariaDB: MySQL cannot open its data. Data is copied for all of them ([MySQL and MariaDB](#mysql-and-mariadb): accounts other than root are listed, not copied) |
+| Postgres / Redis / MySQL / MariaDB / Mongo template images | Servera database templates (Servera's PostgreSQL 18, Valkey 9 with its modules; MySQL, MariaDB and MongoDB keep their series: `mysql:8` becomes MySQL 8.4, `mysql:9` MySQL 9.7, `mariadb:11` MariaDB 11.8, `mongo:7` MongoDB 7.0) with the **same user names, passwords and database names**, so connection strings stay valid. A MariaDB stays MariaDB: MySQL cannot open its data. Data is copied for all of them ([MySQL and MariaDB](#mysql-and-mariadb): accounts other than root are listed, not copied) |
 | Builder `RAILPACK` / `DOCKERFILE` (+ path) / `NIXPACKS` | Railpack / Dockerfile / Railpack (with a warning) |
 | `RAILWAY_DOCKERFILE_PATH` variable | Dockerfile build with that path (Railway uses it whatever the builder setting says) |
 | Build, start and pre-deploy commands | same (multiple pre-deploy commands are joined with `&&`) |
@@ -232,7 +242,8 @@ A generated domain outside the main environment gets the environment's name:
 | `<service>.railway.internal` private hostnames | resolve on Servera's private network, in imported projects only; a Railway private name that differs from the service name (`precious-elegance`, `acmeapi`) is kept as an alias (`networking.aliases`), unless it is a name of Servera's own containers, such as `servera-server` |
 | Custom domains (+ target port) | custom domains |
 | `*.up.railway.app` domains | a generated `<service>-<project>.<base domain>` domain |
-| Volume mount paths | volumes |
+| No domain | none: the service stays inside the project |
+| Volume mount paths | volumes, [backed up daily](volumes.md#backups) |
 
 ## What is not imported (the plan tells you)
 

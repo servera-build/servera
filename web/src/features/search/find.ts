@@ -265,6 +265,7 @@ const beginnings = (w: World): Line[] => [
   { ...newProject, is: w.projectId ? undefined : 'new service' },
   { ...page('page:compose', 'Compose File', 'docker import yaml yml stack', 'add', address('/import/compose', { project: w.projectId })), where: w.projects.find((p) => p.id === w.projectId)?.name ?? newProject.name },
   { ...page('page:railway', 'Move from Railway', 'import migrate migration', 'add', '/#import'), where: newProject.name },
+  ...(w.admin ? [{ ...page('page:dokploy', 'Move from Dokploy', 'import migrate migration', 'add', '/import/dokploy'), where: newProject.name }] : []),
 ]
 
 function always(w: World): Line[] {

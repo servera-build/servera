@@ -65,7 +65,7 @@ A token that makes another one gives it no more time than it has left itself.
 
 The role is a ceiling: a token never has more rights than its user. A token with any restriction
 also cannot create projects or move them between workspaces, manage workspaces or see their
-members, import from Railway, create or list other tokens, approve CLI logins, or see or change
+members, save or use [templates](project-templates.md) of the workspace, import from Railway, create or list other tokens, approve CLI logins, or see or change
 installation settings (servers and their metrics, backups, GitHub and its repository list). It can
 revoke itself.
 

@@ -67,6 +67,7 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
               // A viewer has no variables to be taken to.
               if (a.tab === 'variables' && !member) return <Row key={a.kind + a.title} {...needs} />
               if (a.kind === 'port' && member && a.ports?.length && ctx.node.domains.some((d) => !d.targetPort)) return <SilentPort key={a.kind} ctx={ctx} port={a.ports[0]} {...needs} note={a.ports.length > 1 && a.detail} />
+              if (a.kind === 'open' && member) return <OpenedAddress key={a.kind + a.title} ctx={ctx} host={a.target} {...needs} />
               // What it misses comes back from here; everything else is mended where it is set.
               return a.deleted && admin ? (
                 <Row key={a.kind + a.title} {...needs}>
@@ -100,6 +101,28 @@ function SilentPort({ ctx, port, ...needs }: { ctx: ServiceContext; port: number
     <Row {...needs}>
       <Button size="sm" loading={it.isPending || !!ctx.node.next} onClick={() => it.use('networking.port', port)}>
         Use Port {port}
+      </Button>
+    </Row>
+  )
+}
+
+/** An address nothing had asked for, which an earlier version opened by itself: a person says whether it stays. */
+function OpenedAddress({ ctx, host, ...needs }: { ctx: ServiceContext; host?: string } & Pick<ComponentProps<typeof Row>, 'lead' | 'title' | 'note'>) {
+  const qc = useQueryClient()
+  const id = ctx.node.domains.find((d) => d.hostname === host)?.id
+  const settled = () => {
+    void qc.invalidateQueries({ queryKey: keys.domains(ctx.node.service.id, ctx.environment.id) })
+    return qc.invalidateQueries({ queryKey: keys.canvas(ctx.projectId, ctx.environment.id) })
+  }
+  const keep = useMutation({ mutationFn: () => api.keepDomain(id!), onSuccess: settled })
+  const remove = useMutation({ mutationFn: () => api.deleteDomain(id!), onSuccess: settled })
+  return (
+    <Row {...needs}>
+      <Button size="sm" variant="ghost" loading={keep.isPending} disabled={!id || remove.isPending} onClick={() => keep.mutate()}>
+        Keep
+      </Button>
+      <Button size="sm" loading={remove.isPending} disabled={!id || keep.isPending} onClick={() => remove.mutate()}>
+        Remove
       </Button>
     </Row>
   )

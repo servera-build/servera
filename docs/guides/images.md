@@ -38,8 +38,8 @@ registry). A tag that moved shows up:
 
 **Update** deploys the newest image. A database restarts on it after the checks of the
 [databases guide](databases.md) (an image that cannot open the data is refused with the database left
-running; MySQL and MariaDB are backed up first). If the image's tag in Settings names a digest,
-Update moves it to the new one.
+running; MySQL and MariaDB are backed up first, and MongoDB when its release series changes). If the
+image's tag in Settings names a digest, Update moves it to the new one.
 
 ### Update automatically
 

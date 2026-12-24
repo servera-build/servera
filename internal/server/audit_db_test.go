@@ -21,7 +21,7 @@ func TestAuditLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := store.CreateInvite(ctx, workspace.ID, "member@example.com", "member", owner.ID, hashToken("member@example.com"))
+	invite, err := store.CreateInvite(ctx, workspace.ID, "member@example.com", "member", owner.ID, hashToken("member@example.com"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestAuditLogNames(t *testing.T) {
 	}
 	join := func(email, name string) uuid.UUID {
 		t.Helper()
-		invite, err := store.CreateInvite(ctx, workspace.ID, email, "member", owner.ID, hashToken(email))
+		invite, err := store.CreateInvite(ctx, workspace.ID, email, "member", owner.ID, hashToken(email), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -132,7 +132,7 @@ func TestAuditLogNames(t *testing.T) {
 		return u.ID
 	}
 	leaver := join("leaver@example.com", "Leaver")
-	waiting, err := store.CreateInvite(ctx, workspace.ID, "waiting@example.com", "viewer", owner.ID, hashToken("waiting"))
+	waiting, err := store.CreateInvite(ctx, workspace.ID, "waiting@example.com", "viewer", owner.ID, hashToken("waiting"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

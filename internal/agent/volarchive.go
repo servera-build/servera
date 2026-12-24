@@ -165,9 +165,10 @@ func VolumeExtractMain(dir string, in io.Reader) error {
 	}
 	work := filepath.Join(dir, restoreDir)
 	fresh := filepath.Join(work, "new")
+	var root *tar.Header
 	err := os.MkdirAll(fresh, 0o700)
 	if err == nil {
-		err = unpack(fresh, in)
+		root, err = unpack(fresh, in)
 	}
 	if err == nil {
 		syscall.Sync() // the old files go once the new ones are on the disk, not on their way to it
@@ -177,7 +178,13 @@ func VolumeExtractMain(dir string, in io.Reader) error {
 		_ = os.RemoveAll(work)
 		return err
 	}
-	return settleRestore(dir)
+	if err := settleRestore(dir); err != nil {
+		return err
+	}
+	if root != nil {
+		applyMeta(dir, root)
+	}
+	return nil
 }
 
 // VolumeSettleMain ends a restore that was broken off (settleRestore).
@@ -288,7 +295,9 @@ func eachEntry(in io.Reader, do func(*tar.Header, io.Reader) error) error {
 	return err
 }
 
-func unpack(dir string, in io.Reader) error {
+// unpack writes an archive into dir. root is the archived folder's own entry, where there is one: an
+// archive from elsewhere has it (a volume that a move brings), a backup does not.
+func unpack(dir string, in io.Reader) (root *tar.Header, err error) {
 	type later struct {
 		hdr  *tar.Header
 		dest string
@@ -296,6 +305,10 @@ func unpack(dir string, in io.Reader) error {
 	var links []later
 	var dirs []later
 	if err := eachEntry(in, func(hdr *tar.Header, r io.Reader) error {
+		if hdr.Typeflag == tar.TypeDir && (hdr.Name == "./" || hdr.Name == ".") {
+			root = hdr
+			return nil
+		}
 		dest, err := safeJoin(dir, hdr.Name)
 		if err != nil {
 			return err
@@ -330,14 +343,14 @@ func unpack(dir string, in io.Reader) error {
 		}
 		return nil
 	}); err != nil {
-		return err
+		return nil, err
 	}
 	for _, l := range links {
 		if err := os.MkdirAll(filepath.Dir(l.dest), 0o755); err != nil {
-			return err
+			return nil, err
 		}
 		if err := os.Symlink(l.hdr.Linkname, l.dest); err != nil {
-			return err
+			return nil, err
 		}
 		_ = os.Lchown(l.dest, l.hdr.Uid, l.hdr.Gid)
 	}
@@ -345,7 +358,7 @@ func unpack(dir string, in io.Reader) error {
 	for i := len(dirs) - 1; i >= 0; i-- {
 		applyMeta(dirs[i].dest, dirs[i].hdr)
 	}
-	return nil
+	return root, nil
 }
 
 // safeJoin places an archive name inside dir, refusing names that leave it, and refusing a path

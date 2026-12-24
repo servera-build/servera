@@ -66,6 +66,10 @@ No restore and no test restore fills the server's disk: one that does not fit is
 changed, and one that turns out larger is stopped in time. Postgres is then as it was. MySQL, MariaDB and
 MongoDB hold a part of the backup, and what they held before is in the backup made just before.
 
+A MongoDB's backup holds its accounts too. A restore brings them back with the passwords they had, all but
+the database's own (`MONGO_INITDB_ROOT_USERNAME`), whose password stays the one in its variables. An
+account made since the backup stays.
+
 Only one restore or import runs at a time per database. It goes on when you leave the page, and the page
 says how it ends. A new database whose data could not be brought is removed again. A backup that a restart
 of Servera cuts off is listed as failed, and is made again with the schedule or with **Back Up Now**.

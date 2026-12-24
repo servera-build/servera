@@ -43,6 +43,7 @@ func (r *Runtime) VolumeGC(ctx context.Context, req protocol.VolumeGCRequest) (*
 		res.Bytes += sizes[name]
 	}
 	if len(res.Removed) > 0 {
+		r.measureSoon()
 		r.log.Info("removed deleted volumes", "count", len(res.Removed), "bytes", res.Bytes)
 	}
 	return res, nil

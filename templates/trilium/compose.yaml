@@ -61,8 +61,9 @@ services:
               curl -sf -X POST -H "Content-Type: application/json" -d '{"locale":"en"}' \
                 "$$url/api/setup/new-document" >/dev/null || fail "could not create the document" ;;
           esac
-          code=$$(curl -s -o /dev/null -w "%{http_code}" --data-urlencode "password1=$$TRILIUM_PASSWORD" \
-            --data-urlencode "password2=$$TRILIUM_PASSWORD" "$$url/set-password")
+          # On standard input, as curl's arguments are there for every process to read.
+          code=$$(node -e 'const p = process.env.TRILIUM_PASSWORD; process.stdout.write(String(new URLSearchParams({ password1: p, password2: p })))' |
+            curl -s -o /dev/null -w "%{http_code}" --data-binary @- "$$url/set-password")
           kill "$$pid"; wait "$$pid"
           set_up || { echo "Trilium setup failed: setting the password answered HTTP $$code" >&2; exit 1; }
           echo "Trilium is set up: sign in with TRILIUM_PASSWORD."

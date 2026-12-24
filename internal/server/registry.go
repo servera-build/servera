@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,7 @@ import (
 // token address from the registry's answer.
 type registryClient struct {
 	http *http.Client
+	arch string // of this server, as Go names it
 
 	mu     sync.Mutex
 	tokens map[string]registryToken // by realm, service and scope
@@ -51,7 +53,7 @@ func registryCredentialOf(ctx context.Context) *RegistryCredential {
 }
 
 func newRegistryClient(h *http.Client) *registryClient {
-	return &registryClient{http: h, tokens: map[string]registryToken{}}
+	return &registryClient{http: h, arch: runtime.GOARCH, tokens: map[string]registryToken{}}
 }
 
 const manifestAccept = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, " +
@@ -153,6 +155,15 @@ func (c *registryClient) Config(ctx context.Context, ref string) (*imageConfig, 
 	return c.config(ctx, ref, repo.tag)
 }
 
+// arches are the architectures an image is read for, the one this server has first: an image can start
+// differently on each (Trilium's has its init at /usr/bin/tini on arm64 and at /sbin/tini on amd64).
+func (c *registryClient) arches() []string {
+	if c.arch == "arm64" {
+		return []string{"arm64", "amd64"}
+	}
+	return []string{"amd64", "arm64"}
+}
+
 // config reads the configuration of the image at manifest (a digest or a tag).
 func (c *registryClient) config(ctx context.Context, ref, manifest string) (*imageConfig, error) {
 	repo, err := parseRegistryRef(ref)
@@ -176,7 +187,7 @@ func (c *registryClient) config(ctx context.Context, ref, manifest string) (*ima
 	}
 	if len(m.Manifests) > 0 { // an index: one image per platform, all of one release
 		pick := ""
-		for _, arch := range []string{"amd64", "arm64"} {
+		for _, arch := range c.arches() {
 			for _, x := range m.Manifests {
 				if x.Platform.OS == "linux" && x.Platform.Architecture == arch {
 					pick = x.Digest

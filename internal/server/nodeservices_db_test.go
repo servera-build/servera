@@ -43,7 +43,8 @@ func TestServerAwayKeepsOnlyWhatWaits(t *testing.T) {
 	srv := &Server{store: store, log: slog.New(slog.DiscardHandler)}
 	srv.hub = newHub(srv)
 
-	services, others, err := srv.servicesOn(ctx, node.ID, ws)
+	st := protocol.NodeStatus{Workloads: ws}
+	services, others, err := srv.servicesOn(ctx, node.ID, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +53,7 @@ func TestServerAwayKeepsOnlyWhatWaits(t *testing.T) {
 	}
 	// While it answers, an old container that is still stopping counts.
 	srv.hub.agents[node.ID] = &agentConn{}
-	if services, _, _ = srv.servicesOn(ctx, node.ID, ws); len(services) != 2 {
+	if services, _, _ = srv.servicesOn(ctx, node.ID, st); len(services) != 2 {
 		t.Errorf("online: %d services, want 2", len(services))
 	}
 }

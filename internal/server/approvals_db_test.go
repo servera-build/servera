@@ -178,12 +178,16 @@ func TestAskingRoutesHold(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.exec(t, `UPDATE rebuilds SET status='switched', switched_at=now()`)
-	m := &Migration{ID: uuid.New(), ProjectID: f.project.ID, RailwayProjectID: "r", Environments: []MigrationEnv{{EnvironmentID: f.env.ID, Name: "production",
+	m := &Migration{ID: uuid.New(), ProjectID: f.project.ID, Source: sourceRailway, SourceProjectID: "r", Environments: []MigrationEnv{{EnvironmentID: f.env.ID, Name: "production",
 		Services: []MigrationService{{ServiceID: f.service.ID, Name: "postgres", Kind: "database", Engine: "postgres"}}, Copies: []MigrationCopy{}}}}
 	if err := f.store.CreateMigration(ctx, m, "token"); err != nil {
 		t.Fatal(err)
 	}
 	member := f.person(t, "member@example.com", "member")
+	saved := &ProjectTemplate{ID: uuid.New(), Name: "Shop"}
+	if err := f.store.SaveProjectTemplate(ctx, f.project.WorkspaceID, saved); err != nil {
+		t.Fatal(err)
+	}
 	other, err := f.store.CreateWorkspace(ctx, f.owner.ID, "Agency")
 	if err != nil {
 		t.Fatal(err)
@@ -265,22 +269,25 @@ func TestAskingRoutesHold(t *testing.T) {
 			{project + "/environments/" + f.env.ID.String(), `{"confirmName":"production"}`, "delete the environment production of shop"},
 			{project + "/environments/" + f.staging.ID.String(), `{"confirmName":"staging"}`, "delete the environment staging of shop"},
 		},
-		"DELETE /projects/{projectID}":     {{project, `{"confirmName":"shop"}`, "delete the project shop"}},
-		"DELETE /workspaces/{workspaceID}": {{workspace, "", "delete the workspace"}},
-		"DELETE /nodes/{nodeID}":           {{"/nodes/" + f.deployment.NodeID.String(), "", "remove the server test-node"}},
-		"POST /backups/{backupID}/restore": {{"/backups/" + backup.ID.String() + "/restore", "", "restore a backup over postgres in shop / production"}},
+		"DELETE /projects/{projectID}":                            {{project, `{"confirmName":"shop"}`, "delete the project shop"}},
+		"DELETE /workspaces/{workspaceID}":                        {{workspace, "", "delete the workspace"}},
+		"DELETE /workspaces/{workspaceID}/templates/{templateID}": {{workspace + "/templates/" + saved.ID.String(), "", "delete the template Shop"}},
+		"DELETE /nodes/{nodeID}":                                  {{"/nodes/" + f.deployment.NodeID.String(), "", "remove the server test-node"}},
+		"POST /backups/{backupID}/restore":                        {{"/backups/" + backup.ID.String() + "/restore", "", "restore a backup over postgres in shop / production"}},
 		"POST /services/{serviceID}/import-data": {
 			{db + "/import-data" + env, `{"sourceUrl":"postgres://u:hunter2@old.example.com/app"}`, "copy another database over postgres in shop / production"}},
 		"POST /services/{serviceID}/bucket/restore": {{"/services/" + f.bucket.ID.String() + "/bucket/restore" + env, "", "restore the copy kept elsewhere over assets in shop / production"}},
 		"POST /services/{serviceID}/bucket/mirror": {
 			{"/services/" + f.bucket.ID.String() + "/bucket/mirror" + env + "&asIs=true", "", "take what is missing from assets in shop / production out of its backup"}},
 		"POST /projects/{projectID}/migration/copy":     {{project + "/migration/copy" + env, `{}`, "copy the data from Railway again over shop / production"}},
+		"POST /projects/{projectID}/migration/command":  {{project + "/migration/command" + env, `{}`, "copy the data from Dokploy again over shop / production"}},
 		"POST /projects/{projectID}/migration/cutover":  {{project + "/migration/cutover" + env, `{}`, "move shop / production from Railway to Servera"}},
 		"POST /services/{serviceID}/database/rebuild":   {{db + "/database/rebuild" + env, `{"image":"example.com/mine"}`, "run another image on the data of postgres in shop / production"}},
 		"POST /services/{serviceID}/database/query":     {{db + "/database/query" + env, `{"query":"drop table users","write":true}`, "change the data of postgres in shop / production"}, {db + "/database/query" + env, `{"query":"select dblink_exec('x','drop table users')"}`, "change the data of"}},
 		"POST /services/{serviceID}/database/rows":      {{db + "/database/rows" + env, `{"table":"public.users","changes":[{"op":"delete","key":{"id":"1"}}]}`, "change the data of"}},
 		"POST /services/{serviceID}/database/key":       {{db + "/database/key" + env, `{}`, "change the data of"}},
 		"POST /services/{serviceID}/database/documents": {{db + "/database/documents" + env, `{}`, "change the data of"}},
+		"POST /services/{serviceID}/database/actions":   {{db + "/database/actions" + env, `{"action":"finish-upgrade"}`, "change the data of"}},
 		"POST /services/{serviceID}/database/extensions": {
 			{db + "/database/extensions" + env, `{"name":"pg_trgm","install":false}`, "change the data of"}},
 		"POST /services/{serviceID}/database/rebuild/rollback": {{db + "/database/rebuild/rollback" + env, "", "take postgres in shop / production back to before its upgrade"}},

@@ -1168,3 +1168,26 @@ html:active-view-transition-type(project-close) {
     transition: none;
   }
 }
+
+/* What goes on under a dialog's actions fades out over a line above them, while there is more to scroll to. */
+@utility scrolls-on {
+  container-type: scroll-state;
+}
+@utility fade-over {
+  &::before {
+    content: '';
+    position: absolute;
+    inset: auto 0 100%;
+    height: 2.5rem;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(to top, var(--surface), transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms;
+  }
+  @container scroll-state(scrollable: bottom) {
+    &::before {
+      opacity: 1;
+    }
+  }
+}

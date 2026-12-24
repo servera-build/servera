@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { TokenField } from '@/features/railway/TokenField'
+import { SOURCES } from '@/features/railway/sources'
 import { names } from '@/features/railway/whatComes'
 import { api } from '@/lib/api'
 import type { Migration, MigrationEnv, UUID } from '@/lib/types'
@@ -74,14 +75,15 @@ export function MoveBackQuestion({ open, onOpenChange, onDone, projectId, m, env
   )
 }
 
-/** `elsewhere`: the domains whose visitors still go to Railway. */
+/** `elsewhere`: the domains whose visitors still go where it comes from. */
 export function FinishQuestion({ open, onOpenChange, onDone, projectId, m, env, elsewhere }: Props & { elsewhere: string[] }) {
+  const from = SOURCES[m.source].name
   const finish = useMoveChange(
     projectId,
     () => api.finishMigration(projectId),
     () => {
       onDone()
-      toast.success('The move from Railway is finished')
+      toast.success(`The move from ${from} is finished`)
     },
   )
   return (
@@ -90,9 +92,9 @@ export function FinishQuestion({ open, onOpenChange, onDone, projectId, m, env, 
       onOpenChange={onOpenChange}
       title="Finish the Move?"
       description={[
-        elsewhere.length > 0 && `Visitors of ${names(elsewhere)} still go to Railway.`,
-        `These steps${canMoveBack(env.cutover) ? ' and Move Back' : ''} go away, and Servera forgets the Railway token.`,
-        `${m.railwayProjectName} stays on Railway until you remove it.`,
+        elsewhere.length > 0 && `Visitors of ${names(elsewhere)} still go to ${from}.`,
+        `These steps${canMoveBack(env.cutover) ? ' and Move Back' : ''} go away${m.source === 'railway' ? ', and Servera forgets the Railway token' : ''}.`,
+        `${m.sourceProjectName} stays on ${from} until you remove it.`,
       ]
         .filter(Boolean)
         .join(' ')}

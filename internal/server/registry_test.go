@@ -47,6 +47,10 @@ func TestRegistryClient(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"config": map[string]string{"digest": config}})
 		case "/v2/library/mysql/blobs/" + config:
 			_ = json.NewEncoder(w).Encode(map[string]any{"config": map[string]any{"Env": []string{"PATH=/usr/bin", "MYSQL_VERSION=9.7.5.1-1.el9"}}})
+		case "/v2/library/mysql/manifests/sha256:9":
+			_ = json.NewEncoder(w).Encode(map[string]any{"config": map[string]string{"digest": "sha256:9c"}})
+		case "/v2/library/mysql/blobs/sha256:9c":
+			_ = json.NewEncoder(w).Encode(map[string]any{"config": map[string]any{"Entrypoint": []string{"/usr/bin/tini"}}})
 		default:
 			http.NotFound(w, r)
 		}
@@ -54,6 +58,7 @@ func TestRegistryClient(t *testing.T) {
 	defer srv.Close()
 	host = strings.TrimPrefix(srv.URL, "https://")
 	c := newRegistryClient(srv.Client())
+	c.arch = "amd64"
 	ref := host + "/library/mysql:9.7"
 	d, err := c.Digest(context.Background(), ref)
 	if err != nil || d != index {
@@ -62,6 +67,11 @@ func TestRegistryClient(t *testing.T) {
 	v, err := c.Version(context.Background(), ref+"@"+d, d)
 	if err != nil || v != "9.7.5" {
 		t.Fatalf("version %q, %v", v, err)
+	}
+	// An image can start differently on each architecture: this server's own is read.
+	c.arch = "arm64"
+	if cfg, err := c.config(context.Background(), ref, d); err != nil || cfg == nil || len(cfg.Entrypoint) != 1 || cfg.Entrypoint[0] != "/usr/bin/tini" {
+		t.Errorf("config on arm64: %+v, %v", cfg, err)
 	}
 	if tokens != 1 {
 		t.Errorf("%d tokens fetched, want 1 (cached)", tokens)

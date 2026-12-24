@@ -23,31 +23,41 @@ export function databaseView(text: string, w: World): View {
 
 export const nothing = (text: string) => ({ text: `Nothing here is called “${text.trim()}”` })
 
+const again = (w: World): Item => ({ id: 'again', name: 'Try Again', act: w.readAll })
+
 /** The rows of something the server lists; when it could not be read, or none fits, why. */
 export function listed(items: Item[], w: World, text: string): Pick<View, 'items' | 'waiting' | 'note'> {
   if (items.length || !w.ready) return { items, waiting: !w.ready }
-  if (w.unread) return { items: [{ id: 'again', name: 'Try Again', act: w.readAll }], note: { text: w.unread, bad: true } }
+  if (w.unread) return { items: [again(w)], note: { text: w.unread, bad: true } }
   return { items, note: nothing(text) }
 }
 
 /** What the most people look for comes first; a new category stands at the end until it is given a place. */
-const CATEGORIES = ['Publishing', 'Automation', 'Analytics', 'Communication', 'Productivity', 'AI', 'Content', 'Developer tools', 'Monitoring', 'Security', 'Business', 'Marketing', 'Design', 'Finance', 'Media']
+export const YOURS = 'Your Templates'
+const CATEGORIES = [YOURS, 'Publishing', 'Automation', 'Analytics', 'Communication', 'Productivity', 'AI', 'Content', 'Developer tools', 'Monitoring', 'Security', 'Business', 'Marketing', 'Design', 'Finance', 'Media']
 const rank = (t: Stack) => (CATEGORIES.indexOf(t.category) + 1 || CATEGORIES.length + 1) - 1
+
+/** What a person wrote about a template of their own stands as it is. */
+export const aboutOf = (t: Stack) => (t.saved ? t.description : inShort(t))
 
 export function templateView(text: string, w: World): View {
   const typed = !!text.trim()
+  // The workspace's own come first: the list waits for them, so that no row moves under an Enter.
+  if (!w.ready) return { ask: 'Which app?', items: [], waiting: true }
   const found = typed ? findTemplates(w.all.templates, text) : [...w.all.templates].sort((a, b) => rank(a) - rank(b) || a.category.localeCompare(b.category) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
   const items = found.map((t, i): Item => ({
     id: t.key,
     mark: <TemplateMark template={t} />,
     name: t.name,
-    about: inShort(t),
+    about: aboutOf(t),
     heading: !typed && t.category !== found[i - 1]?.category ? t.category : undefined,
-    act: () => w.create.template(t),
+    act: () => w.template(t),
   }))
   return {
     ask: 'Which app?',
     ...listed(items, w, text),
+    // Some of them may have been read, and the workspace's own not.
+    ...(items.length > 0 && w.unread && { items: typed ? [...items, again(w)] : [again(w), ...items], note: { text: w.unread, bad: true } }),
     card: (id) => {
       const template = found.find((t) => t.key === id)
       return template && <TemplateCard template={template} />

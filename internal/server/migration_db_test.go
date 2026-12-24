@@ -32,7 +32,7 @@ func TestAProjectWithoutAMoveAnswersNull(t *testing.T) {
 	if code, body := ask(http.MethodPost, "/finish"); code < 400 || !strings.Contains(body, "not imported from Railway") {
 		t.Errorf("finishing none: %d %s", code, body)
 	}
-	m := &Migration{ProjectID: f.project.ID, RailwayProjectID: "r", RailwayProjectName: "shop", Environments: []MigrationEnv{}}
+	m := &Migration{ProjectID: f.project.ID, Source: sourceRailway, SourceProjectID: "r", SourceProjectName: "shop", Environments: []MigrationEnv{}}
 	if err := f.store.CreateMigration(t.Context(), m, "token"); err != nil {
 		t.Fatal(err)
 	}

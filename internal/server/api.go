@@ -255,6 +255,10 @@ func (s *Server) routes() http.Handler {
 	r.Get("/api/agent/whoami", s.agentWhoami)
 	r.Get("/api/home", s.getHome)
 	r.Post("/api/home/move", s.homeMoverReport)
+	// The data of a move, from the server it moves away from (ADR 0123).
+	r.Get("/api/move/script", s.sendMoveScript)
+	r.Put("/api/move/data/{piece}", s.takeMovePiece)
+	r.Post("/api/move/done", s.endMoveItem)
 	r.Get("/api/agent/uploads/{uploadID}", s.agentDownloadUpload)
 	r.Get("/api/agent/bundles/{hash}", s.agentDownloadBundle)
 	r.Get("/install.sh", func(w http.ResponseWriter, r *http.Request) {
@@ -487,7 +491,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	invs, err := s.store.OpenInvitesFor(r.Context(), u.ID, u.Email)
+	invs, err := s.openInvites(r.Context(), u)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -537,7 +541,7 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
 			o.Address = "" // that of its own network inside the computer
 		}
 		if len(st.Workloads) > 0 {
-			services, _, err := s.servicesOn(ctx, n.ID, st.Workloads)
+			services, _, err := s.servicesOn(ctx, n.ID, st)
 			if err != nil {
 				s.fail(w, err)
 				return
@@ -2581,7 +2585,7 @@ func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
 	do := func(ctx context.Context) (err error) {
 		ctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
 		defer cancel()
-		if res, err = s.copyDatabase(ctx, sv, env.ID, in.SourceURL); err == nil {
+		if res, err = s.copyDatabase(ctx, sv, env.ID, protocol.ImportDBRequest{SourceURL: in.SourceURL}); err == nil {
 			s.restores.imported(sv.ID, env.ID, res)
 		}
 		return err

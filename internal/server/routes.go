@@ -76,7 +76,7 @@ const (
 )
 
 var declaredRoutes = slices.Concat(serviceRoutes, projectRoutes, projectToolRoutes, observabilityRoutes, workspaceRoutes,
-	registryRoutes, auditRoutes, cronRoutes, needsRoutes, accountRoutes, systemRoutes, settingsRoutes, integrationRoutes, resourceRoutes,
+	registryRoutes, projectTemplateRoutes, auditRoutes, cronRoutes, needsRoutes, accountRoutes, systemRoutes, settingsRoutes, integrationRoutes, resourceRoutes,
 	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, passkeyRoutes, scimRoutes, sleepRoutes, deletionRoutes, approvalRoutes,
 	publicVariableRoutes, planRoutes, lossRoutes)
 
@@ -261,7 +261,7 @@ var serviceRoutes = []route{
 	{Method: http.MethodGet, Path: "/services/{serviceID}/database/health", Access: accessMember,
 		Description: "The health report depends on the database engine.",
 		Request:     serviceEnvParams{}, Response: dbHealthResponse{}, Handler: (*Server).dbHealth},
-	{Method: http.MethodPost, Path: "/services/{serviceID}/database/actions", Access: accessAdmin, NoAsk: changesNone,
+	{Method: http.MethodPost, Path: "/services/{serviceID}/database/actions", Access: accessAdmin, Ask: askDatabaseAction,
 		Request: dbActionRequest{}, Response: dbActionResponse{}, Handler: (*Server).dbAction},
 	{Method: http.MethodGet, Path: "/services/{serviceID}/database/extensions", Access: accessMember,
 		Request: serviceEnvParams{}, Response: []pgExtension{}, Handler: (*Server).dbExtensions},
@@ -283,7 +283,7 @@ var serviceRoutes = []route{
 	{Method: http.MethodPost, Path: "/services/{serviceID}/database/rebuild/finish", Access: accessAdmin, NoAsk: worksOnCopy,
 		Request: serviceEnvParams{}, Response: Rebuild{}, Handler: (*Server).dbRebuildFinish},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/database/update-image", Access: accessAdmin, NoAsk: changesBack,
-		Description: "Stages a database image change for the next deploy. MySQL and MariaDB require a version in the body.",
+		Description: "Stages a database image change for the next deploy. MySQL, MariaDB and MongoDB require a version in the body.",
 		Request:     dbUpdateImageRequest{}, OptionalBody: true, Response: dbUpdateImageResponse{}, Handler: (*Server).dbUpdateImage},
 	{Method: http.MethodGet, Path: "/services/{serviceID}/database/databases", Access: accessMember,
 		Request: serviceEnvParams{}, Response: []string{}, Handler: (*Server).dbDatabases},

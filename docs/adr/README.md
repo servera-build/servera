@@ -126,6 +126,9 @@ record supersedes an earlier one.
 | [0118](0118-cron-jobs-that-send-a-request.md) | Cron jobs that send a request | Accepted |
 | [0119](0119-a-login-that-can-only-read.md) | A login that can only read | Accepted |
 | [0120](0120-build-servers.md) | Build servers | Accepted |
+| [0121](0121-moving-from-dokploy.md) | Moving from Dokploy: a reader of its own, one importer | Accepted |
+| [0123](0123-copying-data-from-dokploy.md) | Copying the data from Dokploy: one command that sends it here | Accepted |
+| [0124](0124-a-project-saved-as-a-template.md) | A project saved as a template | Accepted |
 
 ## Template
 

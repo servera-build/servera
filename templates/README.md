@@ -86,6 +86,56 @@ its name on the private network.
 A managed Postgres keeps the `-c name=value` options of its `command`
 (`command: postgres -c max_locks_per_transaction=512`), for an app that needs a server setting.
 
+## When only the app's own API can make the admin
+
+A template's domain is public from the first minute, so an open setup page makes whoever finds it
+first the admin. Where the app can make its admin from variables, or with a command that needs no
+running server, use that. Some apps make it only through a call to their own running server, open to
+anyone until it has been made (Immich, AFFiNE, Twenty, Outline). For those, the start command makes
+the admin before the app listens on the published port:
+
+1. Wait for the database, for a limited time, and run the app's migrations if it does not run them
+   itself.
+2. Ask the database whether the app is set up already (an admin, a workspace). If it is, skip to
+   step 5. Where the app migrates the database itself, its tables are not there yet on the first
+   start: that counts as not set up.
+3. Start the app on a second port that is not published. Where the app can listen on `127.0.0.1`
+   only, it has to. Wait until it answers, for a limited time, and stop with an error if it
+   exits before that, as Immich's does.
+4. Call its setup endpoint on `127.0.0.1` with the admin's email and, where the app has passwords,
+   the generated `..._PASSWORD`. Stop the app and wait until it has exited. Then ask the database
+   again: without an admin, exit with an error that says what the app answered, so that the
+   published port never opens without one.
+5. `exec` the app on its published port.
+
+No domain reaches the second port. An app that cannot choose its address answers there to the rest
+of its environment too, until the setup has succeeded: say so in a comment in the Compose file. A
+setup that waits for something else can try again instead of stopping, as Twenty's does, with
+nothing but a notice on the published port. The deployment counts as live then, so the notice and the
+log have to say why it waits. What to get right:
+
+- **Time.** Servera waits 300 seconds for the published port to accept connections, then fails the
+  deployment. In a usual first start the migrations, the setup and the real start have to fit in
+  that together. The limits in the script only keep it from waiting for ever.
+- **A setup that stopped half-way.** The container can restart between any two steps. When the setup
+  takes more than one call, check for the result of the last one, and let every call run again.
+  A step that closes something (sign-up, an invite link) must not be skipped the second time.
+- **Stopping the app.** Some servers start processes of their own that outlive them. Start the setup
+  run in its own process group and stop the whole group, as Immich's does.
+- **The password.** Hand it to the setup call through the environment or standard input, never in a
+  command's arguments, which other processes can read, or in the log. With curl, that is
+  `--data-binary @-` behind a pipe.
+- **JSON.** Build the request with the image's own runtime (`JSON.stringify` in Node.js), not with
+  `printf`: a name or password can hold a quote.
+- **Workers.** A service that needs the finished setup waits for it in the database, as Twenty's
+  worker does.
+- **Afterwards.** Try the setup call and a sign-up on the domain as a stranger, before and after a
+  restart: both must be refused.
+
+The variables usually set the admin on the first start only: say in
+[template-sign-in.md](../docs/guides/template-sign-in.md) when they are read. Name them in `signIn`
+when there is a password to sign in with (Outline has none).
+
 ## What a template must not have
 
 Anything Servera would not carry over fails the template's test, because a template must create

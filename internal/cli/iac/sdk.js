@@ -106,8 +106,8 @@ function toDocService(s) {
     config.database = { extensions: [...o.extensions].sort() };
   }
   if (o.version !== undefined) {
-    const offered = { postgres: ["18", "17", "16"], valkey: ["9", "8"], redis: ["8.2", "8.12"], mysql: ["9.7", "8.4"], mariadb: ["12.3", "11.8", "11.4", "10.11"] }[s.template];
-    if (!offered) throw new Error(`${s.name}: version is for Postgres, Redis, MySQL and MariaDB databases`);
+    const offered = { postgres: ["18", "17", "16"], valkey: ["9", "8"], redis: ["8.2", "8.12"], mysql: ["9.7", "8.4"], mariadb: ["12.3", "11.8", "11.4", "10.11"], mongo: ["9.0", "8.3", "8.0", "7.0"] }[s.template];
+    if (!offered) throw new Error(`${s.name}: version is for databases`);
     if (!offered.includes(String(o.version))) throw new Error(`${s.name}: version ${o.version} is not offered; choose ${offered.join(", ")}`);
   }
 

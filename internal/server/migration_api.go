@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 )
 
-// The move from Railway, over the API (ADR 0025).
+// The move from Railway or Dokploy, over the API (ADR 0025, ADR 0121).
 
-// GET /projects/{projectID}/migration: null for a project that was not imported from Railway, which
+// GET /projects/{projectID}/migration: null for a project that was not imported, which
 // is most of them, so having none is an answer and not an error.
 func (s *Server) getMigration(w http.ResponseWriter, r *http.Request) {
 	p, err := s.projectFromURL(r, routeAccess(r))
@@ -42,7 +43,10 @@ func (s *Server) migrationCtx(r *http.Request, instanceAdmin bool) (*Migration, 
 		return nil, uuid.Nil, err
 	}
 	if m.FinishedAt != nil {
-		return nil, uuid.Nil, conflictError{errors.New("the move from Railway is finished")}
+		return nil, uuid.Nil, errMoveFinished(m)
+	}
+	if instanceAdmin && m.Source != sourceRailway {
+		return nil, uuid.Nil, errNotYet(m)
 	}
 	var envID uuid.UUID
 	if r.URL.Query().Has("environment") {
@@ -54,6 +58,15 @@ func (s *Server) migrationCtx(r *http.Request, instanceAdmin bool) (*Migration, 
 		}
 	}
 	return m, envID, nil
+}
+
+func errMoveFinished(m *Migration) error {
+	return conflictError{errors.New("the move from " + sourceNames[m.Source] + " is finished")}
+}
+
+// errNotYet refuses what a move cannot do yet: switching knows only Railway (ADR 0121).
+func errNotYet(m *Migration) error {
+	return conflictError{errors.New("a move from " + sourceNames[m.Source] + " cannot switch domains yet: point them here at your DNS provider")}
 }
 
 // The finish and token routes also validate environment when supplied.
@@ -145,6 +158,10 @@ func (s *Server) postMigrationCopy(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if m.Source != sourceRailway {
+		s.fail(w, conflictError{errors.New("copy the data from the project's map in the dashboard: it makes a command to run on Dokploy's server")})
+		return
+	}
 	var in migrationCopyRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
@@ -227,21 +244,48 @@ func (s *Server) finishMigration(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if err := m.sending(); err != nil {
+		s.fail(w, err)
+		return
+	}
 	if err := s.store.ForgetMigrationToken(r.Context(), m.ID); err != nil {
 		s.fail(w, err)
 		return
 	}
 	m, err = s.store.UpdateMigration(r.Context(), m.ProjectID, func(m *Migration) error {
+		if err := m.sending(); err != nil { // begun meanwhile
+			return err
+		}
 		now := time.Now().UTC()
 		m.FinishedAt = &now
+		for i := range m.Environments {
+			m.Environments[i].Command = nil
+		}
 		return nil
 	})
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	s.sends.drop(m.ProjectID, uuid.Nil)
 	s.audit(r, &m.ProjectID, "migration.finish", "project", &m.ProjectID, nil)
 	writeJSON(w, http.StatusOK, m)
+}
+
+// sending refuses to finish a move while data from Dokploy comes in or is put in place: it would replace
+// what is here after the steps are gone.
+func (m *Migration) sending() error {
+	if m.Source == sourceRailway {
+		return nil
+	}
+	for _, e := range m.Environments {
+		for _, cp := range e.Copies {
+			if i := slices.IndexFunc(e.Services, func(ms MigrationService) bool { return ms.ServiceID == cp.ServiceID }); i >= 0 && cp.State == "running" {
+				return conflictError{errors.New("wait for the copy of " + e.Services[i].Name + " to finish")}
+			}
+		}
+	}
+	return nil
 }
 
 // DELETE /projects/{projectID}/migration/token: drop the Railway token now; copying and pausing

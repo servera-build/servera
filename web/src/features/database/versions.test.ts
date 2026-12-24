@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { CanvasService, DBRebuild, DBVersionInfo, RedisVersionInfo } from '@/lib/types'
-import { buildChange, imageWaits, isRebuilding, modulesOf, nameOfImage, rebuildState, redisOffer, supportOf, versionName } from './versions'
+import { buildChange, imageWaits, isRebuilding, modulesOf, nameOfImage, rebuildState, redisOffer, supportOf, unfinished, versionName } from './versions'
 
 const NOW = Date.parse('2026-12-22T12:00:00Z')
 const ago = (h: number) => new Date(NOW - h * 3_600_000).toISOString()
@@ -37,9 +37,14 @@ test('names what runs, and what a newer build of it changes', () => {
   expect(versionName({ version: '17.12', targets: [] } as unknown as DBVersionInfo)).toBe('PostgreSQL 17.12')
   expect(versionName({ version: '11.8.3', flavor: 'mariadb', upgrades: [] } as unknown as DBVersionInfo)).toBe('MariaDB 11.8.3')
   expect(versionName({ version: '9.0.1', server: 'valkey', modules: [] } as unknown as DBVersionInfo)).toBe('Valkey 9.0.1')
-  expect(versionName({ version: '8.2.1', image: 'mongo:8' })).toBe('MongoDB 8.2.1')
+  expect(versionName({ version: '8.2.1', image: 'mongo:8', compatibility: '8.2', upgrades: [] })).toBe('MongoDB 8.2.1')
   expect(buildChange('ghcr.io/servera-build/servera-postgres:17-0.9.1', 'ghcr.io/servera-build/servera-postgres:17-0.9.2')).toBe('0.9.1 → 0.9.2')
   expect(buildChange('postgres:17', 'ghcr.io/servera-build/servera-postgres:17-0.9.2')).toBe('0.9.2')
+})
+
+test('knows an upgrade that is not finished', () => {
+  expect(unfinished({ version: '9.0.9', compatibility: '8.0' })).toBe('9.0')
+  expect(unfinished({ version: '9.0.9', compatibility: '9.0' })).toBeUndefined()
 })
 
 test('says what a Redis can move to, and what it gains', () => {

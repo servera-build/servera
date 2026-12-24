@@ -39,6 +39,7 @@ var sealers = map[string][]string{
 	"SaveRegistryCredential": {"registry_credentials.secret_enc"},
 	"SaveSignInProvider":     {"sign_in_providers.client_secret"},
 	"CreatePlan":             {"plans.sealed"},
+	"SaveProjectTemplate":    {"project_templates.content_enc"},
 	"sealEdgeToken":          {"elsewhere"}, // a visitor's cookie: without a valid one the dashboard gives a new one
 	"sealForPhone":           {"elsewhere"}, // with the phone's key
 }

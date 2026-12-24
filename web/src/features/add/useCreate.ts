@@ -7,7 +7,7 @@ import { freePlaces } from '@/features/project/canvasLayout'
 import { api, errorMessage, isApiError } from '@/lib/api'
 import type { ServiceTab } from '@/lib/places'
 import { canvasQuery, keys, projectQuery } from '@/lib/queries'
-import type { CreateServiceInput, FunctionRuntime, Service, Stack, Template, UUID } from '@/lib/types'
+import type { CreateServiceInput, FunctionRuntime, ProjectTemplate, Service, Stack, Template, UUID } from '@/lib/types'
 import { arrive } from './arrive'
 import { codeName, freeName, hostName, imageName, randomName } from './names'
 import type { Code, Job } from './steps'
@@ -155,9 +155,10 @@ export function useCreate({ place, workspaceId, still, done }: { place?: Place; 
       database: ({ key, name }: Template, version?: string) => put(name, (at) => add(at, [{ name, template: key, version }])),
       bucket: () => put('storage', (at) => add(at, [{ name: 'Bucket', template: 'bucket' }]), 'Bucket'),
       template: ({ key, name }: Stack) => put(name, async (at) => deploying(at, await api.createStack(at.projectId, key))),
+      saved: ({ id, name }: ProjectTemplate, answers: Record<string, string>) => put(name, async (at) => deploying(at, await api.useTemplate(at.projectId, id, answers))),
       compose: (projectName: string, content: string, values: Record<string, string>) => put(projectName, async (at) => deploying(at, await api.importCompose(at.projectId, { content, values }))),
-      /** An empty service in a project; at home, an empty project. */
-      empty: () => put(place ? 'service' : randomName(), async (at) => (place ? add(at, [{ name: 'service' }]) : { services: [] })),
+      emptyService: () => put('service', (at) => add(at, [{ name: 'service' }])),
+      emptyProject: (name: string) => put(name, async () => ({ services: [] })),
     }
   }, [qc, navigate, place, workspaceId, still, done])
 }

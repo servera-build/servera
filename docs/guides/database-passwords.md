@@ -25,6 +25,8 @@ It needs the project admin role and a running database. Each rotation is in the 
    `servera connect` use), and so is every service whose variables reference the database or
    contained the old password, each with its current code.
 
+A backup from before the change can still be restored: the database keeps its new password.
+
 ## Impact
 
 Connections opened before the change keep working. New connections from a dependent service use the

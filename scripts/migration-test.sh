@@ -70,9 +70,10 @@ docker run -d --name servera-test-railway-pg -p 55432:5432 -e POSTGRES_PASSWORD=
   -v "$WORK:/certs:ro" --entrypoint sh postgres:18-alpine -c \
   'cp /certs/server.* /tmp/ && chown postgres /tmp/server.* && chmod 600 /tmp/server.key &&
    exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tmp/server.crt -c ssl_key_file=/tmp/server.key' >/dev/null
-# The way from a container to a port of this machine: only Docker Desktop has a name for it.
+# The way from a container to a port of this machine: only Docker Desktop has a name for it. Not the gateway
+# of the default bridge, which the database finds on its own server when it lands on a dev node.
 HOST=host.docker.internal
-[ "$(uname)" = Linux ] && HOST=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
+[ "$(uname)" = Linux ] && HOST=$(docker network inspect servera-system -f '{{(index .IPAM.Config 0).Gateway}}')
 docker run -d --name servera-test-railway --network servera-system -e SHOP_PG="$HOST:55432" \
   -v "$ROOT/scripts/testdata:/t:ro" python:3.13-alpine python -u /t/fake-railway.py 8080 >/dev/null
 docker run -d --name servera-test-cloudflare --network servera-system -v "$ROOT/scripts/testdata:/t:ro" \

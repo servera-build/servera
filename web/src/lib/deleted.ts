@@ -57,7 +57,7 @@ export function sayDeleted(qc: QueryClient, d: Pick<Deleted, 'id' | 'name'>, mes
   const kept = qc.getQueryData<{ keepHours: number }>(keys.deleted)?.keepHours !== 0
   toast(message, {
     id: `deleted-${d.id}`,
-    duration: 20_000,
+    duration: 10_000,
     action: kept
       ? {
           label: 'Put Back',

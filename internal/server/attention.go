@@ -23,7 +23,7 @@ import (
 // (experience.md, "Attention"). Each says where it is fixed, so the dashboard can take you there.
 // Tables that disappeared are the one kind that is red, although the service runs.
 type Attention struct {
-	Kind   string `json:"kind"` // tables | secret | domain | port | variables | source | database
+	Kind   string `json:"kind"` // tables | secret | open | domain | port | variables | source | database
 	Title  string `json:"title"`
 	Detail string `json:"detail,omitempty"`
 	// Tab is the inspector tab where it is fixed, Section the part of Settings (networking,
@@ -100,6 +100,10 @@ func serviceAttention(in attentionInput) []Attention {
 		out = append(out, Attention{Kind: "source", Title: "No source connected", Tab: "settings", Section: "source"})
 	}
 	for _, d := range in.domains {
+		if d.Unasked {
+			out = append(out, Attention{Kind: "open", Title: "Open to everyone: " + d.Hostname,
+				Detail: "Servera opened it by itself; nothing had asked for it.", Tab: "settings", Section: "networking", Target: d.Hostname})
+		}
 		if d.Kind != "custom" {
 			continue
 		}

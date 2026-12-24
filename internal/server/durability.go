@@ -275,9 +275,9 @@ func (s *Server) restoreBackup(ctx context.Context, b Backup) error {
 }
 
 // restoreInto restores a logical backup into a database's active deployment in envID, which may
-// be another environment than the backup's (a preview started from it, ADR 0087). It takes no
-// safety backup. The local file is used when present; otherwise the off-site copy is downloaded
-// and verified.
+// be another environment than the backup's (a preview started from it, ADR 0087): that database
+// keeps its own accounts and password. It takes no safety backup. The local file is used when
+// present; otherwise the off-site copy is downloaded and verified.
 func (s *Server) restoreInto(ctx context.Context, b Backup, sv Service, envID uuid.UUID) error {
 	dep, err := s.store.ActiveDeployment(ctx, sv.ID, envID)
 	if err != nil || dep.NodeID == nil {
@@ -293,6 +293,7 @@ func (s *Server) restoreInto(ctx context.Context, b Backup, sv Service, envID uu
 	return s.hub.RequestOK(ctx, *dep.NodeID, protocol.RequestRestore, protocol.RestoreRequest{
 		BackupID: b.ID.String(), Engine: engineOf(sv.Template), Container: workloadName(sv.Slug, dep.ID, 0),
 		Env: env, Location: b.Location, SHA256: b.SHA256, Offsite: s.offsiteRef(ctx, b),
+		KeepAccounts: envID != b.EnvironmentID,
 	}, nil, nil)
 }
 

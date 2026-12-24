@@ -90,6 +90,7 @@ func (r *Runtime) ImageGC(ctx context.Context, req protocol.ImageGCRequest) (*pr
 		res.Bytes += c.size
 	}
 	if len(res.Removed) > 0 {
+		r.measureSoon()
 		r.log.Info("removed unused images", "count", len(res.Removed), "bytes", res.Bytes)
 	}
 	return res, nil

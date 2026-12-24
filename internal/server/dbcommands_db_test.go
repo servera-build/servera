@@ -21,7 +21,7 @@ func TestDatabaseCommandsAreAnAdmins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := store.CreateInvite(ctx, workspace.ID, "member@example.com", "member", owner.ID, hashToken("member@example.com"))
+	invite, err := store.CreateInvite(ctx, workspace.ID, "member@example.com", "member", owner.ID, hashToken("member@example.com"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

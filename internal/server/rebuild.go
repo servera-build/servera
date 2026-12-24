@@ -984,6 +984,10 @@ func (s *Server) dbUpdateImage(w http.ResponseWriter, r *http.Request) {
 		s.redisUpdateImage(w, r, t)
 		return
 	}
+	if t.engine == "mongo" {
+		s.mongoUpgradeImage(w, r, t)
+		return
+	}
 	info, err := s.pgVersionInfo(r.Context(), t)
 	if err != nil {
 		s.fail(w, err)

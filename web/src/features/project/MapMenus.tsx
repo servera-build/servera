@@ -15,15 +15,15 @@ export interface Asked {
   finger?: boolean
 }
 
-interface MenuAt {
+export interface MenuAt {
   asked: Asked
   open: boolean
   onClose: () => void
 }
 
-function MenuAtPointer({ asked, open, onClose, children }: MenuAt & { children: (does: (run: () => void) => () => void) => ReactNode }) {
+export function MenuAtPointer({ asked, open, onClose, children }: MenuAt & { children: (does: (run: () => void) => () => void) => ReactNode }) {
   const acted = useRef(false)
-  const focusCard = () => document.querySelector<HTMLElement>(`[data-card="${asked.id}"]`)?.focus({ preventScroll: true, focusVisible: asked.finger ? false : undefined })
+  const focusCard = () => document.querySelector<HTMLElement>(`[data-card="${asked.id}"], [data-project="${asked.id}"]`)?.focus({ preventScroll: true, focusVisible: asked.finger ? false : undefined })
   return (
     <MenuRoot key={asked.n} modal={false} open={open} onOpenChange={(o) => !o && onClose()}>
       <MenuTrigger asChild>

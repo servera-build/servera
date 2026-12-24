@@ -224,6 +224,44 @@ database left running:
 | The image is an older release than the data's (beyond a patch release) | MySQL does not start on it; MariaDB starts but does not support it. |
 | A MySQL image more than one LTS release ahead (8.0 data on 9.7) | MySQL upgrades one LTS at a time: 8.0 to 8.4, then 9.7. |
 
+## MongoDB versions
+
+**+ → Database → MongoDB** creates MongoDB 9.0; type "mongodb 8.3", "mongodb 8.0" or "mongodb 7.0" for an
+earlier release (config as code: `mongo({ version: "8.0" })`). A database that exists keeps the release it
+runs.
+
+Settings → **Version** shows the release, how long it is supported, and the newer ones it can move to as
+an **Upgrade…**. MongoDB upgrades in two steps:
+
+1. **Upgrade…** is a change to deploy. The deploy backs the database up first (trigger `pre-upgrade`) and
+   does not upgrade if that backup fails. The newer release then runs on the data as it is, in the older
+   release's format, so you can still go back: set the image in Settings to the one before and deploy.
+2. **Finish…** appears under the version after that. It moves the data to the new release's format
+   (MongoDB's `featureCompatibilityVersion`) without a restart. Do it once your apps work: the older
+   release cannot open the data from then on. Servera never does it on its own, and the next upgrade is
+   offered only after it.
+
+From 7.0 the next step is 8.0; from 8.0 it is 9.0, directly or by way of 8.3. Check the release notes for
+what an upgrade removes before you take it.
+
+Before a deployment stops the database for another image, also when a tag such as `mongo:8` moved to a
+newer series, Servera reads the image's version (`mongod --version`) and the format of the data. Any
+change of release series is backed up first, and these are refused, with the database left running:
+
+| Refused when | Why |
+| --- | --- |
+| The image is older than the data's format | An older release cannot open it. Before **Finish…** it still can. |
+| The image is more than one step ahead (7.0 data on 9.0) | MongoDB does not start on it. |
+| The upgrade before is not finished | The data is still in the older format, which the image after next cannot open. |
+
+A backup restores into the database it was made of, whichever release that runs by then. To go back after
+**Finish…**, create a database of the older release, download the backup from before the upgrade, and load
+it without the accounts it holds, which would replace the new database's own:
+
+```sh
+mongorestore --uri "<the new database's connection string>" --archive=backup.archive.gz --gzip --drop --nsExclude 'admin.*'
+```
+
 ## Browse, query and check
 
 Every database (Postgres, MySQL, MariaDB, MongoDB, Redis and Valkey) has a **Data** tab next to
@@ -378,7 +416,7 @@ All under `/api/v1/services/{id}/database/…?environment={env}`:
 | `POST rows {table, changes}` | apply staged changes (`update`/`delete` by `key`, `insert`) |
 | `POST query {query, write, database?}` | SQL (Postgres, MySQL, MariaDB), a mongosh expression on `database` (MongoDB), a command (Redis) |
 | `GET health` | findings and statistics |
-| `POST actions {action, table?}` | `vacuum`, `enable-statements`, `reset-statements` (Postgres); `cancel:<id>` (Postgres, MySQL, MariaDB, MongoDB) |
+| `POST actions {action, table?}` | `vacuum`, `enable-statements`, `reset-statements` (Postgres); `cancel:<id>` (Postgres, MySQL, MariaDB, MongoDB); `finish-upgrade` ([MongoDB](#mongodb-versions)) |
 | `GET extensions`, `POST extensions {name, install}` | Postgres extensions |
 | `GET databases` | MongoDB: the databases a query can run on |
 | `GET documents?table=database.collection&filter&sort&skip&limit` | MongoDB: a page of documents, as relaxed Extended JSON |

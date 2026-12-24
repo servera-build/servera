@@ -96,7 +96,7 @@ func (dbVersionResponse) JSONSchemaAnyOf() []any {
 
 type dbUpdateImageRequest struct {
 	serviceEnvParams
-	Version string `json:"version" description:"The target LTS series for MySQL or MariaDB."`
+	Version string `json:"version" description:"The target series for MySQL, MariaDB or MongoDB, one of the upgrades its version lists."`
 }
 
 type dbUpdateImageResponse struct {
@@ -346,6 +346,8 @@ func (s *Server) dbAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, dbActionResponse{PendingDeploy: true,
 			Message: "The binary log turns on when MariaDB restarts: deploy the database. It is copied every minute from then on, and the next backup starts the window it can be restored to."})
 		return
+	} else if in.Action == "finish-upgrade" && t.engine == "mongo" {
+		msg, err = s.mongoFinishUpgrade(r.Context(), t)
 	} else if t.engine == "postgres" {
 		msg, err = s.pgAction(r.Context(), t, in.Action, in.Table)
 	} else {

@@ -3,6 +3,8 @@ package agent
 import (
 	"io"
 	"log/slog"
+	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/servera-build/servera/internal/protocol"
@@ -55,6 +57,41 @@ func TestTakeoverHoldSurvivesRestarts(t *testing.T) {
 	w.TakeoverEpoch = 1
 	if s.Hold(w) {
 		t.Fatal("a forgotten register still holds")
+	}
+}
+
+// The guards of several databases stop them, and start them again, at the same moment: when their server is
+// cut off or comes back. Each is written down, or a guard goes on believing that its database is stopped, and
+// no voter hears of it again.
+func TestTakeoverFencesAtOnce(t *testing.T) {
+	dir := t.TempDir()
+	s := testTakeoverSvc(t, dir)
+	keys := []string{"a/env/1", "b/env/1", "c/env/1", "d/env/1"}
+	for round := range 50 {
+		on := round%2 == 0
+		var wg sync.WaitGroup
+		for _, k := range keys {
+			wg.Go(func() {
+				if err := s.setFenced(k, on); err != nil {
+					t.Errorf("round %d, %s: %v", round, k, err)
+				}
+			})
+		}
+		wg.Wait()
+		again := testTakeoverSvc(t, dir) // as an agent that starts now reads it
+		for _, k := range keys {
+			if s.isFenced(k) != on || again.isFenced(k) != on {
+				t.Fatalf("round %d, %s: %v in memory, %v on disk, want %v", round, k, s.isFenced(k), again.isFenced(k), on)
+			}
+		}
+	}
+	// What cannot be written down as free stays stopped, and its guard tries again.
+	if err := s.setFenced("a/env/1", true); err != nil {
+		t.Fatal(err)
+	}
+	s.dir = filepath.Join(dir, "gone")
+	if err := s.setFenced("a/env/1", false); err == nil || !s.isFenced("a/env/1") {
+		t.Errorf("free without being written down: %v", err)
 	}
 }
 

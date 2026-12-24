@@ -122,6 +122,22 @@ the server's processor: Servera's own images (Postgres, the edge, the agent) hav
 `arm64` builds, and an image with only one says so before anything starts
 ([ADR 0089](../adr/0089-moves-that-cannot-fail-halfway.md)).
 
+## What uses a server
+
+A server's page lists **What uses it**, the largest first. Choose **CPU**, **Memory** or **Disk** above the
+list; each row says how much it takes and how much of the whole server that is.
+
+- **CPU and memory**: each service, with its replicas there together, and every other container that runs:
+  Servera's own (`servera-edge`, `servera-db`), its jobs, and what you started yourself. **Outside
+  containers** is the rest: the system and its programs.
+- **Disk**: each volume, what containers wrote **outside volumes** (it is gone with the next deploy; listed
+  from 1 MB), **Images**, **Build cache**, **Servera's own data** and **Volumes of other software**.
+  **Everything else** is logs, backups and the system.
+
+The disk is measured every five minutes and after **Free Up Space**, the rest every few seconds. A
+container that does not answer keeps the figures it had. A server whose agent is older than the
+dashboard lists its services and volumes only, until it is updated.
+
 ## Disk: old images
 
 Every deploy of a service Servera builds leaves an image, and with several servers a copy on a
@@ -129,7 +145,7 @@ second one. Every 6 hours each server removes the built images no longer needed:
 deployments that run or are on their way, anything younger than 24 hours
 (`SERVERA_IMAGE_GC_MIN_AGE`), and the last three deployments of each service that went live. An
 image a container uses, even a stopped one, is never removed; images pulled from registries and
-Servera's own images are not touched. **Free Up Space** in a server's menu does it now, together with
+Servera's own images are not touched. **Free Up Space**, in a server's menu and beside its images, does it now, together with
 the [volumes nobody can put back](volumes.md#deleting-a-volume), and says how much came free
 (`POST /api/v1/system/image-gc` does it on every server; installation owner).
 

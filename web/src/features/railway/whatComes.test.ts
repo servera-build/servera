@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { ImportDomain, ImportPlan, ImportServicePlan, RailwayProject } from '@/lib/types'
 import { chosen, names, nothingLeftOut, toggled, whatComes, type LeftOut } from './whatComes'
 
-const svc = (railwayId: string, name: string, o: Partial<ImportServicePlan> = {}) =>
-  ({ railwayId, name, kind: 'app', variables: [], customDomains: [], generateDomain: false, dataCopy: false, warnings: [], ...o }) as unknown as ImportServicePlan
+const svc = (sourceId: string, name: string, o: Partial<ImportServicePlan> = {}) =>
+  ({ sourceId, name, kind: 'app', variables: [], customDomains: [], generateDomain: false, dataCopy: false, warnings: [], ...o }) as unknown as ImportServicePlan
 const dom = (hostname: string, service: string, environment: string, o: Partial<ImportDomain> = {}) =>
   ({ hostname, service, environment, state: 'elsewhere', provider: 'Railway', cloudflare: false, taken: false, ...o }) as ImportDomain
-const env = (railwayId: string, name: string, services: ImportServicePlan[]) => ({ railwayId, name, services, sharedVariables: [], checklist: [] })
+const env = (sourceId: string, name: string, services: ImportServicePlan[]) => ({ sourceId, name, services, sharedVariables: [], checklist: [] })
 
 const plan: ImportPlan = {
+  source: 'railway',
   projectName: 'shop',
   checklist: [],
   environments: [

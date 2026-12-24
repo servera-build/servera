@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://servera.build/</loc><lastmod>2026-12-23</lastmod></url>
-  <url><loc>https://servera.build/templates/</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://servera.build/templates/</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://servera.build/templates/activepieces/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/actual/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/affine/</loc><lastmod>2026-12-23</lastmod></url>
@@ -36,7 +36,7 @@
   <url><loc>https://servera.build/templates/healthchecks/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/hedgedoc/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/huginn/</loc><lastmod>2026-12-24</lastmod></url>
-  <url><loc>https://servera.build/templates/immich/</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://servera.build/templates/immich/</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://servera.build/templates/infisical/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/it-tools/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/joplin-server/</loc><lastmod>2026-12-23</lastmod></url>
@@ -52,7 +52,7 @@
   <url><loc>https://servera.build/templates/listmonk/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/litellm/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/localai/</loc><lastmod>2026-12-23</lastmod></url>
-  <url><loc>https://servera.build/templates/matomo/</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://servera.build/templates/matomo/</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://servera.build/templates/mattermost/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/mealie/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/meilisearch/</loc><lastmod>2026-12-23</lastmod></url>
@@ -60,7 +60,7 @@
   <url><loc>https://servera.build/templates/metabase/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/miniflux/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/n8n/</loc><lastmod>2026-12-23</lastmod></url>
-  <url><loc>https://servera.build/templates/navidrome/</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://servera.build/templates/navidrome/</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://servera.build/templates/nextcloud/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/nocodb/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/node-red/</loc><lastmod>2026-12-23</lastmod></url>
@@ -68,7 +68,7 @@
   <url><loc>https://servera.build/templates/odoo/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/open-webui/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/openlist/</loc><lastmod>2026-12-23</lastmod></url>
-  <url><loc>https://servera.build/templates/outline/</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://servera.build/templates/outline/</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://servera.build/templates/paperless-ngx/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/penpot/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/phoenix/</loc><lastmod>2026-12-23</lastmod></url>
@@ -83,8 +83,8 @@
   <url><loc>https://servera.build/templates/shlink/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/snipe-it/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/stirling-pdf/</loc><lastmod>2026-12-23</lastmod></url>
-  <url><loc>https://servera.build/templates/trilium/</loc><lastmod>2026-12-23</lastmod></url>
-  <url><loc>https://servera.build/templates/twenty/</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://servera.build/templates/trilium/</loc><lastmod>2026-12-24</lastmod></url>
+  <url><loc>https://servera.build/templates/twenty/</loc><lastmod>2026-12-24</lastmod></url>
   <url><loc>https://servera.build/templates/umami/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/unleash/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://servera.build/templates/uptime-kuma/</loc><lastmod>2026-12-23</lastmod></url>

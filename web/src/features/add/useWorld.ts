@@ -7,8 +7,8 @@ import { answers } from '@/features/compose/values'
 import { api, errorMessage, isApiError } from '@/lib/api'
 import type { RequestMethod } from '@/lib/cron'
 import { useFlash } from '@/lib/motion'
-import { functionRuntimesQuery, githubQuery, keys, stacksQuery, useIsAdmin, useProject, useTemplates } from '@/lib/queries'
-import type { FunctionRuntime } from '@/lib/types'
+import { functionRuntimesQuery, githubQuery, keys, projectTemplatesQuery, stacksQuery, useIsAdmin, useProject, useTemplates } from '@/lib/queries'
+import type { FunctionRuntime, ProjectTemplate, Stack } from '@/lib/types'
 import { githubReposQuery, useWorkspace } from '@/lib/workspace'
 import type { FoundRepo } from './find'
 import { agentPrompt } from './prompt'
@@ -17,6 +17,7 @@ import { beginTrip, sendManifest } from './trip'
 import { understand } from './understand'
 import { useCreate, type Place } from './useCreate'
 import { needsALook } from './views/compose'
+import { YOURS } from './views/catalogue'
 import { code } from './views/git'
 import type { ComposeFile, Reading, World } from './world'
 
@@ -39,6 +40,8 @@ export function useWorld({
   settle,
   still,
   chooseFile,
+  ask,
+  nameProject,
   done,
 }: {
   step: Step
@@ -52,6 +55,9 @@ export function useWorld({
   /** Takes note of what is asked, and tells later whether the person still waits for it. */
   still: () => () => boolean
   chooseFile: () => void
+  /** Asks for the values a saved template was saved without. */
+  ask: (template: ProjectTemplate) => void
+  nameProject: () => void
   done?: () => void
 }): World {
   const qc = useQueryClient()
@@ -65,6 +71,7 @@ export function useWorld({
 
   const databases = useTemplates()
   const templates = useQuery(stacksQuery)
+  const saved = useQuery({ ...projectTemplatesQuery(workspaceId ?? ''), enabled: !!workspaceId })
   const runtimes = useQuery(functionRuntimesQuery)
   const repos = useQuery({ ...githubReposQuery(workspaceId), staleTime: FRESH })
   // A repository made a moment ago is in the list without a button to read it again.
@@ -85,11 +92,11 @@ export function useWorld({
   const create = useCreate({ place, workspaceId, still, done })
   const projectName = project.data?.project.name
 
-  const catalogue = [databases, templates, runtimes]
+  const catalogue = [databases, templates, runtimes, ...(workspaceId ? [saved] : [])]
   const unread = catalogue.find((q) => q.error && !q.data)?.error
   const all = useMemo(
-    () => ({ databases: databases.data ?? [], templates: templates.data ?? [], repos: repos.data ?? [], runtimes: runtimes.data ?? [] }),
-    [databases.data, templates.data, repos.data, runtimes.data],
+    () => ({ databases: databases.data ?? [], templates: [...(saved.data ?? []).map(asStack), ...(templates.data ?? [])], repos: repos.data ?? [], runtimes: runtimes.data ?? [] }),
+    [databases.data, saved.data, templates.data, repos.data, runtimes.data],
   )
 
   const tree = (repo: FoundRepo) => {
@@ -159,6 +166,8 @@ export function useWorld({
     setMethod,
 
     create,
+    template: (t) => (!t.saved ? create.template(t) : t.saved.asks.length ? ask(t.saved) : create.saved(t.saved, {})),
+    nameProject,
     go,
     pick,
     peek: (repo) => void qc.prefetchQuery(tree(repo)),
@@ -175,6 +184,7 @@ export function useWorld({
       return create.compose(app?.name ?? 'compose', content, answers(plan.variables, {}))
     },
     railway: () => navigate({ to: '/import/railway' }).then(done),
+    dokploy: () => navigate({ to: '/import/dokploy' }).then(done),
     copyPrompt: async (wish) => {
       try {
         await navigator.clipboard.writeText(agentPrompt(wish, window.location.origin, projectName))
@@ -202,6 +212,20 @@ export function useWorld({
     readCompose: () => compose.refetch(),
   }
 }
+
+/** A saved template as one of the list. */
+const asStack = (t: ProjectTemplate): Stack => ({
+  key: t.id,
+  name: t.name,
+  description: t.description || t.services.map((s) => s.name).join(', '),
+  category: YOURS,
+  website: '',
+  license: '',
+  icon: '',
+  mark: {},
+  services: [],
+  saved: t,
+})
 
 function usePatience(ms: number): boolean {
   const [patient, setPatient] = useState(true)

@@ -67,9 +67,10 @@ services:
     # entrypoint would. While Twenty has no active workspace (the first start), it runs Twenty on
     # port 3001, which no domain reaches, and signs up TWENTY_ADMIN_EMAIL with TWENTY_ADMIN_PASSWORD
     # through Twenty's own API, which makes it the server admin, and creates the workspace with it,
-    # its invite link off; then sign-up refuses everyone. Until that succeeds, the public port shows
-    # only a notice (see below). Afterwards it changes nothing, so change the password in Twenty,
-    # not in the variables.
+    # its invite link off; then sign-up refuses everyone. Twenty cannot listen on 127.0.0.1 only, so
+    # port 3001 can be reached from the same environment until the setup has succeeded: about a
+    # minute, or for as long as it is tried again. Until then the public port shows only a notice (see
+    # below). Afterwards it changes nothing, so change the password in Twenty, not in the variables.
     command:
       - sh
       - -c

@@ -270,7 +270,11 @@ func addCmd() *cobra.Command {
 			return errors.New("--method goes with --url")
 		}
 		if stack != "" {
-			return addStack(cmd.Context(), tg, stack, server, asJSON)
+			given, err := keyValues(vars)
+			if err != nil {
+				return err
+			}
+			return addStack(cmd.Context(), tg, stack, given, server, asJSON)
 		}
 		body := map[string]any{"name": name}
 		if schedule != "" {
@@ -298,15 +302,9 @@ func addCmd() *cobra.Command {
 			body["source"] = nil // an empty service; connect a source later
 		}
 		if len(vars) > 0 {
-			m := map[string]string{}
-			for _, kv := range vars {
-				k, v, ok := strings.Cut(kv, "=")
-				if !ok {
-					return fmt.Errorf("variable %q must be KEY=VALUE", kv)
-				}
-				m[k] = v
+			if body["variables"], err = keyValues(vars); err != nil {
+				return err
 			}
-			body["variables"] = m
 		}
 		made, err := createService(cmd.Context(), tg, body)
 		if err != nil {
@@ -330,11 +328,24 @@ func addCmd() *cobra.Command {
 	c.Flags().StringVar(&address, "url", "", "URL to call on the --cron schedule; ${{NAME}} in it is one of the service's variables")
 	c.Flags().StringVar(&method, "method", "", "Method the URL is called with: GET (the default), POST, PUT, PATCH or DELETE")
 	c.Flags().StringVar(&schedule, "cron", "", "Run on this schedule (UTC, cron's five fields) instead of all the time, in the linked environment or the one of -e")
-	c.Flags().StringVarP(&stack, "template", "t", "", "Template to add with its databases, wired and deployed: n8n, uptime-kuma, umami… (servera add -t list)")
-	c.Flags().StringArrayVarP(&vars, "variables", "v", nil, "KEY=VALUE variable (repeatable)")
+	c.Flags().StringVarP(&stack, "template", "t", "", "Template to add with its databases, wired and deployed: n8n, uptime-kuma, umami…, or a saved one by its name (servera add -t list)")
+	c.Flags().StringArrayVarP(&vars, "variables", "v", nil, "KEY=VALUE variable (repeatable); with -t, a value the saved template asks for")
 	c.Flags().StringVar(&server, "server", "", "Server to run it on from the start (a Mac, a machine behind a router): name or ID (servera server list)")
 	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	return c
+}
+
+// keyValues reads -v KEY=VALUE.
+func keyValues(vars []string) (map[string]string, error) {
+	m := map[string]string{}
+	for _, kv := range vars {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			return nil, fmt.Errorf("variable %q must be KEY=VALUE", kv)
+		}
+		m[k] = v
+	}
+	return m, nil
 }
 
 // createdService is a new service, and where it was deployed when that is not everywhere.
@@ -377,11 +388,15 @@ func requestSource(address, method string) map[string]any {
 	return map[string]any{"type": "http", "request": req}
 }
 
-// addStack creates a template's services (an app with its databases) in the project; "list" lists
-// the templates.
-func addStack(ctx context.Context, tg *target, key, server string, asJSON bool) error {
+// addStack creates a template's services (an app with its databases, or a saved project) in the project;
+// "list" lists the templates. A built-in one goes before a saved one of the same name.
+func addStack(ctx context.Context, tg *target, key string, given map[string]string, server string, asJSON bool) error {
 	if key == "list" {
-		return listTemplates(ctx, "", asJSON)
+		w, err := workspaceOf(ctx, tg)
+		if err != nil {
+			return err
+		}
+		return listTemplates(ctx, "", asJSON, w)
 	}
 	var stacks []listing
 	if err := tg.client.Do(ctx, http.MethodGet, "/stacks", nil, &stacks); err != nil {
@@ -393,16 +408,29 @@ func addStack(ctx context.Context, tg *target, key, server string, asJSON bool) 
 		keys = append(keys, st.Key)
 		found = found || st.Key == strings.ToLower(key)
 	}
-	if !found {
-		return fmt.Errorf("unknown template %q (%s)", key, strings.Join(keys, ", "))
-	}
-	body := map[string]any{}
-	if err := serverBody(ctx, tg.client, server, body); err != nil {
-		return err
-	}
 	var created []Service
-	if err := tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/stacks/"+strings.ToLower(key), body, &created); err != nil {
-		return err
+	if found {
+		if len(given) > 0 {
+			return errors.New("-v goes with a saved template that asks for values; set those of a built-in one with `servera variable set`")
+		}
+		body := map[string]any{}
+		if err := serverBody(ctx, tg.client, server, body); err != nil {
+			return err
+		}
+		if err := tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/stacks/"+strings.ToLower(key), body, &created); err != nil {
+			return err
+		}
+	} else {
+		saved, err := savedFor(ctx, tg, key)
+		if err != nil {
+			return err
+		}
+		if saved == nil {
+			return fmt.Errorf("unknown template %q (%s)", key, strings.Join(keys, ", "))
+		}
+		if created, err = addSaved(ctx, tg, *saved, given, server, !asJSON && isTTY(os.Stdin) && moving()); err != nil {
+			return err
+		}
 	}
 	if asJSON {
 		return printJSON(created)
@@ -1006,7 +1034,7 @@ func metricsCmd() *cobra.Command {
 
 func templatesCmd() *cobra.Command {
 	var asJSON bool
-	c := &cobra.Command{Use: "templates", Aliases: []string{"template"}, Short: "List the templates: apps with their databases, and databases", RunE: func(cmd *cobra.Command, _ []string) error {
+	c := &cobra.Command{Use: "templates", Aliases: []string{"template"}, Short: "List the templates: the workspace's own, apps with their databases, and databases", RunE: func(cmd *cobra.Command, _ []string) error {
 		return listTemplates(cmd.Context(), "", asJSON)
 	}}
 	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
@@ -1014,22 +1042,24 @@ func templatesCmd() *cobra.Command {
 		return listTemplates(cmd.Context(), strings.Join(args, ""), asJSON)
 	}}
 	search.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
-	c.AddCommand(search)
+	c.AddCommand(search, saveTemplateCmd(), deleteTemplateCmd())
 	return c
 }
 
-// listing is a template as the lists show it: an app with its databases (`servera add -t`), or a
+// listing is a template as the lists show it: a saved project, an app with its databases (`servera add -t`), or a
 // database (`servera add -d`).
 type listing struct {
 	Key         string `json:"key"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Category    string `json:"category"`
+	Workspace   string `json:"workspace,omitempty"` // of a saved one, when the person has several
 	Add         string `json:"add"`
 }
 
-// listTemplates prints what `servera add` can add, all of it or what has query in it.
-func listTemplates(ctx context.Context, query string, asJSON bool) error {
+// listTemplates prints what `servera add` can add, all of it or what has query in it. The saved ones are
+// those of the given workspaces, or of all of the person's.
+func listTemplates(ctx context.Context, query string, asJSON bool, workspaces ...string) error {
 	cl, err := apiClient()
 	if err != nil {
 		return err
@@ -1041,6 +1071,14 @@ func listTemplates(ctx context.Context, query string, asJSON bool) error {
 	if err := cl.Do(ctx, http.MethodGet, "/templates", nil, &databases); err != nil {
 		return err
 	}
+	own, _, err := savedTemplates(ctx, cl, workspaces...)
+	if err != nil {
+		return err
+	}
+	all := []listing{}
+	for _, t := range own {
+		all = append(all, listing{Key: t.ID, Name: t.Name, Description: t.what(), Category: "Your Templates", Workspace: t.workspace, Add: addWith(t, apps)})
+	}
 	for i := range apps {
 		apps[i].Add = "servera add -t " + apps[i].Key
 	}
@@ -1048,8 +1086,8 @@ func listTemplates(ctx context.Context, query string, asJSON bool) error {
 		databases[i].Category, databases[i].Add = "Database", "servera add -d "+databases[i].Key
 	}
 	found := []listing{}
-	for _, x := range append(apps, databases...) {
-		if strings.Contains(strings.ToLower(x.Key+" "+x.Name+" "+x.Description+" "+x.Category), strings.ToLower(query)) {
+	for _, x := range append(append(all, apps...), databases...) {
+		if strings.Contains(strings.ToLower(x.Key+" "+x.Name+" "+x.Description+" "+x.Category+" "+x.Workspace), strings.ToLower(query)) {
 			found = append(found, x)
 		}
 	}
@@ -1058,7 +1096,11 @@ func listTemplates(ctx context.Context, query string, asJSON bool) error {
 	}
 	rows := [][]string{{dim("NAME"), dim("KIND"), dim("WHAT IT IS"), dim("ADD IT WITH")}}
 	for _, x := range found {
-		rows = append(rows, []string{x.Name, x.Category, words.Cut(x.Description, 60), x.Add})
+		kind := x.Category
+		if x.Workspace != "" {
+			kind += " · " + x.Workspace
+		}
+		rows = append(rows, []string{x.Name, kind, words.Cut(x.Description, 60), x.Add})
 	}
 	listed(rows, fmt.Sprintf("No template matches %q", query))
 	return nil

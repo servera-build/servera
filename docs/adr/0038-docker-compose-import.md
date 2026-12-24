@@ -50,6 +50,7 @@ Railway imports a Compose file dropped on its canvas as separate services, image
    | `environment` | variables; a value equal to a managed database's credential becomes a reference to it (`${{db.POSTGRES_PASSWORD}}`) |
    | `${VAR}` without a value | asked for, with *Generate* for secrets |
    | `ports` (published) | a domain for an HTTP port, a TCP proxy offered for a database or other TCP port |
+   | `ports` bound to a loopback or private address | the service's port; nothing asked to open it, so it stays private and the preview says so |
    | `expose`, the image's exposed port | the service's port |
    | named or anonymous `volumes` | volumes at the same paths |
    | bind mounts of directories | volumes at the same paths, starting empty |

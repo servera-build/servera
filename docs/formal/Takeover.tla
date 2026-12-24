@@ -31,7 +31,7 @@
 (*     register still says what it said when the command was sent. A       *)
 (*     command may arrive late, twice, or after the next takeover.         *)
 (***************************************************************************)
-EXTENDS Naturals, Sequences, FiniteSets
+EXTENDS Naturals, Sequences, FiniteSets, TLC
 
 CONSTANTS
     Nodes,               \* the database's two data nodes
@@ -292,5 +292,9 @@ Spec == Init /\ [][Next]_vars
 \* The property: every acknowledged write is on the node the register names as the primary,
 \* so a takeover never loses one.
 NoLostAck == \A w \in acked : Has(reg.primary, w)
+
+\* The two nodes can change places, and so can the writes: nothing above tells one from another but
+\* by equality. States that differ only by that are one to TLC, which leaves the property as it is.
+Symmetric == Permutations(Nodes) \cup Permutations(Writes)
 
 =============================================================================

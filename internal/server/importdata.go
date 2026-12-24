@@ -140,12 +140,12 @@ func (s *Server) copyFromRailway(ctx context.Context, c *railwayClient, rwEnvID,
 		s.importLog(ctx, sv, envID, "Copying data from Railway (encrypted connection)")
 	}
 	start := time.Now()
-	res, err := s.copyDatabase(ctx, sv, envID, source)
+	res, err := s.copyDatabase(ctx, sv, envID, protocol.ImportDBRequest{SourceURL: source})
 	if err != nil {
 		return nil, err
 	}
 	s.importLog(ctx, sv, envID, "✔ Data copied from Railway in %s", time.Since(start).Round(time.Second))
-	if line := countsSummary(engine, res.Counts); line != "" {
+	if line := countsSummary(engine, "Railway", res.Counts); line != "" {
 		s.importLog(ctx, sv, envID, "%s", line)
 	}
 	for _, w := range res.Warnings {
@@ -158,7 +158,7 @@ func (s *Server) copyFromRailway(ctx context.Context, c *railwayClient, rwEnvID,
 }
 
 // countsSummary says what a copy verified, in one line for the log.
-func countsSummary(engine string, counts []protocol.ImportCount) string {
+func countsSummary(engine, from string, counts []protocol.ImportCount) string {
 	if len(counts) == 0 {
 		return ""
 	}
@@ -175,17 +175,17 @@ func countsSummary(engine string, counts []protocol.ImportCount) string {
 		case c.Source < 0 || c.Target < 0:
 			unknown++
 		case c.Source != c.Target:
-			differ = append(differ, fmt.Sprintf("%s (%d on Railway, %d here)", c.Name, c.Source, c.Target))
+			differ = append(differ, fmt.Sprintf("%s (%d on %s, %d here)", c.Name, c.Source, from, c.Target))
 		}
 	}
 	head := fmt.Sprintf("%s, %s", plural(len(counts), unit), plural(int(total), items))
 	switch {
 	case len(differ) > 0:
-		return fmt.Sprintf("✖ Verified %s: %d differ from Railway: %s. Copy again once nothing writes to Railway.", head, len(differ), strings.Join(differ, "; "))
+		return fmt.Sprintf("✖ Verified %s: %d differ from %s: %s. Copy again once nothing writes to %s.", head, len(differ), from, strings.Join(differ, "; "), from)
 	case unknown > 0:
 		return fmt.Sprintf("Verified %s: %d could not be counted on both sides.", head, unknown)
 	}
-	return fmt.Sprintf("✔ Verified %s: the same as on Railway", head)
+	return fmt.Sprintf("✔ Verified %s: the same as on %s", head, from)
 }
 
 // plural is a count with its word: "1 object", "14,298 objects".
@@ -279,9 +279,9 @@ func (s *Server) waitActive(ctx context.Context, serviceID, envID uuid.UUID, lim
 	}
 }
 
-// copyDatabase replaces a database's contents with a dump of sourceURL, after a safety backup,
+// copyDatabase replaces a database's contents with what from names, its SourceURL or Upload, after a safety backup,
 // and returns what the agent verified (nothing from an older agent).
-func (s *Server) copyDatabase(ctx context.Context, sv Service, envID uuid.UUID, sourceURL string) (*protocol.ImportDBResult, error) {
+func (s *Server) copyDatabase(ctx context.Context, sv Service, envID uuid.UUID, from protocol.ImportDBRequest) (*protocol.ImportDBResult, error) {
 	engine := engineOf(sv.Template)
 	dep, err := s.store.ActiveDeployment(ctx, sv.ID, envID)
 	if err != nil || dep.NodeID == nil {
@@ -296,13 +296,15 @@ func (s *Server) copyDatabase(ctx context.Context, sv Service, envID uuid.UUID, 
 	}
 	defer s.holdCensus(ctx, sv.ID, envID)() // its tables are replaced (ADR 0107)
 	res := &protocol.ImportDBResult{}
-	err = s.hub.RequestOK(ctx, *dep.NodeID, protocol.RequestImportDB, protocol.ImportDBRequest{
-		Engine: engine, Container: workloadName(sv.Slug, dep.ID, 0), Env: denv, SourceURL: sourceURL,
-	}, nil, res)
+	from.Engine, from.Container, from.Env = engine, workloadName(sv.Slug, dep.ID, 0), denv
+	err = s.hub.RequestOK(ctx, *dep.NodeID, protocol.RequestImportDB, from, nil, res)
 	if engine == dbengine.MySQL && (err == nil || !strings.HasPrefix(err.Error(), protocol.ImportUntouched)) {
 		s.binlogStartsAnew(context.WithoutCancel(ctx), sv.ID, envID)
 	}
 	if err != nil {
+		if from.Upload != nil && !strings.HasPrefix(err.Error(), protocol.ImportUntouched) {
+			err = fmt.Errorf("%w. The database may hold only a part of the data now: its backup from before the copy can be restored", err)
+		}
 		return nil, err
 	}
 	if res.Counts == nil {

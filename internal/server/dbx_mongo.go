@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/servera-build/servera/internal/catalog"
 	"github.com/servera-build/servera/internal/dbengine"
 )
 
@@ -526,21 +525,4 @@ func (s *Server) mongoDatabases(ctx context.Context, t *dbTarget) ([]string, err
 		}
 	}
 	return out, err
-}
-
-// MongoVersionInfo is what a running MongoDB is.
-type MongoVersionInfo struct {
-	Version string `json:"version"` // e.g. 8.2.1
-	Image   string `json:"image"`
-	// Support is how long the running release is supported (ADR 0029).
-	Support *catalog.Support `json:"support,omitempty"`
-}
-
-func (s *Server) mongoVersionInfo(ctx context.Context, t *dbTarget) (*MongoVersionInfo, error) {
-	info := &MongoVersionInfo{Image: imageName(t.dep.Image)}
-	if _, err := s.mongoRun(ctx, t, "admin", "({ version: db.version() })", 30*time.Second, info); err != nil {
-		return nil, err
-	}
-	info.Support = supportOf("mongo", info.Version)
-	return info, nil
 }

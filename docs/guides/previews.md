@@ -87,6 +87,10 @@ from: **Each preview** → **Data in** the database
 - A new preview deploys its databases first, restores each chosen backup into its own copy of the
   database (with its new password), and then deploys its apps, so their pre-deploy migrations run
   on top of the restored data. A database gets ten minutes to start and its restore an hour.
+- **The base environment's database accounts are not copied**, so its passwords do not work in a
+  preview. An app that signs in with the database's own variables needs nothing. One that uses an
+  account of its own (a Postgres role, a MySQL or MongoDB user) finds it missing: create it in the
+  app's pre-deploy command. Of a MongoDB, nothing in the `admin` database is copied.
 - If a restore fails or runs out of time, the apps deploy anyway and that database stays empty. The
   list says so under the pull request, and why; its ⋯ menu has the backup each database started
   from. The pull request's comment says both.

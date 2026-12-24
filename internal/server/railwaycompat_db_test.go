@@ -78,7 +78,7 @@ func TestRailwayCompat(t *testing.T) {
 	}
 
 	// The importer marks the project it makes.
-	res, err := srv.applyImport(ctx, workspace.ID, &ImportPlan{ProjectName: "Moved", Environments: []*ImportEnvPlan{{Name: "production"}}})
+	res, err := srv.applyImport(ctx, workspace.ID, &ImportPlan{Source: sourceRailway, ProjectName: "Moved", Environments: []*ImportEnvPlan{{Name: "production"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

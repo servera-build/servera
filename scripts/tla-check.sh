@@ -39,6 +39,7 @@ fi
 # model config expectation
 CHECKS=(
   "Takeover Takeover hold"
+  "Takeover TakeoverDeep hold"
   "Takeover TakeoverAsyncAlone violate"
   "Takeover TakeoverNoCatchUp violate"
   "Takeover TakeoverStaleCommand violate"

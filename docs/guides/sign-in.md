@@ -103,6 +103,10 @@ what it says.
   alone: a provider would skip its second step. Its owner signs in with the password and code once,
   then chooses **Connect** next to the provider in **Settings → You**; from then on the provider
   signs them in.
+- **An account made with an invitation's link that was not in an email** works the same: whoever
+  invited them had the link too, so the password comes first, once. With **Providers only** there is no
+  password to enter: the provider signs them in, and the password, sessions, passkeys and tokens the
+  account had until then end.
 - **Someone new** needs an invitation for their address: they choose **Join with <name>** on the
   invitation (or simply sign in), and the account is made with the invitation's workspace and role.
 - **Someone with an account and a new invitation** joins its workspace the next time they sign in
@@ -168,7 +172,8 @@ authentication; Entra: Provisioning → Automatic, Tenant URL and Secret token).
   activates it again. Accounts are never deleted: who deployed what stays in the
   Activity Log.
 - **Groups**: pushed groups feed the same mapping as sign-in groups, applied as soon as the provider
-  sends a change.
+  sends a change. An account that was there before gets its workspaces once its owner has signed in
+  through the provider, unless its address was proven already.
 - The provider reaches the accounts of its **Email domains** (all, when it names none), never an
   installation administrator's active state: an administrator is disabled in Servera.
 - **New SCIM Token…** replaces the token; **Turn Off SCIM…** stops it. Accounts stay as they are.

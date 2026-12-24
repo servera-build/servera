@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -21,7 +22,7 @@ func TestGroupWorkloads(t *testing.T) {
 		{Name: "db-1", DeploymentID: "d-db", State: protocol.StateHealthy, CPUPercent: 3, MemoryBytes: 400},
 		{Name: "servera-build-x", DeploymentID: "d-gone", State: protocol.StateHealthy, MemoryBytes: 900},
 	}
-	services, others := groupWorkloads(ws, deps)
+	services, others := groupWorkloads(ws, deps, map[string]int64{"web-1": 10, "web-2": 20, "servera-build-x": 5})
 	if len(services) != 2 {
 		t.Fatalf("services = %d, want 2 (one per service and environment)", len(services))
 	}
@@ -29,7 +30,7 @@ func TestGroupWorkloads(t *testing.T) {
 		t.Errorf("first = %s, want the one using the most memory (db)", services[0].ServiceName)
 	}
 	w := services[1]
-	if w.Containers != 2 || w.Healthy != 1 || w.MemoryBytes != 150 || w.CPUPercent != 3 || w.Restarts != 1 {
+	if w.Containers != 2 || w.Healthy != 1 || w.MemoryBytes != 150 || w.CPUPercent != 3 || w.DiskBytes != 30 || w.Restarts != 1 {
 		t.Errorf("web adds its containers up: %+v", w)
 	}
 	if w.State != protocol.StateStarting {
@@ -38,8 +39,29 @@ func TestGroupWorkloads(t *testing.T) {
 	if w.StartedAt == nil || !w.StartedAt.Equal(early) {
 		t.Errorf("web started = %v, want the earliest container's start", w.StartedAt)
 	}
-	if len(others) != 1 || others[0].Name != "servera-build-x" {
+	if len(others) != 1 || others[0].Name != "servera-build-x" || others[0].DiskBytes != 5 {
 		t.Errorf("others = %+v, want the container of no known service", others)
+	}
+}
+
+// The apps people have call all of "others" builds and jobs: the rest has a field of its own, and none
+// from an agent that does not say.
+func TestOtherContainers(t *testing.T) {
+	job := NodeContainer{Name: "servera-build-x", State: protocol.StateHealthy, MemoryBytes: 900}
+	others := []NodeContainer{job}
+	if got := otherContainers(others, protocol.NodeStatus{}); got != nil {
+		t.Errorf("an older agent: %+v, want nil", got)
+	}
+	got := otherContainers(others, protocol.NodeStatus{
+		Others: []protocol.OtherContainer{{Name: "servera-db", State: "running", CPUPercent: 2, MemoryBytes: 300}},
+		Disk:   &protocol.DiskUse{Containers: map[string]int64{"servera-db": 5}},
+	})
+	want := []NodeContainer{job, {Name: "servera-db", State: "running", CPUPercent: 2, MemoryBytes: 300, DiskBytes: 5}}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	if len(others) != 1 {
+		t.Errorf("others = %+v, want only the job", others)
 	}
 }
 

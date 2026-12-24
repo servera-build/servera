@@ -14,6 +14,7 @@ import { useRowsLastTime } from '@/lib/rowsLastTime'
 import { signInStartURL } from '@/lib/signIn'
 import { useFailure } from '@/lib/useFailure'
 import { NamePictureDialog } from './NamePictureDialog'
+import { EmailDialog } from './you/EmailDialog'
 import { PasskeyRows } from './you/PasskeyRows'
 import { PasswordDialog } from './you/PasswordDialog'
 import { SignedInGroup } from './you/SignedInGroup'
@@ -40,8 +41,9 @@ function SignInRows() {
   // The list below says that it could not be read, and has the way on.
   const failure = useFailure(security)
   const passkeys = usePasskeys()
-  const asking = useDialog<'name' | 'password' | TwoStepAsk>()
+  const asking = useDialog<'name' | 'email' | 'password' | TwoStepAsk>()
   const [changed, flashChanged] = useFlash(2400)
+  const [moved, flashMoved] = useFlash(2400)
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: keys.accountSecurity })
     void qc.invalidateQueries({ queryKey: keys.me })
@@ -53,7 +55,7 @@ function SignInRows() {
   // An account that an identity provider made has none: its second step is the provider's too.
   const password = security.data?.password !== false
   const providers = security.data?.providers ?? []
-  const lastTime = useRowsLastTime('you', security.data && passkeys.data && user && 2 + Number(passkeys.shown) + (password ? 2 + Number(user.twoStep) : 0) + providers.length)
+  const lastTime = useRowsLastTime('you', security.data && passkeys.data && user && 3 + Number(passkeys.shown) + (password ? 2 + Number(user.twoStep) : 0) + providers.length)
   // The passkeys and the providers come with the answers: rows that arrive later would push the ones below them.
   if (!user || (!security.data && !failure) || (!passkeys.data && !passkeys.failure)) return <SkeletonRows rows={lastTime} />
   const left = security.data?.recoveryCodesLeft
@@ -63,16 +65,11 @@ function SignInRows() {
     <Group>
       <Row
         lead={<Initials name={user.name || user.email} src={user.avatar} className="size-8" />}
-        title={
-          <>
-            {user.name || user.email}
-            {/* A phone has no room for it at the end. */}
-            {user.name && <span className="block truncate text-caption font-normal text-fg-muted sm:hidden">{user.email}</span>}
-          </>
-        }
-        value={user.name ? <span className="max-sm:hidden">{user.email}</span> : undefined}
+        title={user.name || user.email}
         onPress={() => asking.show('name')}
       />
+      {/* Without a password there is nothing to confirm another one with. */}
+      <Row title="Email" value={moved ? <Done>Changed</Done> : user.email} onPress={password ? () => asking.show('email') : undefined} />
       {password && (
         <>
           <Row title="Password" value={changed ? <Done>Changed</Done> : undefined} onPress={() => asking.show('password')} />
@@ -97,6 +94,18 @@ function SignInRows() {
       <Row title="Agents and Tokens" to={{ to: '/settings/$pane', params: { pane: 'agents' } }} />
 
       <NameDialog open={asking.open && asked === 'name'} onClose={asking.close} />
+      <EmailDialog
+        key={`email-${asking.key}`}
+        open={asking.open && asked === 'email'}
+        fixed={security.data?.emailFixed}
+        onClose={asking.close}
+        onChanged={() => {
+          flashMoved()
+          refresh()
+          // The people and the log of every workspace show it too.
+          void qc.invalidateQueries({ queryKey: keys.everyWorkspace })
+        }}
+      />
       <PasswordDialog
         open={asking.open && asked === 'password'}
         onOpenChange={(o) => !o && asking.close()}
@@ -105,7 +114,7 @@ function SignInRows() {
           refresh()
         }}
       />
-      {asked && asked !== 'name' && asked !== 'password' && <TwoStepDialog key={asking.key} open={asking.open} ask={asked} onClose={asking.close} onChanged={refresh} />}
+      {asked && asked !== 'name' && asked !== 'email' && asked !== 'password' && <TwoStepDialog key={asking.key} open={asking.open} ask={asked} onClose={asking.close} onChanged={refresh} />}
     </Group>
   )
 }

@@ -565,7 +565,11 @@ type NodeStatus struct {
 	Capacity   Capacity         `json:"capacity"`
 	Workloads  []WorkloadStatus `json:"workloads"`
 	VolumeSize map[string]int64 `json:"volumeSize,omitempty"` // Docker volume name → bytes used
-	Error      string           `json:"error,omitempty"`
+	// Others are the running containers that are no workload: Servera's own, its jobs, and what somebody
+	// else runs on the server. Disk is what takes the disk beside the volumes. Older agents send neither.
+	Others []OtherContainer `json:"others,omitempty"`
+	Disk   *DiskUse         `json:"disk,omitempty"`
+	Error  string           `json:"error,omitempty"`
 	// EnvNetworks are the environment networks on the node (FeatureNetworkPrune); null until
 	// the agent has listed them, so the control plane keeps their subnets.
 	EnvNetworks []string `json:"envNetworks"`
@@ -583,6 +587,27 @@ type NodeStatus struct {
 	// the peer's public key, in Unix seconds (0: never). Nil until the agent has read them
 	// (ADR 0085): the dashboard shows servers whose private network does not connect.
 	MeshHandshakes map[string]int64 `json:"meshHandshakes,omitempty"`
+}
+
+// OtherContainer is a running container that is no workload.
+type OtherContainer struct {
+	Name        string  `json:"name"`
+	State       string  `json:"state"` // as Docker says it: running, paused, restarting
+	CPUPercent  float64 `json:"cpuPercent"`
+	MemoryBytes uint64  `json:"memoryBytes"`
+}
+
+// DiskUse is what Docker keeps on the server's disk beside the volumes of services (NodeStatus.VolumeSize),
+// in bytes.
+type DiskUse struct {
+	Images     int64 `json:"images"`
+	BuildCache int64 `json:"buildCache"`
+	// System is Servera's own volumes: its database, certificates and files.
+	System int64 `json:"system"`
+	// OtherVolumes are the volumes Servera did not make.
+	OtherVolumes int64 `json:"otherVolumes"`
+	// Containers is what each container wrote outside its volumes, by its name.
+	Containers map[string]int64 `json:"containers,omitempty"`
 }
 
 // FunctionStatus is what a gateway reports of one serverless function (ADR 0067).
@@ -708,6 +733,7 @@ const (
 	RequestPGProbe      = "pg_probe"      // read a Postgres image's major and the clusters on a volume (ADR 0027)
 	RequestRedisProbe   = "redis_probe"   // read a Redis/Valkey image and check a volume's data with it (ADR 0027)
 	RequestMySQLProbe   = "mysql_probe"   // read a MySQL/MariaDB image and the server that wrote a volume's data (ADR 0027)
+	RequestMongoProbe   = "mongo_probe"   // read which MongoDB an image runs (ADR 0027)
 	// Automatic takeover (ADR 0033): the control plane's proposer reaches the voters through these.
 	RequestTakeoverVote    = "takeover_vote"    // a takeover.Msg for the agent's acceptor
 	RequestTakeoverLease   = "takeover_lease"   // how long since the voter heard the primary
@@ -902,7 +928,15 @@ type ImportDBRequest struct {
 	Engine    string            `json:"engine"`
 	Container string            `json:"container"`
 	Env       map[string]string `json:"env"`
-	SourceURL string            `json:"sourceUrl"`
+	SourceURL string            `json:"sourceUrl,omitempty"`
+	// Upload is a dump that the control plane has received (dbengine.Dump), in place of SourceURL.
+	Upload *Upload `json:"upload,omitempty"`
+}
+
+// Upload is a file on the control plane, which the agent downloads for as long as the request runs.
+type Upload struct {
+	ID     string `json:"id"`
+	SHA256 string `json:"sha256"`
 }
 
 // ExecCaptureRequest runs a command in a running container with the given environment and
@@ -922,7 +956,8 @@ type ExecCaptureResult struct {
 	Truncated bool   `json:"truncated"` // stdout was longer than MaxBytes
 }
 
-// ImportUntouched begins the error of a MySQL import that failed before it changed the database.
+// ImportUntouched begins the error of an import that failed before it changed the database: of one into
+// MySQL, and of any engine's from an Upload.
 const ImportUntouched = "nothing was changed: "
 
 // ImportDBResult is what an import verified: the rows of each table (documents of each
@@ -1002,6 +1037,16 @@ type MySQLProbeResult struct {
 	// it does not say: MySQL before 8.0.35 kept no history).
 	DataFlavor  string `json:"dataFlavor,omitempty"`
 	DataVersion string `json:"dataVersion,omitempty"`
+}
+
+// MongoProbeRequest asks which MongoDB an image runs. Its data says nothing without a server, so the
+// running database is asked about that.
+type MongoProbeRequest struct {
+	Image string `json:"image"`
+}
+
+type MongoProbeResult struct {
+	Version string `json:"version"` // e.g. 9.0.9
 }
 
 // PGCluster is a data directory found on a volume.
@@ -1177,6 +1222,9 @@ type RestoreRequest struct {
 	SHA256    string            `json:"sha256"`
 	// Offsite is used when the local file is missing (e.g. the node was replaced).
 	Offsite *OffsiteRef `json:"offsite,omitempty"`
+	// KeepAccounts leaves the database's own accounts as they are: the backup is another
+	// environment's, and its accounts have other passwords. An older agent ignores it.
+	KeepAccounts bool `json:"keepAccounts,omitempty"`
 }
 
 // RestoreDrillRequest restores a backup into a throwaway container of the same image.
@@ -1522,6 +1570,9 @@ const FeatureExecWaits = "exec-waits"
 // and moves the home or takes it in (ADR 0115).
 const FeatureHome = "home"
 
+// FeatureUploads: the agent takes the data of a database or a volume from an Upload (ADR 0123).
+const FeatureUploads = "uploads"
+
 // HomeDoorPort is where the home answers the installation's other servers, on its mesh address.
 const HomeDoorPort = 51880
 
@@ -1568,6 +1619,8 @@ type VolumeRestoreRequest struct {
 	Location string      `json:"location"`
 	SHA256   string      `json:"sha256"`
 	Offsite  *OffsiteRef `json:"offsite,omitempty"`
+	// Upload is an archive that the control plane has received, in place of a backup's file.
+	Upload *Upload `json:"upload,omitempty"`
 }
 
 // BinlogShipRequest copies a MySQL or MariaDB database's closed binary log files into the node's

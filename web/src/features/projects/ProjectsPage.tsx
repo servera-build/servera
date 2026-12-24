@@ -1,13 +1,15 @@
 import { Link } from '@tanstack/react-router'
 import { Star } from 'lucide-react'
-import { useEffect, useMemo, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { Page } from '@/components/Page'
 import { ProjectLogo } from '@/components/ProjectLogo'
 import { PageError } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { FirstApp } from '@/features/add/FirstApp'
 import { RecentlyDeletedLink } from '@/features/deleted/RecentlyDeleted'
+import type { Asked } from '@/features/project/MapMenus'
 import { ProjectMap } from '@/features/project/ProjectMap'
+import { useHold } from '@/features/project/useHold'
 import { cn } from '@/lib/cn'
 import { useToggleFavorite } from '@/lib/favorites'
 import { pressedKey } from '@/lib/focus'
@@ -18,6 +20,7 @@ import { lastStage, leftProject, stageStyle } from '@/lib/stage'
 import type { ProjectListItem } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useWorkspace } from '@/lib/workspace'
+import { ProjectMenu } from './ProjectMenu'
 import { projectNote, type ProjectNote } from './projectNote'
 
 /** Projects (experience.md, "Projects"): each as its map, seen from afar, and its name. */
@@ -31,6 +34,12 @@ export function ProjectsPage() {
   const list = useMemo(() => all.filter((p) => !current || p.workspaceId === current.id), [all, current])
   const before = useRowsLastTime('projects', projects.data && list.length, 6)
   const known = !!projects.data
+  // The project stays with it: its dialog closes once the project is gone from the list, and still names it then.
+  const [menu, setMenu] = useState<{ asked: Asked; project: ProjectListItem; open: boolean }>()
+  const ask = (project: ProjectListItem, at: Ask) => setMenu((was) => ({ asked: { id: project.id, ...at, n: (was?.asked.n ?? 0) + 1 }, project, open: true }))
+  const listed = menu && all.find((p) => p.id === menu.project.id)
+  // A press that only closes the menu opens nothing, as on the map.
+  const dismissing = useRef(false)
   // Coming back from a project, the keys go on from its card.
   useEffect(() => {
     const at = document.activeElement
@@ -60,15 +69,24 @@ export function ProjectsPage() {
           workspace={(projects.data ?? []).length > 0 ? current?.name : undefined}
         />
       ) : (
-        <ul className={grid(list.length)}>
+        <ul
+          className={grid(list.length)}
+          onPointerDownCapture={() => (dismissing.current = !!menu?.open)}
+          onClickCapture={(e) => {
+            if (!dismissing.current || !e.detail) return // Return on a card says a click without a press
+            e.preventDefault()
+            e.stopPropagation()
+          }}
+        >
           {list.map((p) => (
             // Each card keeps its name when the order changes, so it glides to its new place.
             <li key={p.id} style={{ viewTransitionName: `project-${p.id}` }} className="project-row">
-              <ProjectCard project={p} />
+              <ProjectCard project={p} onAsk={(at) => ask(p, at)} />
             </li>
           ))}
         </ul>
       )}
+      {menu && <ProjectMenu key={menu.project.id} project={listed ?? menu.project} listed={!!listed} asked={menu.asked} open={menu.open && !!listed} onClose={() => setMenu((was) => was && { ...was, open: false })} />}
       {known && <RecentlyDeletedLink className="mt-10 flex justify-center" />}
     </Page>
   )
@@ -105,16 +123,35 @@ function sayWhole(e: PointerEvent<HTMLElement>, name: string, note: ProjectNote)
   e.currentTarget.querySelector('a')!.title = [h2.scrollWidth > h2.clientWidth && name, note.text && note.whole].filter(Boolean).join(' · ')
 }
 
+/** Where a card's menu is asked for, and whether a finger did. */
+type Ask = Pick<Asked, 'x' | 'y' | 'finger'>
+
 /**
  * A project as its map shows it, from afar: opening it comes closer to the same picture. Under it the
  * name and its dot, and a word only when there is something to say.
  */
-function ProjectCard({ project: p }: { project: ProjectListItem }) {
+function ProjectCard({ project: p, onAsk }: { project: ProjectListItem; onAsk: (at: Ask) => void }) {
   const note = projectNote(p)
+  const card = useRef<HTMLElement>(null)
+  const under = () => {
+    const { left, bottom } = card.current!.getBoundingClientRect()
+    return { x: left, y: Math.min(bottom, window.innerHeight - 8) } // a card may end below the window
+  }
+  useHold(card, { ask: () => onAsk({ ...under(), finger: true }) })
   return (
-    <article className="project-card group relative" onPointerEnter={(e) => sayWhole(e, p.name, note)}>
-      {/* The whole card opens the project; the star and the services sit above this link. */}
-      <Link to="/projects/$projectId" params={{ projectId: p.id }} search={{}} data-project={p.id} aria-label={`${p.name}, ${note.whole}`} className="absolute inset-0 z-[1] rounded-card" />
+    <article
+      ref={card}
+      className="project-card group relative select-none [-webkit-touch-callout:none]"
+      onContextMenu={(e) => {
+        e.preventDefault()
+        if ((e.nativeEvent as globalThis.PointerEvent).pointerType === 'touch') return // some browsers say this too while a finger is held
+        // The menu key has no place of its own: the card has.
+        onAsk(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : under())
+      }}
+      onPointerEnter={(e) => sayWhole(e, p.name, note)}
+    >
+      {/* The whole card opens the project; the star and the services sit above this link. An iPhone would drag a held link away. */}
+      <Link to="/projects/$projectId" params={{ projectId: p.id }} search={{}} draggable={false} data-project={p.id} aria-label={`${p.name}, ${note.whole}`} className="absolute inset-0 z-[1] rounded-card" />
       <div
         data-stage={p.id}
         style={stageStyle(lastStage() === p.id)}

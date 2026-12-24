@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -456,12 +457,25 @@ func (s *source) takeOut(model map[string]any) map[string][]Note {
 				v, ok := entry[k.key]
 				delete(entry, k.key)
 				if list, isList := v.([]any); ok && v != nil && (!isList || len(list) > 0) && section == "services" {
-					left[name] = append(left[name], Note{What: k.key, Why: k.why})
+					left[name] = append(left[name], Note{What: k.key, Why: k.why, dotEnv: k.key == "env_file" && isDotEnv(v)})
 				}
 			}
 		}
 	}
 	return left
+}
+
+// isDotEnv says whether an env_file is the .env beside the Compose file, and no other file.
+func isDotEnv(v any) bool {
+	switch v := v.(type) {
+	case string:
+		return path.Clean(v) == ".env"
+	case map[string]any:
+		return isDotEnv(v["path"])
+	case []any:
+		return len(v) == 1 && isDotEnv(v[0])
+	}
+	return false
 }
 
 // growth watches what the variables of a file become.

@@ -32,22 +32,34 @@ type NodeService struct {
 	Image           string    `json:"image,omitempty"`
 	// Containers is how many of the service's containers run on this server; Healthy how many of
 	// them pass their health check.
-	Containers  int        `json:"containers"`
-	Healthy     int        `json:"healthy"`
-	State       string     `json:"state" enum:"healthy,starting,exited,failed"`
-	CPUPercent  float64    `json:"cpuPercent"`
-	MemoryBytes uint64     `json:"memoryBytes"`
-	Restarts    int        `json:"restarts"`
-	StartedAt   *time.Time `json:"startedAt"`
+	Containers  int     `json:"containers"`
+	Healthy     int     `json:"healthy"`
+	State       string  `json:"state" enum:"healthy,starting,exited,failed"`
+	CPUPercent  float64 `json:"cpuPercent"`
+	MemoryBytes uint64  `json:"memoryBytes"`
+	// DiskBytes is what its containers here wrote outside its volumes.
+	DiskBytes int64      `json:"diskBytes"`
+	Restarts  int        `json:"restarts"`
+	StartedAt *time.Time `json:"startedAt"`
 }
 
-// NodeContainer is a container on the server that belongs to no service of a project: a build,
-// a backup or another job Servera runs there.
+// NodeContainer is a container on the server that belongs to no service of a project: Servera's own,
+// a job it runs there, or one that somebody else started.
 type NodeContainer struct {
 	Name        string  `json:"name"`
 	State       string  `json:"state"`
 	CPUPercent  float64 `json:"cpuPercent"`
 	MemoryBytes uint64  `json:"memoryBytes"`
+	DiskBytes   int64   `json:"diskBytes"`
+}
+
+// NodeDisk is what takes the server's disk beside the volumes of services and what containers wrote, in bytes.
+type NodeDisk struct {
+	Images     int64 `json:"images"`
+	BuildCache int64 `json:"buildCache"`
+	// System is Servera's own data; OtherVolumes the volumes Servera did not make.
+	System       int64 `json:"system"`
+	OtherVolumes int64 `json:"otherVolumes"`
 }
 
 // NodeVolume is a volume kept on the server: it holds the server until it is moved away.
@@ -91,8 +103,12 @@ type NodeBuild struct {
 // NodeContents is what GET /nodes/{nodeID}/services returns.
 type NodeContents struct {
 	Services []NodeService   `json:"services" nullable:"false"`
-	Others   []NodeContainer `json:"others" nullable:"false"`
+	Others   []NodeContainer `json:"others" nullable:"false" description:"The builds and jobs Servera runs on the server that belong to no known service. They are in containers too."`
 	Volumes  []NodeVolume    `json:"volumes" nullable:"false"`
+	// Containers is nil until the agent has measured them, and from an agent that does not.
+	Containers []NodeContainer `json:"containers,omitempty" description:"Every running container that belongs to no service of a project: what others has, Servera's own, and what somebody else started. Missing while the server's agent does not say (an older one never does): others is then all that is known."`
+	// Disk is missing until the server has measured it, and from an agent that does not.
+	Disk *NodeDisk `json:"disk,omitempty"`
 	// Building is what a build server builds now, the oldest first; BuildsFor names the services that are set
 	// to build on a build server. Both are empty for any other server.
 	Building  []NodeBuild `json:"building" nullable:"false"`
@@ -133,11 +149,14 @@ func (s *Server) nodeContents(ctx context.Context, nodeID uuid.UUID) (NodeConten
 	st, ok := s.hub.NodeStatus(nodeID)
 	out.Reported = ok
 	if ok {
-		services, others, err := s.servicesOn(ctx, nodeID, st.Workloads)
+		services, others, err := s.servicesOn(ctx, nodeID, st)
 		if err != nil {
 			return out, err
 		}
-		out.Services, out.Others = services, others
+		out.Services, out.Others, out.Containers = services, others, otherContainers(others, st)
+		if d := st.Disk; d != nil {
+			out.Disk = &NodeDisk{Images: d.Images, BuildCache: d.BuildCache, System: d.System, OtherVolumes: d.OtherVolumes}
+		}
 	}
 	vols, err := s.nodeVolumes(ctx, nodeID)
 	if err != nil {
@@ -205,7 +224,8 @@ func (s *Store) onlyOnNode(ctx context.Context, nodeID uuid.UUID) (deleted []str
 
 // servicesOn sorts what a server reported by service. One that is away goes on having what it said
 // last: what was started on another server since is no longer on it.
-func (s *Server) servicesOn(ctx context.Context, nodeID uuid.UUID, ws []protocol.WorkloadStatus) ([]NodeService, []NodeContainer, error) {
+func (s *Server) servicesOn(ctx context.Context, nodeID uuid.UUID, st protocol.NodeStatus) ([]NodeService, []NodeContainer, error) {
+	ws := st.Workloads
 	ids := make([]uuid.UUID, 0, len(ws))
 	for _, w := range ws {
 		if id, err := uuid.Parse(w.DeploymentID); err == nil {
@@ -223,8 +243,30 @@ func (s *Server) servicesOn(ctx context.Context, nodeID uuid.UUID, ws []protocol
 	if err != nil {
 		return nil, nil, err
 	}
-	services, others := groupWorkloads(ws, deps)
+	var wrote map[string]int64
+	if st.Disk != nil {
+		wrote = st.Disk.Containers
+	}
+	services, others := groupWorkloads(ws, deps, wrote)
 	return services, others, nil
+}
+
+// otherContainers adds what the agent says of the containers that are no workload to those of no known
+// service. NodeContents.Others stays without them: the apps people have call all of that "Builds and
+// jobs". Nil where the agent does not say.
+func otherContainers(others []NodeContainer, st protocol.NodeStatus) []NodeContainer {
+	if len(st.Others) == 0 {
+		return nil
+	}
+	var wrote map[string]int64
+	if st.Disk != nil {
+		wrote = st.Disk.Containers
+	}
+	out := slices.Clone(others)
+	for _, o := range st.Others {
+		out = append(out, NodeContainer{Name: o.Name, State: o.State, CPUPercent: o.CPUPercent, MemoryBytes: o.MemoryBytes, DiskBytes: wrote[o.Name]})
+	}
+	return out
 }
 
 // endedDeployments are those of the given that have ended: replaced, moved, stopped or failed.
@@ -275,15 +317,16 @@ func (s *Server) deploymentServices(ctx context.Context, ids []uuid.UUID) (map[s
 }
 
 // groupWorkloads folds a server's containers into one entry per service and environment (its
-// replicas there added up), and lists the rest as they are. Busiest first: memory, then name.
-func groupWorkloads(ws []protocol.WorkloadStatus, deps map[string]NodeService) ([]NodeService, []NodeContainer) {
+// replicas there added up), and lists the rest as they are. Busiest first: memory, then name. wrote is
+// what each container wrote to the disk, by its name.
+func groupWorkloads(ws []protocol.WorkloadStatus, deps map[string]NodeService, wrote map[string]int64) ([]NodeService, []NodeContainer) {
 	byKey := map[string]*NodeService{}
 	var order []string
 	others := []NodeContainer{}
 	for _, w := range ws {
 		base, ok := deps[w.DeploymentID]
 		if !ok {
-			others = append(others, NodeContainer{Name: w.Name, State: w.State, CPUPercent: w.CPUPercent, MemoryBytes: w.MemoryBytes})
+			others = append(others, NodeContainer{Name: w.Name, State: w.State, CPUPercent: w.CPUPercent, MemoryBytes: w.MemoryBytes, DiskBytes: wrote[w.Name]})
 			continue
 		}
 		key := base.ServiceID.String() + "/" + base.EnvironmentID.String()
@@ -300,6 +343,7 @@ func groupWorkloads(ws []protocol.WorkloadStatus, deps map[string]NodeService) (
 		}
 		n.CPUPercent += w.CPUPercent
 		n.MemoryBytes += w.MemoryBytes
+		n.DiskBytes += wrote[w.Name]
 		n.Restarts += w.Restarts
 		if !w.StartedAt.IsZero() && (n.StartedAt == nil || w.StartedAt.Before(*n.StartedAt)) {
 			t := w.StartedAt

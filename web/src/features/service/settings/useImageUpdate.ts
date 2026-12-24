@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { keys } from '@/lib/queries'
-import type { DatabaseEngine } from '@/lib/types'
 import type { ServiceContext } from '../ServicePage'
 
 /** A newer image of the tag a service runs, once the server has found one (ADR 0029). */
@@ -13,6 +12,5 @@ export function useImageUpdate({ projectId, environment, node }: ServiceContext)
   return { update, running }
 }
 
-/** What a deployment does before a database gets another image (ADR 0027). MongoDB's data it cannot check. */
-export const dataCheck = (engine: DatabaseEngine | undefined): string =>
-  engine === 'mongo' ? '' : 'The data is checked first: an image that cannot open it is refused, and the database keeps running.'
+/** What a deployment does before a database gets another image (ADR 0027). */
+export const DATA_CHECK = 'The data is checked first: an image that cannot open it is refused, and the database keeps running.'

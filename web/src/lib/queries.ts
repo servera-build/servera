@@ -55,6 +55,8 @@ export const keys = {
   workspaceMembers: (id: UUID) => ['workspace', id, 'members'] as const,
   /** The workspace's credentials for private registries (ADR 0050). */
   registries: (id: UUID) => ['workspace', id, 'registries'] as const,
+  projectTemplates: (id: UUID) => ['workspace', id, 'templates'] as const,
+  templateDraft: (projectId: UUID, environmentId: UUID) => ['template-draft', projectId, environmentId] as const,
   githubBranches: (repo: string, workspaceId: UUID) => ['github', 'branches', repo, workspaceId] as const,
   gitTree: (repo: string, branch: string, workspaceId: UUID) => ['github', 'tree', repo, branch, workspaceId] as const,
   /** A cron service's runs (ADR 0055). */
@@ -169,6 +171,10 @@ export const publishQuery = queryOptions({ queryKey: keys.publish, queryFn: api.
 export const registriesQuery = (workspaceId: UUID) =>
   queryOptions({ queryKey: keys.registries(workspaceId), queryFn: () => api.registries(workspaceId) })
 
+/** The projects of a workspace that were saved as templates (ADR 0124). */
+export const projectTemplatesQuery = (workspaceId: UUID) =>
+  queryOptions({ queryKey: keys.projectTemplates(workspaceId), queryFn: () => api.projectTemplates(workspaceId) })
+
 export const useTemplates = () => useQuery({ queryKey: keys.templates, queryFn: api.templates, staleTime: Infinity })
 /** The stacks a project can start from, each with its mark (ADR 0040). */
 export const stacksQuery = queryOptions({ queryKey: keys.stacks, queryFn: api.stacks, staleTime: Infinity })
@@ -230,7 +236,7 @@ export const canvasQuery = (projectId: UUID, envId: UUID) =>
 export const useCanvas = (projectId: UUID, envId: UUID | undefined) =>
   useQuery({ ...canvasQuery(projectId, envId ?? ''), enabled: !!envId, refetchInterval: 3000 })
 
-/** The project's move from Railway, or null: only a project that was imported has one. Polled, more often while a copy or the switch runs. */
+/** The project's move from Railway, or null: only a project that was imported has one. Polled, more often while a copy or the switch runs, or a command is waited for. */
 export const useMigration = (projectId: UUID) =>
   useQuery({
     queryKey: keys.migration(projectId),
@@ -239,7 +245,7 @@ export const useMigration = (projectId: UUID) =>
       const m = q.state.data
       if (m === null || m?.finishedAt) return false
       const busy = m?.environments.some(
-        (e) => e.copies.some((c) => c.state === 'running') || e.cutover?.state === 'running' || e.cutover?.state === 'moving-back',
+        (e) => e.copies.some((c) => c.state === 'running') || (!!e.command && Date.now() < Date.parse(e.command.expiresAt)) || e.cutover?.state === 'running' || e.cutover?.state === 'moving-back',
       )
       return busy ? 2000 : 15000
     },

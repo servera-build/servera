@@ -4,11 +4,15 @@ import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, us
 import { BackArrow } from '@/components/ui/BackArrow'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import { useDialog } from '@/lib/dialog'
+import type { ProjectTemplate } from '@/lib/types'
 import { useMediaQuery } from '@/lib/mediaQuery'
 import { pluralize } from '@/lib/format'
 import { staying } from './arrive'
 import { runLine } from './dockerRun'
+import { AskedValuesDialog } from './AskedValuesDialog'
 import { MethodMenu } from './MethodMenu'
+import { NameProjectDialog } from './NameProjectDialog'
 import { OnlyLooking } from './OnlyLooking'
 import { Rows } from './Rows'
 import { rowId, type Item, type Step, type View } from './steps'
@@ -111,6 +115,8 @@ function Surface({ place, page = false, dialog = false, trip, onDone, onLeave, c
     return true
   }
 
+  const [asking, ask] = useState<ProjectTemplate>()
+  const naming = useDialog()
   const world = useWorld({
     step: frame.step,
     text: said,
@@ -121,6 +127,8 @@ function Surface({ place, page = false, dialog = false, trip, onDone, onLeave, c
     settle: steps.settle,
     still,
     chooseFile: () => chooser.current?.click(),
+    ask,
+    nameProject: naming.show,
     done: onDone,
   })
   const view = viewOf(frame.step, said, world)
@@ -282,6 +290,14 @@ function Surface({ place, page = false, dialog = false, trip, onDone, onLeave, c
           </div>
         </div>
       </div>
+      <AskedValuesDialog
+        template={asking}
+        create={world.create.saved}
+        onClose={() => {
+          turn() // as for a name below
+          ask(undefined)
+        }}
+      />
       <input
         ref={chooser}
         type="file"
@@ -290,6 +306,15 @@ function Surface({ place, page = false, dialog = false, trip, onDone, onLeave, c
         onChange={(e) => {
           void e.target.files?.[0]?.text().then((text) => write('', text))
           e.target.value = ''
+        }}
+      />
+      <NameProjectDialog
+        key={naming.key}
+        create={world.create.emptyProject}
+        open={naming.open}
+        onClose={() => {
+          turn() // nobody waits any more for one that is being made
+          naming.close()
         }}
       />
     </div>

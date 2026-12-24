@@ -1757,7 +1757,7 @@
         "x-servera-access": "member"
       },
       "patch": {
-        "description": "Changes a domain: protected puts it behind sign-in, open only to people who can see its project; rateLimit caps each client address's requests, and requests 0 removes the cap.",
+        "description": "Changes a domain: protected puts it behind sign-in, open only to people who can see its project; rateLimit caps each client address's requests, and requests 0 removes the cap; keep leaves an address open that Servera had opened by itself.",
         "operationId": "patchDomain",
         "parameters": [
           {
@@ -2844,6 +2844,126 @@
         "x-servera-access": "instance-admin"
       }
     },
+    "/import/dokploy": {
+      "post": {
+        "description": "Also requires a member of the target workspace, which defaults to the caller's first workspace. The key is not kept.",
+        "operationId": "importDokploy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DokployImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/import/dokploy/plan": {
+      "post": {
+        "description": "Previews the services and environments to import without their secret values. Dokploy is only read.",
+        "operationId": "importDokployPlan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DokployImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPlan"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/import/dokploy/projects": {
+      "post": {
+        "description": "Lists the projects a Dokploy API key can read.",
+        "operationId": "importDokployProjects",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DokployProjectsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RailwayProject"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/import/railway": {
       "post": {
         "description": "Requires a member of the target workspace, which defaults to the caller's first workspace. Restricted Servera tokens cannot import projects.",
@@ -3431,6 +3551,77 @@
                 }
               }
             }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/me/email": {
+      "post": {
+        "description": "Requires a dashboard session or a paired app's token. Mails a code to the new address. Without an email server only an administrator of the installation can change theirs, at once.",
+        "operationId": "changeEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeEmailResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/me/email/confirm": {
+      "post": {
+        "description": "Requires a dashboard session or a paired app's token. Changes the address with the code mailed to it, and signs out the account's other sessions.",
+        "operationId": "confirmEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
           }
         },
         "x-servera-access": "signed-in"
@@ -6306,6 +6497,76 @@
         "x-servera-access": "viewer"
       }
     },
+    "/projects/{projectID}/migration/command": {
+      "post": {
+        "description": "Makes the command that copies the databases and volumes of the environment from Dokploy. It runs once, on Dokploy's server, within the hour. A newer one takes its place.",
+        "operationId": "postMigrationCommand",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "projectID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MigrationCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationCommand"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin",
+        "x-servera-asks": true
+      }
+    },
     "/projects/{projectID}/migration/copy": {
       "post": {
         "description": "Copies one database or every database in the environment from Railway. Returns 409 once traffic has moved to Servera.",
@@ -7351,6 +7612,165 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreateStackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Service"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/projects/{projectID}/template": {
+      "get": {
+        "description": "What a template saved from an environment would hold: its services, and each value to decide about. Values that are secret are named and not shown.",
+        "operationId": "draftTemplate",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "projectID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDraft"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      },
+      "post": {
+        "description": "Saves an environment as a template of the project's workspace. Every value the draft lists needs a decision; a secret one cannot be kept.",
+        "operationId": "saveTemplate",
+        "parameters": [
+          {
+            "name": "projectID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTemplate"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/projects/{projectID}/templates/{templateID}": {
+      "post": {
+        "description": "Creates a saved template's services in every environment of the project and deploys them. What the template asks for must be answered.",
+        "operationId": "useTemplate",
+        "parameters": [
+          {
+            "name": "projectID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "templateID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UseTemplateRequest"
               }
             }
           },
@@ -9520,9 +9940,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/database/databases": {
@@ -10749,7 +11180,7 @@
     },
     "/services/{serviceID}/database/update-image": {
       "post": {
-        "description": "Stages a database image change for the next deploy. MySQL and MariaDB require a version in the body.",
+        "description": "Stages a database image change for the next deploy. MySQL, MariaDB and MongoDB require a version in the body.",
         "operationId": "dbUpdateImage",
         "parameters": [
           {
@@ -16230,6 +16661,102 @@
         },
         "x-servera-access": "admin"
       }
+    },
+    "/workspaces/{workspaceID}/templates": {
+      "get": {
+        "description": "",
+        "operationId": "listProjectTemplates",
+        "parameters": [
+          {
+            "name": "workspaceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectTemplate"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/workspaces/{workspaceID}/templates/{templateID}": {
+      "delete": {
+        "description": "Projects made from it stay as they are.",
+        "operationId": "deleteProjectTemplate",
+        "parameters": [
+          {
+            "name": "workspaceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "templateID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin",
+        "x-servera-asks": true
+      }
     }
   },
   "components": {
@@ -16374,6 +16901,10 @@
       },
       "AccountSecurity": {
         "properties": {
+          "emailFixed": {
+            "description": "Why the account's email address cannot be changed; empty when it can.",
+            "type": "string"
+          },
           "enabledAt": {
             "format": "date-time",
             "type": [
@@ -16406,6 +16937,7 @@
         },
         "required": [
           "password",
+          "emailFixed",
           "twoStep",
           "enabledAt",
           "recoveryCodesLeft",
@@ -17863,6 +18395,38 @@
         ],
         "type": "object"
       },
+      "ChangeEmailRequest": {
+        "properties": {
+          "code": {
+            "description": "Authenticator or recovery code, required while two-step sign-in is enabled.",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 254,
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "type": "object"
+      },
+      "ChangeEmailResponse": {
+        "properties": {
+          "codeSent": {
+            "description": "Whether a code was mailed to the new address, which changes once POST /me/email/confirm has it. False when the address has changed already.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "codeSent"
+        ],
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "current": {
@@ -18965,6 +19529,18 @@
         },
         "required": [
           "path"
+        ],
+        "type": "object"
+      },
+      "ConfirmEmailRequest": {
+        "properties": {
+          "code": {
+            "description": "The code mailed to the new address.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
         ],
         "type": "object"
       },
@@ -20374,7 +20950,7 @@
       "DbUpdateImageRequest": {
         "properties": {
           "version": {
-            "description": "The target LTS series for MySQL or MariaDB.",
+            "description": "The target series for MySQL, MariaDB or MongoDB, one of the upgrades its version lists.",
             "type": "string"
           }
         },
@@ -21216,6 +21792,74 @@
         },
         "type": "object"
       },
+      "DokployImportRequest": {
+        "properties": {
+          "deploy": {
+            "description": "Whether every service is deployed right away, databases first (default true).",
+            "type": "boolean"
+          },
+          "environmentIds": {
+            "description": "Environments to import; all of them when empty.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "A Dokploy API key.",
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "url": {
+            "description": "Where Dokploy is opened: https://dokploy.example.com. Plain http:// only on a private network.",
+            "type": "string"
+          },
+          "withoutDomains": {
+            "description": "Custom domains to leave out.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "withoutServices": {
+            "description": "Source IDs of services to leave out.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "workspaceId": {
+            "description": "Where the project is created: your first workspace when empty.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "key",
+          "projectId"
+        ],
+        "type": "object"
+      },
+      "DokployProjectsRequest": {
+        "properties": {
+          "key": {
+            "description": "A Dokploy API key.",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where Dokploy is opened: https://dokploy.example.com. Plain http:// only on a private network.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "key"
+        ],
+        "type": "object"
+      },
       "Domain": {
         "properties": {
           "cloudflare": {
@@ -21287,6 +21931,10 @@
               "null",
               "integer"
             ]
+          },
+          "unasked": {
+            "description": "An earlier version of Servera opened it by itself, although nothing asked for it: keep it (PATCH keep), protect it or remove it.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -23729,7 +24377,15 @@
           "name": {
             "type": "string"
           },
+          "notes": {
+            "description": "What of the environment does not come over, where no service in the plan can say it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "railwayId": {
+            "description": "The same as sourceId, for a project from Railway.",
             "type": "string"
           },
           "services": {
@@ -23743,10 +24399,14 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "sourceId": {
+            "description": "Its ID where it comes from.",
+            "type": "string"
           }
         },
         "required": [
-          "railwayId",
+          "sourceId",
           "name",
           "services",
           "sharedVariables",
@@ -23779,9 +24439,17 @@
           },
           "projectName": {
             "type": "string"
+          },
+          "source": {
+            "enum": [
+              "railway",
+              "dokploy"
+            ],
+            "type": "string"
           }
         },
         "required": [
+          "source",
           "projectName",
           "environments",
           "checklist",
@@ -23911,10 +24579,18 @@
           "kind": {
             "type": "string"
           },
+          "moreVolumes": {
+            "description": "Mount paths of further volumes.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "name": {
             "type": "string"
           },
           "railwayId": {
+            "description": "The same as sourceId, for a project from Railway.",
             "type": "string"
           },
           "repointed": {
@@ -23923,6 +24599,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "sourceId": {
+            "description": "Its ID where it comes from.",
+            "type": "string"
           },
           "tcpProxyPorts": {
             "items": {
@@ -23934,7 +24614,7 @@
             "type": "string"
           },
           "uses": {
-            "description": "Railway IDs of the services this one's variables lead to.",
+            "description": "Source IDs of the services this one's variables lead to.",
             "items": {
               "type": "string"
             },
@@ -23957,7 +24637,7 @@
           }
         },
         "required": [
-          "railwayId",
+          "sourceId",
           "name",
           "kind",
           "config",
@@ -24770,15 +25450,28 @@
             "type": "string"
           },
           "railwayProjectId": {
+            "description": "The same as sourceProjectId, for a project from Railway.",
             "type": "string"
           },
           "railwayProjectName": {
+            "description": "The same as sourceProjectName, for a project from Railway.",
             "type": "string"
           },
           "source": {
             "enum": [
-              "railway"
+              "railway",
+              "dokploy"
             ],
+            "type": "string"
+          },
+          "sourceProjectId": {
+            "type": "string"
+          },
+          "sourceProjectName": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "description": "Where the source answers, for one that runs at an address of its own (Dokploy).",
             "type": "string"
           }
         },
@@ -24786,12 +25479,42 @@
           "id",
           "projectId",
           "source",
-          "railwayProjectId",
-          "railwayProjectName",
+          "sourceProjectId",
+          "sourceProjectName",
           "hasToken",
           "environments",
           "createdAt"
         ],
+        "type": "object"
+      },
+      "MigrationCommand": {
+        "properties": {
+          "command": {
+            "description": "Runs once, as root on the server that Dokploy runs on: with sudo, where there is one.",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "command",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "MigrationCommandRequest": {
+        "properties": {
+          "serviceIds": {
+            "description": "The services whose data is copied; all of them when empty.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "MigrationCopy": {
@@ -24812,6 +25535,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "path": {
+            "description": "Where the volume is mounted whose files these are; empty for a database.",
+            "type": "string"
+          },
           "serviceId": {
             "format": "uuid",
             "type": "string"
@@ -24827,6 +25554,13 @@
               "failed"
             ],
             "type": "string"
+          },
+          "warnings": {
+            "description": "What the copy from Dokploy left out, or may not have whole.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -24851,6 +25585,10 @@
       },
       "MigrationEnv": {
         "properties": {
+          "command": {
+            "$ref": "#/components/schemas/MoveCommand",
+            "description": "The command that copies the data from Dokploy, while more is waited for."
+          },
           "copies": {
             "items": {
               "$ref": "#/components/schemas/MigrationCopy"
@@ -24875,10 +25613,13 @@
               "$ref": "#/components/schemas/MigrationService"
             },
             "type": "array"
+          },
+          "sourceId": {
+            "type": "string"
           }
         },
         "required": [
-          "railwayId",
+          "sourceId",
           "name",
           "environmentId",
           "services",
@@ -24888,6 +25629,9 @@
       },
       "MigrationService": {
         "properties": {
+          "container": {
+            "type": "string"
+          },
           "engine": {
             "enum": [
               "postgres",
@@ -24913,10 +25657,19 @@
           "serviceId": {
             "format": "uuid",
             "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "volumes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "railwayId",
+          "sourceId",
           "serviceId",
           "name",
           "kind"
@@ -24984,11 +25737,21 @@
       },
       "MongoVersionInfo": {
         "properties": {
+          "compatibility": {
+            "description": "The release whose format the data is in (featureCompatibilityVersion): older than the server's until its upgrade is finished.",
+            "type": "string"
+          },
           "image": {
             "type": "string"
           },
           "support": {
             "$ref": "#/components/schemas/Support"
+          },
+          "upgrades": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "version": {
             "type": "string"
@@ -24996,7 +25759,9 @@
         },
         "required": [
           "version",
-          "image"
+          "image",
+          "compatibility",
+          "upgrades"
         ],
         "type": "object"
       },
@@ -25098,6 +25863,24 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "MoveCommand": {
+        "properties": {
+          "expiresAt": {
+            "description": "Until when it is waited for: an hour after it was made, or after something of it last began or ended.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "madeAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "madeAt",
+          "expiresAt"
+        ],
         "type": "object"
       },
       "MoveProjectRequest": {
@@ -25699,6 +26482,10 @@
             "format": "double",
             "type": "number"
           },
+          "diskBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
           "memoryBytes": {
             "minimum": 0,
             "type": "integer"
@@ -25714,7 +26501,8 @@
           "name",
           "state",
           "cpuPercent",
-          "memoryBytes"
+          "memoryBytes",
+          "diskBytes"
         ],
         "type": "object"
       },
@@ -25732,11 +26520,21 @@
             },
             "type": "array"
           },
+          "containers": {
+            "description": "Every running container that belongs to no service of a project: what others has, Servera's own, and what somebody else started. Missing while the server's agent does not say (an older one never does): others is then all that is known.",
+            "items": {
+              "$ref": "#/components/schemas/NodeContainer"
+            },
+            "type": "array"
+          },
           "deleted": {
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "disk": {
+            "$ref": "#/components/schemas/NodeDisk"
           },
           "emptying": {
             "$ref": "#/components/schemas/NodeEmptying"
@@ -25745,6 +26543,7 @@
             "type": "integer"
           },
           "others": {
+            "description": "The builds and jobs Servera runs on the server that belong to no known service. They are in containers too.",
             "items": {
               "$ref": "#/components/schemas/NodeContainer"
             },
@@ -25775,6 +26574,33 @@
           "deleted",
           "onlyBackups",
           "reported"
+        ],
+        "type": "object"
+      },
+      "NodeDisk": {
+        "properties": {
+          "buildCache": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "images": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "otherVolumes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "system": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "images",
+          "buildCache",
+          "system",
+          "otherVolumes"
         ],
         "type": "object"
       },
@@ -25928,6 +26754,10 @@
             "format": "double",
             "type": "number"
           },
+          "diskBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
           "environmentId": {
             "format": "uuid",
             "type": "string"
@@ -26010,6 +26840,7 @@
           "state",
           "cpuPercent",
           "memoryBytes",
+          "diskBytes",
           "restarts",
           "startedAt"
         ],
@@ -26866,6 +27697,10 @@
       },
       "PatchDomainRequest": {
         "properties": {
+          "keep": {
+            "description": "An unasked address stays as it is, and is no longer something to look at.",
+            "type": "boolean"
+          },
           "protected": {
             "description": "Only people who can see the project get through, after signing in to Servera.",
             "type": "boolean"
@@ -28054,6 +28889,95 @@
           "environments",
           "favorite",
           "connections"
+        ],
+        "type": "object"
+      },
+      "ProjectTemplate": {
+        "properties": {
+          "asks": {
+            "description": "The values to give when it is used.",
+            "items": {
+              "$ref": "#/components/schemas/ProjectTemplateAsk"
+            },
+            "type": "array"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectTemplateService"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "createdAt",
+          "services",
+          "asks"
+        ],
+        "type": "object"
+      },
+      "ProjectTemplateAsk": {
+        "properties": {
+          "for": {
+            "description": "The names of the services that use it; empty for a shared variable.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "What its answer is given under.",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "secret",
+          "for"
+        ],
+        "type": "object"
+      },
+      "ProjectTemplateService": {
+        "properties": {
+          "icon": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
         ],
         "type": "object"
       },
@@ -30125,6 +31049,32 @@
         ],
         "type": "object"
       },
+      "SaveTemplateRequest": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateChoice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "environmentId",
+          "name",
+          "values"
+        ],
+        "type": "object"
+      },
       "ScaleConfig": {
         "properties": {
           "concurrency": {
@@ -31940,6 +32890,102 @@
         ],
         "type": "object"
       },
+      "TemplateChoice": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "service": {
+            "description": "The service's slug; empty for a shared variable.",
+            "type": "string"
+          },
+          "use": {
+            "description": "keep saves the value, generate makes a new one of the same form each time, ask has it entered when the template is used.",
+            "enum": [
+              "keep",
+              "generate",
+              "ask"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "key",
+          "use"
+        ],
+        "type": "object"
+      },
+      "TemplateDraft": {
+        "properties": {
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectTemplateService"
+            },
+            "type": "array"
+          },
+          "values": {
+            "description": "The values to decide about. References to other variables are always kept and are not listed.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateDraftValue"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "services",
+          "values"
+        ],
+        "type": "object"
+      },
+      "TemplateDraftValue": {
+        "properties": {
+          "places": {
+            "description": "The variables that hold it: more than one for a secret that several share.",
+            "items": {
+              "$ref": "#/components/schemas/TemplatePlace"
+            },
+            "type": "array"
+          },
+          "secret": {
+            "type": "boolean"
+          },
+          "suggested": {
+            "enum": [
+              "keep",
+              "generate",
+              "ask"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "The value, unless it is secret.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "places",
+          "secret",
+          "suggested"
+        ],
+        "type": "object"
+      },
+      "TemplatePlace": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "service": {
+            "description": "The service's slug; empty for a shared variable.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "key"
+        ],
+        "type": "object"
+      },
       "TestChannelResponse": {
         "properties": {
           "durationMs": {
@@ -32542,6 +33588,23 @@
           "running",
           "services"
         ],
+        "type": "object"
+      },
+      "UseTemplateRequest": {
+        "properties": {
+          "answers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "A value for each of the template's asks, by its id. An empty one is an answer too.",
+            "type": "object"
+          },
+          "nodeId": {
+            "description": "The server the services run on from the start (GET /nodes), instead of the ones Servera picks.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "User": {

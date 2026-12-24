@@ -50,7 +50,7 @@ func (s *Server) brokenOff(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		if m != nil && m.busy() {
-			out = append(out, "the move of "+m.RailwayProjectName+" from Railway")
+			out = append(out, "the move of "+m.SourceProjectName+" from "+sourceNames[m.Source])
 		}
 	}
 	return append(out, stored...), nil

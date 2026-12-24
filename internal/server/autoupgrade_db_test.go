@@ -250,7 +250,7 @@ func TestUpdatesByItselfWaits(t *testing.T) {
 	finish()
 	rebuild := uuid.New()
 	exec(`INSERT INTO rebuilds (id, service_id, environment_id, status) VALUES ($1,$2,$3,'finished')`, rebuild, sv.ID, env.ID)
-	m := &Migration{ProjectID: p.ID, RailwayProjectID: "r", RailwayProjectName: "shop", Environments: []MigrationEnv{{Name: "production", EnvironmentID: env.ID, Copies: []MigrationCopy{{ServiceID: sv.ID, State: "done"}}}}}
+	m := &Migration{ProjectID: p.ID, Source: sourceRailway, SourceProjectID: "r", SourceProjectName: "shop", Environments: []MigrationEnv{{Name: "production", EnvironmentID: env.ID, Copies: []MigrationCopy{{ServiceID: sv.ID, State: "done"}}}}}
 	if err := f.s.store.CreateMigration(ctx, m, "token"); err != nil {
 		t.Fatal(err)
 	}

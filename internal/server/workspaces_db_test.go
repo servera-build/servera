@@ -24,7 +24,7 @@ func TestWorkspaceMemberRemoval(t *testing.T) {
 	addMember := func(role string) *User {
 		t.Helper()
 		email := role + "@example.com"
-		invite, err := store.CreateInvite(ctx, workspace.ID, email, role, owner.ID, hashToken(email))
+		invite, err := store.CreateInvite(ctx, workspace.ID, email, role, owner.ID, hashToken(email), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +122,8 @@ func TestInviteNotMailed(t *testing.T) {
 	if out, waiting = invite(); !out.Emailed || out.EmailError != nil || len(waiting) != 1 || waiting[0].NotMailed {
 		t.Errorf("mailed: %+v, %+v", out, waiting)
 	}
-	if letter := <-mail; !strings.Contains(letter, "/invite/"+out.Token) {
+	// The letter's link is its own: whoever makes the invitation does not have it.
+	if letter := <-mail; !strings.Contains(letter, "/invite/") || strings.Contains(letter, out.Token) {
 		t.Errorf("the letter: %s", letter)
 	}
 }

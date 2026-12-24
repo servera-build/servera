@@ -18,9 +18,10 @@ installation and an empty project begin with it.
 | **Bucket** | Nothing. S3-compatible object storage ([guide](buckets.md)). |
 | **Compose File** | The file: pasted, chosen, or a link to it ([guide](compose.md)). |
 | **Move from Railway** | A Railway project, with its services, variables and data ([guide](import-from-railway.md)). |
-| **Empty Project** | Nothing. In a project it is **Empty Service**. |
+| **Move from Dokploy** | A Dokploy project, with its services and variables; the data stays there for now ([guide](import-from-dokploy.md)). For administrators of the installation. |
+| **Empty Project** | Its name, with one filled in. In a project it is **Empty Service**, which asks nothing. |
 
-Names, branches and ports are not asked for: Servera works them out, and the service's Settings
+Other names, branches and ports are not asked for: Servera works them out, and the service's Settings
 change them.
 
 ## What you can type
@@ -61,6 +62,8 @@ there says how to add one.
 
 Budibase needs about 4 GB of memory. Its database and files live on one volume. See
 [Signing in to Budibase](template-sign-in.md) for the first admin account.
+
+Your own projects can be templates too: [Save a project as a template](project-templates.md).
 
 ### Signing in
 

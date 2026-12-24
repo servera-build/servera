@@ -18,6 +18,25 @@ initials stand there, and **Remove** brings them back. In the iPhone and Mac app
 beside your name ([ADR 0084](../adr/0084-a-persons-picture.md)). An API token cannot change either
 (`PATCH /api/v1/me`, from a dashboard session or the Servera app).
 
+## Your email address
+
+**Email** changes the address you sign in with. It asks for your password (and a code with two-step
+sign-in). With [an email server](alerts.md#the-email-server) it then mails a code to the new address, which
+works for 15 minutes; the address changes once you enter it, and the old one is told by email. A new
+password ends a code that was sent before it. Every other browser is signed out. Your workspaces,
+passkeys, tokens and paired apps stay. A notification channel that sends to the old address keeps doing so:
+change it under **Notifications**.
+
+- **Without an email server only an administrator of the installation can change their address**, and it
+  changes at once. Nobody proves then that an address is theirs, and whoever has one can join the workspaces
+  it is invited to and is the account that an identity provider signs in to.
+- **An address that another account has** is refused. With an email server it is said only once the code
+  is entered: until then nothing says that it has an account.
+- **An account that an identity provider made or manages (SCIM)** keeps its address: the provider knows
+  it by that. So does one that signs in through a provider with SCIM turned on.
+
+The change is in the Activity Log with both addresses. An API token cannot make it.
+
 ## Two-step sign-in
 
 After the password, a six-digit code from an authenticator app on your phone (1Password, Google
@@ -137,7 +156,8 @@ docker exec servera-server servera-server account reset-password you@example.com
 ```
 
 The second one also gives a password to an account that never had one: an administrator who signs in only
-through an identity provider needs it to update Servera or to change its address.
+through an identity provider needs it to update Servera or to change its address. Where the account's
+[address was changed](#your-email-address), both name the one it has now: run the command again with that.
 
 Both remove every passkey of the account: one that somebody else added, or has on a stolen device, would
 outlive the new password. Add yours again after signing in. A stolen device alone needs neither command

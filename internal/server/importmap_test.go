@@ -69,7 +69,7 @@ func TestMapRailwayServiceDatabase(t *testing.T) {
 		"mariadb:11":      {"mariadb", "MariaDB 11.8"},
 		"redis:7":         {"redis", "Redis 8.2"},
 		"valkey/valkey:8": {"valkey", "Redis (Valkey) 9"},
-		"mongo:7":         {"mongo", "MongoDB 8"},
+		"mongo:7":         {"mongo", "MongoDB 7.0"},
 		"nginx:1":         {"", ""},
 	} {
 		var rs rwService
@@ -140,9 +140,9 @@ func TestPointAtServera(t *testing.T) {
 	s := &Server{cfg: Config{BaseDomain: "apps.example.com", PublicURL: "https://servera.example.com"}}
 	p := Project{Slug: "shop"}
 	ep := &ImportEnvPlan{shared: map[string]string{"API": "https://api-production-ec57.up.railway.app"}, Services: []ImportServicePlan{
-		{RailwayID: "a", GenerateURL: true, railwayHosts: []string{"api-production-ec57.up.railway.app"},
+		{SourceID: "a", GenerateURL: true, oldHosts: []string{"api-production-ec57.up.railway.app"},
 			vars: map[string]string{"CORS_ORIGIN": "https://web-production-b2.up.railway.app,https://shop.example.com"}},
-		{RailwayID: "w", GenerateURL: true, railwayHosts: []string{"web-production-b2.up.railway.app"},
+		{SourceID: "w", GenerateURL: true, oldHosts: []string{"web-production-b2.up.railway.app"},
 			vars: map[string]string{"VITE_API_URL": "https://api-production-ec57.up.railway.app", "OTHER": "https://other.up.railway.app"}},
 	}}
 	svcs := map[string]Service{"a": {Slug: "api"}, "w": {Slug: "web"}}

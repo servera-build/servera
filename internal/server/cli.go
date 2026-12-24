@@ -381,6 +381,10 @@ func (s *Server) agentDownloadUpload(w http.ResponseWriter, r *http.Request) {
 		_ = s.store.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM deployments WHERE source->>'upload'=$1 AND node_id=$2
 			AND status `+sqlIn(inProgressStatuses())+` AND NOT `+buildsElsewhereSQL+`)`, id.String(), node.ID).Scan(&building)
 	}
+	if s.sends.loadedBy(id.String(), node.ID) {
+		http.ServeFile(w, r, s.moveFile(id.String()))
+		return
+	}
 	if !building {
 		http.NotFound(w, r)
 		return

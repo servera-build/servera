@@ -34,6 +34,7 @@ var asked = map[string]any{
 	protocol.RequestPGProbe:           protocol.PGProbeRequest{},
 	protocol.RequestRedisProbe:        protocol.RedisProbeRequest{},
 	protocol.RequestMySQLProbe:        protocol.MySQLProbeRequest{},
+	protocol.RequestMongoProbe:        protocol.MongoProbeRequest{},
 	protocol.RequestImportDB:          protocol.ImportDBRequest{},
 	protocol.RequestStartUpgrade:      protocol.StartUpgradeRequest{},
 	protocol.RequestStartHomeMove:     protocol.StartHomeMoveRequest{},

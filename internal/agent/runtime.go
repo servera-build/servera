@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/distribution/reference"
@@ -85,6 +86,10 @@ type Runtime struct {
 	gw *gateway
 	// statusKick asks for a status report now: a workload became healthy or failed.
 	statusKick chan struct{}
+	// measureKick asks for the disk to be measured now (measureSoon).
+	measureKick chan struct{}
+	// others is what the containers that are no workload used last (OtherContainers).
+	others atomic.Pointer[[]protocol.OtherContainer]
 	// meshHS caches the peers' last handshakes (ADR 0085).
 	meshHS         meshHandshakeCache
 	bundleDir      string
@@ -125,6 +130,7 @@ func NewRuntime(docker *client.Client, log *slog.Logger, systemContainers []stri
 	r := &Runtime{docker: docker, log: log, systemContainers: systemContainers, health: map[string]*healthState{}, addrs: map[string]keptAddr{}, rules: map[string]appliedRules{}}
 	r.gw = newGateway(r, log)
 	r.statusKick = make(chan struct{}, 1)
+	r.measureKick = make(chan struct{}, 1)
 	return r
 }
 
@@ -1271,12 +1277,9 @@ func (r *Runtime) Status(ctx context.Context) ([]protocol.WorkloadStatus, error)
 		c    container.Summary
 	}
 	items := make([]item, 0, len(existing))
-	alive := make(map[string]bool, len(existing))
 	for name, c := range existing {
 		items = append(items, item{name: name, c: c})
-		alive[c.ID] = true
 	}
-	pruneCPUSamples(alive)
 
 	out := make([]protocol.WorkloadStatus, len(items))
 	sem := make(chan struct{}, statusConcurrency)
@@ -1354,7 +1357,7 @@ func (r *Runtime) Status(ctx context.Context) ([]protocol.WorkloadStatus, error)
 				if ws.State == protocol.StateHealthy && gwState == "" {
 					ws.SilentPort, ws.Listening = r.silentPort(ctx, name)
 				}
-				u := r.usage(ctx, c.ID)
+				u, _ := r.usage(ctx, c.ID)
 				ws.CPUPercent, ws.MemoryBytes, ws.NetRxBytes, ws.NetTxBytes = u.cpu, u.mem, u.rx, u.tx
 			}
 			out[idx] = ws

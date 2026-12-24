@@ -83,7 +83,7 @@ way.` A client that gives up earlier can call the tool again after the yes.
 | Database passwords | `reset-database-password`, `get-database-password-rotation-progress` |
 | Postgres tuning | `get-database-stats`, `audit-database`, `list-database-indexes`, `create-database-index`, `drop-database-index`, `list-database-extensions`, `install-database-extension`, `update-database-extension`, `uninstall-database-extension` |
 | Operations | `exec-command`, `run-cron`, `stop-cron`, `get-service-metrics`, `http-requests`, `http-error-rate`, `http-response-time` |
-| Templates & docs | `search-templates`, `describe-template`, `deploy-template` (apps with their databases, and databases), `search-docs`, `fetch-docs` |
+| Templates & docs | `search-templates`, `describe-template`, `deploy-template` (saved projects, apps with their databases, and databases), `save-template` (with `dryRun`), `delete-template` ([saved templates](project-templates.md)), `search-docs`, `fetch-docs` |
 
 Notes on a few of them:
 

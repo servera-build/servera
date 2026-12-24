@@ -3,8 +3,9 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +19,11 @@ type Log struct {
 	Service string
 	Level   string // debug, info, warn or error, as the server read it from the line
 	Line    string
+
+	// What the log store knows besides, for the full-screen viewer: Line is then the message alone.
+	ID                          int64
+	Fields                      []Field
+	Stream, Replica, Deployment string
 }
 
 // LogTime is how log lines say their time: the clock alone, or with the day when the lines go back
@@ -65,16 +71,7 @@ func Parse(line string) (msg string, fields []Field) {
 			if msg == "" {
 				return line, nil
 			}
-			keys := make([]string, 0, len(m))
-			for k := range m {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			for _, k := range keys {
-				v, _ := json.Marshal(m[k])
-				fields = append(fields, Field{k, strings.Trim(string(v), `"`)})
-			}
-			return msg, fields
+			return msg, Fields(m)
 		}
 	}
 	for _, said := range []*regexp.Regexp{pgPrefix, redisPrefix, tag} {
@@ -83,6 +80,15 @@ func Parse(line string) (msg string, fields []Field) {
 		}
 	}
 	return line, nil
+}
+
+// Fields are the fields of a structured line, by name.
+func Fields(m map[string]any) (fields []Field) {
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		v, _ := json.Marshal(m[k])
+		fields = append(fields, Field{k, strings.Trim(string(v), `"`)})
+	}
+	return fields
 }
 
 // Continued is a line that belongs to the one before it (a stack frame).
@@ -114,7 +120,10 @@ func LogLine(l Log, serviceWidth, width int) string {
 		head += strings.Repeat(" ", levelWidth)
 		return head + clip(Subtle.Render(strings.TrimSpace(l.Line)), width-lipgloss.Width(head))
 	}
-	msg, fields := Parse(l.Line)
+	msg, fields := l.Line, l.Fields
+	if len(fields) == 0 {
+		msg, fields = Parse(l.Line)
+	}
 	var body string
 	switch l.Level {
 	case "error":

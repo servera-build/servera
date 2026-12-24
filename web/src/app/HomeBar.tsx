@@ -10,7 +10,7 @@ import { useShown } from './useShown'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 /** Pages that are reached from a place and are not in the bar. */
-const PAGES: Record<string, string> = { '/new': 'New Project', '/import/compose': 'Compose File', '/import/railway': 'Move from Railway' }
+const PAGES: Record<string, string> = { '/new': 'New Project', '/import/compose': 'Compose File', '/import/railway': 'Move from Railway', '/import/dokploy': 'Move from Dokploy' }
 
 // Adding a project belongs to Projects, whatever its address.
 const placeOf = (path: string) => (path.startsWith('/servers') ? 'servers' : path.startsWith('/settings') ? 'settings' : 'projects')

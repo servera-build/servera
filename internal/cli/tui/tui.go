@@ -21,6 +21,7 @@ var (
 	rowBg, matchFg                       color.Color
 	Title, Text, Muted, Subtle, Key      lipgloss.Style
 	Success, Warning, Danger, Link, Rule lipgloss.Style
+	Match                                lipgloss.Style // a word that was searched for
 )
 
 func init() { Init(true) }
@@ -38,6 +39,7 @@ func Init(isDark bool) {
 	Muted, Subtle, Rule = s.Foreground(muted), s.Foreground(subtle), s.Foreground(border)
 	Success, Warning, Danger = s.Foreground(success), s.Foreground(warning), s.Foreground(danger)
 	Link = s.Foreground(change).Underline(true)
+	Match = s.Bold(true).Foreground(matchFg)
 }
 
 // Println writes a screen to w in the colours w can show: true colour, 256, 16 or none (NO_COLOR,

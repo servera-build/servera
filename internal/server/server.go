@@ -159,6 +159,7 @@ type Server struct {
 	holdUntil      atomic.Int64                // nothing long starts before then (Unix ns)
 	empty          emptier                     // a server whose services all move away (nodeempty.go)
 	addressProblem atomic.Pointer[string]      // what keeps the installation's address from moving to the home
+	sends          moveSends                   // commands that copy the data of a move here
 	longRequests   atomic.Int64                // requests under way that start long work
 	schedule       scheduleMark                // how far the scheduler has come, for a home that moves
 	stop           context.CancelCauseFunc     // ends Run
@@ -184,10 +185,12 @@ type Server struct {
 	lastReqs lastRequests
 	// accountLimiter caps failed sign-ins per account, whatever address they come from.
 	accountLimiter *limiter
-	// inviteLimiter bounds invitations per user, which can send mail through the installation's SMTP.
+	// inviteLimiter bounds invitations and new addresses per user, which can send mail through the installation's SMTP.
 	inviteLimiter *limiter
 	// challenges are sign-ins waiting for their second step (account.go).
 	challenges challenges
+	// emailChanges are new addresses waiting for the code mailed to them (accountemail.go).
+	emailChanges emailChanges
 	// passkeyWaits are the challenges given to sign-in pages, and passkeyLimiter how many a network may
 	// ask for: every opened page asks for one. passkeyAdds are those given for adding a passkey, after
 	// the password: strangers cannot push them out (passkeys.go).

@@ -47,6 +47,7 @@ type Invite struct {
 	NotMailed bool   `json:"notMailed,omitempty"`
 	state     string // pending, accepted, revoked or expired
 	workspace string // the workspace's name, for the invitation page
+	mailed    bool   // found by the link in its email, which nobody but the address's owner has
 }
 
 // ---- store ----------------------------------------------------------------------------------
@@ -91,16 +92,17 @@ func (s *Store) ListInvites(ctx context.Context, workspaceID uuid.UUID) ([]Invit
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Invite, error) { return scanInvite(r) })
 }
 
-// CreateInvite makes an invitation; an earlier pending one for the same address is revoked.
-func (s *Store) CreateInvite(ctx context.Context, workspaceID uuid.UUID, email, role string, by uuid.UUID, tokenHash []byte) (Invite, error) {
+// CreateInvite makes an invitation; an earlier pending one for the same address is revoked. It has two
+// links: the inviter's, and the one in its email, which proves the address.
+func (s *Store) CreateInvite(ctx context.Context, workspaceID uuid.UUID, email, role string, by uuid.UUID, tokenHash, mailTokenHash []byte) (Invite, error) {
 	id := ids.New()
 	err := s.tx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE workspace_invites SET revoked_at=now() WHERE workspace_id=$1 AND lower(email)=lower($2)
 			AND accepted_at IS NULL AND revoked_at IS NULL`, workspaceID, email); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO workspace_invites (id,workspace_id,email,role,token_hash,invited_by,expires_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, workspaceID, email, role, tokenHash, by, time.Now().Add(inviteTTL))
+		_, err := tx.Exec(ctx, `INSERT INTO workspace_invites (id,workspace_id,email,role,token_hash,mail_token_hash,invited_by,expires_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, id, workspaceID, email, role, tokenHash, mailTokenHash, by, time.Now().Add(inviteTTL))
 		return err
 	})
 	if err != nil {
@@ -115,7 +117,12 @@ func (s *Store) inviteWhere(ctx context.Context, where string, arg any) (Invite,
 }
 
 func (s *Store) InviteByToken(ctx context.Context, tokenHash []byte) (Invite, error) {
-	return s.inviteWhere(ctx, `i.token_hash=$1`, tokenHash)
+	inv, err := s.inviteWhere(ctx, `i.mail_token_hash=$1`, tokenHash)
+	if errors.Is(err, ErrNotFound) {
+		return s.inviteWhere(ctx, `i.token_hash=$1`, tokenHash)
+	}
+	inv.mailed = err == nil
+	return inv, err
 }
 
 func (s *Store) RevokeInvite(ctx context.Context, workspaceID, id uuid.UUID) error {
@@ -149,16 +156,24 @@ func claimInvite(ctx context.Context, tx pgx.Tx, inviteID, userID uuid.UUID) err
 	return err
 }
 
-func (s *Store) AcceptInvite(ctx context.Context, inviteID, userID uuid.UUID) error {
-	return mapErr(s.tx(ctx, func(tx pgx.Tx) error { return claimInvite(ctx, tx, inviteID, userID) }))
+// AcceptInvite joins the invitation's workspace. The link in its email proves the account's address too.
+func (s *Store) AcceptInvite(ctx context.Context, inviteID, userID uuid.UUID, mailed bool) error {
+	return mapErr(s.tx(ctx, func(tx pgx.Tx) error {
+		if mailed {
+			if _, err := tx.Exec(ctx, `UPDATE users SET email_proven=true WHERE id=$1`, userID); err != nil {
+				return err
+			}
+		}
+		return claimInvite(ctx, tx, inviteID, userID)
+	}))
 }
 
 // CreateInvitedUser makes the account an invitation is for and accepts it, in one transaction.
 func (s *Store) CreateInvitedUser(ctx context.Context, inv Invite, name, hash string) (*User, error) {
-	u := &User{ID: ids.New(), Email: inv.Email, Name: name, CreatedAt: time.Now()}
+	u := &User{ID: ids.New(), Email: inv.Email, Name: name, CreatedAt: time.Now(), proven: inv.mailed}
 	err := s.tx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO users (id,email,name,password_hash,admin) VALUES ($1,$2,$3,$4,false)`,
-			u.ID, inv.Email, name, hash); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO users (id,email,name,password_hash,admin,email_proven) VALUES ($1,$2,$3,$4,false,$5)`,
+			u.ID, inv.Email, name, hash, inv.mailed); err != nil {
 			return err
 		}
 		return claimInvite(ctx, tx, inv.ID, u.ID)
@@ -308,13 +323,14 @@ func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	tok, hash := newToken("")
-	inv, err := s.store.CreateInvite(r.Context(), id, in.Email, in.Role, principal(r.Context()).UserID, hash)
+	mailTok, mailHash := newToken("")
+	inv, err := s.store.CreateInvite(r.Context(), id, in.Email, in.Role, principal(r.Context()).UserID, hash, mailHash)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.audit(r, nil, "workspace.invite", "workspace", &id, map[string]string{"email": inv.Email, "role": inv.Role})
-	emailed, mailErr := s.emailInvite(r.Context(), inv, tok)
+	emailed, mailErr := s.emailInvite(r.Context(), inv, mailTok)
 	out := createInviteResponse{Invite: inv, Token: tok, Emailed: emailed}
 	if mailErr != nil {
 		s.log.Warn("invitation not mailed", "workspace", id, "err", mailErr)
@@ -530,7 +546,7 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "this invitation is for "+inv.Email+"; sign out and open the link again to use that account")
 			return
 		}
-		if err := s.store.AcceptInvite(r.Context(), inv.ID, u.ID); err != nil {
+		if err := s.store.AcceptInvite(r.Context(), inv.ID, u.ID, inv.mailed); err != nil {
 			s.fail(w, err)
 			return
 		}
@@ -580,8 +596,7 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
 // ---- invitations for the signed-in account ------------------------------------------------------
 
 // MyInvitation is an open invitation for the signed-in account's own address: it joins from the
-// dashboard without the link, since the address is already proven (an invitation link, or a
-// provider that checked it, ADR 0065).
+// dashboard without the link, once the address is proven (User.addressProven).
 type MyInvitation struct {
 	ID          uuid.UUID `json:"id"`
 	WorkspaceID uuid.UUID `json:"workspaceId"`
@@ -611,10 +626,19 @@ func (s *Store) OpenInvitesFor(ctx context.Context, userID uuid.UUID, email stri
 	})
 }
 
+// openInvites are the account's open invitations. An account whose address nobody proved has none here: it
+// needs the link of each.
+func (s *Server) openInvites(ctx context.Context, u *User) ([]MyInvitation, error) {
+	if !u.addressProven() {
+		return nil, nil
+	}
+	return s.store.OpenInvitesFor(ctx, u.ID, u.Email)
+}
+
 // openInviteFor is one of the account's open invitations, or ErrNotFound: someone else's id
 // finds nothing.
 func (s *Server) openInviteFor(ctx context.Context, u *User, id uuid.UUID) (MyInvitation, error) {
-	invs, err := s.store.OpenInvitesFor(ctx, u.ID, u.Email)
+	invs, err := s.openInvites(ctx, u)
 	if err != nil {
 		return MyInvitation{}, err
 	}
@@ -665,7 +689,7 @@ func (s *Server) acceptMyInvite(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.store.AcceptInvite(r.Context(), inv.ID, u.ID); err != nil {
+	if err := s.store.AcceptInvite(r.Context(), inv.ID, u.ID, false); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -697,7 +721,7 @@ func (s *Server) acceptOpenInvites(ctx context.Context, u *User) []string {
 	}
 	var joined []string
 	for _, inv := range invs {
-		if err := s.store.AcceptInvite(ctx, inv.ID, u.ID); err != nil {
+		if err := s.store.AcceptInvite(ctx, inv.ID, u.ID, false); err != nil {
 			s.log.Warn("sign-in invitation", "invite", inv.ID, "err", err)
 			continue
 		}

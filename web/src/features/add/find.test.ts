@@ -157,6 +157,15 @@ it('finds a template by the product it stands in for', () => {
   }
 })
 
+it('does not take the ID of a saved template for a name', () => {
+  const own = { key: '01942b7e-5c11-7ada-9f3e-feed0c1d2e3f', name: 'Shop', category: 'Your Templates', description: '', saved: {} } as unknown as Stack
+  const found = (text: string) => find(text, { ...all, repos: [], templates: [own, ...templates] }, false)
+  expect(found('shop')[0]).toEqual({ is: 'template', template: own })
+  for (const text of ['01', 'ada', 'feed', own.key]) expect(found(text), text).not.toContainEqual({ is: 'template', template: own })
+  expect(isCertain('sho', { is: 'template', template: own })).toBe(true)
+  expect(isCertain('01', { is: 'template', template: own })).toBe(false)
+})
+
 it('says what a template is in one short line', () => {
   for (const t of templates) {
     expect(inShort(t).length, `${t.key}: ${inShort(t)}`).toBeLessThanOrEqual(56)

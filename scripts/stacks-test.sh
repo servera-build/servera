@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Templates (ADR 0030, 0040) end to end against the local dev stack: each is created in a project of
-# its own, every service must go live, the app must answer on its generated domain, and its icon
+# its own, every service must go live, the app must answer on its generated domain, no other service may get one, and its icon
 # must be served.
 #
 # Usage: scripts/stacks-test.sh [KEY...]      (default: every stack)
@@ -44,6 +44,8 @@ for key in "${KEYS[@]}"; do
   SVCS=$(api POST "/projects/$P/stacks/$key")
   APP=$(echo "$SVCS" | json 'd[0]["id"]')
   n=$(echo "$SVCS" | json 'len(d)')
+  open() { api GET "/projects/$P/canvas?environment=$ENV" | json '" ".join(sorted(x["hostname"] for s in d["services"] for x in s["domains"]))'; }
+  asked=$(open)
   live=""
   for _ in $(seq 1 240); do
     states=$(api GET "/projects/$P/canvas?environment=$ENV" | json '" ".join(sorted((s.get("deployment") or {}).get("status","none") for s in d["services"]))')
@@ -65,6 +67,9 @@ for key in "${KEYS[@]}"; do
     sleep 5
   done
   case "$code" in 2* | 3*) ok "$key answers on $HOST ($code)" ;; *) fail "$key: $HOST answered $code" ;; esac
+  # What the template does not publish stays inside, although it answers (a browser, a model server).
+  sleep 10
+  [ "$(open)" = "$asked" ] && ok "$key: only what it publishes has an address" || fail "$key: opened by itself: $(open), asked for: $asked"
   icon=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$URL/api/v1/stacks/$key/icon.svg")
   [ "$icon" = "200 image/svg+xml" ] && ok "$key: its icon is served" || fail "$key: icon.svg answered $icon"
 done

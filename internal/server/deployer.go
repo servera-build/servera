@@ -801,6 +801,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		func() error { return d.checkPostgresImage(ctx, &dep, &cfg, sv, env, nodeID) },
 		func() error { return d.checkRedisImage(ctx, &dep, &cfg, sv, nodeID) },
 		func() error { return d.checkMySQLImage(ctx, &dep, &cfg, sv, nodeID) },
+		func() error { return d.checkMongoImage(ctx, &dep, sv, nodeID) },
 	} {
 		if err := check(); err != nil {
 			if d.brokeOff(ctx, dep, "build", tooLong) {

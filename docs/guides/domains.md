@@ -7,7 +7,9 @@ points at Servera.
 
 An app that answers HTTP gets one when its first deployment in an environment goes live, and its
 deploy log says so. One that prepares itself first has two minutes to answer. A worker, a cron job or
-a service that answers nothing stays off the internet; a domain you remove is not given back.
+a service that answers nothing stays off the internet. So does a service of a [Compose file](compose.md), a
+template or a [project moved here](import-from-railway.md) that publishes nothing there, although it answers.
+A domain you remove is not given back, also not in an environment you make from this one.
 **Generate Domain** on its Overview, or under **Add Address** in Settings → Networking, adds one later;
 templates and imports add their own.
 

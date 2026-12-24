@@ -56,8 +56,9 @@ loses data. The release candidates move toward it on three tracks; 1.0 ships whe
   ○ from every earlier 1.x once 1.0 is out
 - ○ Highly available Postgres out of beta (M12.5 step 2): 72 hours under load with a random nemesis
   on real servers (✅ 2026-12-21); the faults only the simulation had met, on those servers: a frozen
-  database server, a link cut one way, a lossy and slow link (✅ 2026-12-24); ○ the deeper run of the
-  protocol's model (`TakeoverDeep.cfg`) to its end, on a machine large enough
+  database server, a link cut one way, a lossy and slow link (✅ 2026-12-24); the protocol's
+  model checked deeper, to its end (✅ 2026-12-24, in CI since); ○ 12 hours under load again on the code
+  that takes over on slow links
 - ✅ Control-plane Postgres major-version upgrades: moved and checked by `upgrade.sh`, the old major
   kept as the way back ([ADR 0071](adr/0071-control-plane-postgres-major-upgrades.md))
 - ✅ An internal security review, and its findings fixed
@@ -120,9 +121,11 @@ Wanted, not held to 1.0, and in none of the milestones below:
 - ○ Your own computer as a server on Windows: the guide checked, then one click
 - ○ The first visitor's two buttons (Deploy Anyway, It's Meant to Be Public) in the iPhone and Mac apps
   ([ADR 0105](adr/0105-the-first-visitor.md))
-- ○ A project saved as a template
-- ○ A choice of MongoDB versions
-- ○ `servera logs -i`, a full-screen log viewer
+- ✅ A project saved as a template ([ADR 0124](adr/0124-a-project-saved-as-a-template.md),
+  [guide](guides/project-templates.md)); ○ in the iPhone and Mac apps
+- ✅ A choice of MongoDB versions, with upgrades in place that are checked and backed up first
+  ([guide](guides/databases.md#mongodb-versions))
+- ✅ `servera logs -i`, a full-screen log viewer ([guide](guides/cli.md#full-screen))
 - ○ Certificates shared between servers; network and DNS logs
 
 ---
@@ -204,7 +207,7 @@ in `servera-build/ios`.
 
 - Data model: workspace → project → environment → service → deployment; volumes; variables
 - Users, teams, roles (owner/admin/member/viewer), API tokens, sessions; ✅ two-step sign-in with
-  recovery codes, password changes, session list and recovery on the server
+  recovery codes, password and email changes, session list and recovery on the server
   ([guide](guides/account-security.md), [ADR 0034](adr/0034-account-security.md)); ✅ passkeys
   ([ADR 0111](adr/0111-passkeys.md))
 - ✅ Workspaces: switch, create, rename, delete, move projects between them, and an installation
@@ -326,6 +329,7 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 - Data migration: Postgres, MySQL, MariaDB, Redis and MongoDB; ○ continuous replication until the
   switch, for large databases; ○ the files of apps' volumes
 - Guided DNS cutover and rollback plan
+- Projects from Dokploy ([ADR 0121](adr/0121-moving-from-dokploy.md)): ✅ services, variables and domains; ✅ the data of databases and volumes ([ADR 0123](adr/0123-copying-data-from-dokploy.md)); ○ the switch
 
 **Exit:** a full Railway project with a database is imported, verified and cut over with minimal downtime.
 
@@ -403,7 +407,8 @@ Adding servers should mean a lost server does not take the apps down, not only m
   faults only the simulation had met (`scripts/takeover-faults-test.sh`, passed 2026-12-24, three times
   in a row): a frozen database server (it does not act as the primary when it wakes), a link cut one
   way, a lossy and slow link; it found the register unusable from about 400 ms for a round trip and
-  commits held by a standby that crawls, both fixed; ○ the deeper model check, then out of beta
+  commits held by a standby that crawls, both fixed; ✅ the deeper model check; ○ 12 hours under load on
+  the code with both fixes, then out of beta
 - ○ **Step 2b: highly available MySQL/MariaDB and MongoDB**, after Postgres leaves beta, each with
   its own ADR. MySQL and MariaDB: a semi-synchronous replica that never falls back to asynchronous
   on its own, the fallback decided through the takeover register as Postgres's is. MongoDB: a replica

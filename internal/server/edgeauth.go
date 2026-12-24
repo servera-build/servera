@@ -246,13 +246,14 @@ func (s *Server) edgeSignin(w http.ResponseWriter, r *http.Request) {
 
 var domainRoutes = []route{
 	{Method: http.MethodPatch, Path: "/domains/{domainID}", Access: accessMember, Ask: askPatchDomain,
-		Description: "Changes a domain: protected puts it behind sign-in, open only to people who can see its project; rateLimit caps each client address's requests, and requests 0 removes the cap.",
+		Description: "Changes a domain: protected puts it behind sign-in, open only to people who can see its project; rateLimit caps each client address's requests, and requests 0 removes the cap; keep leaves an address open that Servera had opened by itself.",
 		Request:     patchDomainRequest{}, Response: Domain{}, Handler: (*Server).patchDomain},
 }
 
 type patchDomainRequest struct {
 	DomainID  uuid.UUID           `path:"domainID" json:"-"`
 	Protected *bool               `json:"protected,omitempty" description:"Only people who can see the project get through, after signing in to Servera."`
+	Keep      bool                `json:"keep,omitempty" description:"An unasked address stays as it is, and is no longer something to look at."`
 	RateLimit *protocol.RateLimit `json:"rateLimit,omitempty" description:"Requests one client address may make per window; beyond it the edge answers 429. Requests 0 removes the limit."`
 }
 
@@ -285,7 +286,7 @@ func (s *Server) patchDomain(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if in.Protected == nil && in.RateLimit == nil {
+	if in.Protected == nil && in.RateLimit == nil && !in.Keep {
 		s.fail(w, validationError{errors.New("nothing to change")})
 		return
 	}
@@ -299,8 +300,16 @@ func (s *Server) patchDomain(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, err)
 			return
 		}
-		d.Protected = *in.Protected
+		d.Protected, d.Unasked = *in.Protected, false
 		s.audit(r, &sv.ProjectID, "domain.protect", "domain", &d.ID, map[string]any{"hostname": d.Hostname, "protected": d.Protected})
+	}
+	if in.Keep && d.Unasked {
+		if _, err := s.store.db.Exec(r.Context(), `UPDATE domains SET unasked=false WHERE id=$1`, d.ID); err != nil {
+			s.fail(w, err)
+			return
+		}
+		d.Unasked = false
+		s.audit(r, &sv.ProjectID, "domain.keep", "domain", &d.ID, map[string]any{"hostname": d.Hostname})
 	}
 	if in.RateLimit != nil {
 		rl := in.RateLimit
@@ -360,7 +369,7 @@ func (s *Store) DomainByHost(ctx context.Context, host string) (Domain, error) {
 var hostLabelRe = regexp.MustCompile(`^(?i)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 func (s *Store) SetDomainProtected(ctx context.Context, id uuid.UUID, on bool) error {
-	_, err := s.db.Exec(ctx, `UPDATE domains SET protected=$2 WHERE id=$1`, id, on)
+	_, err := s.db.Exec(ctx, `UPDATE domains SET protected=$2, unasked=false WHERE id=$1`, id, on)
 	return err
 }
 

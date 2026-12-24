@@ -160,7 +160,10 @@
       "name": "MongoDB",
       "product": "mongodb",
       "offered": [
-        "8"
+        "9.0",
+        "8.3",
+        "8.0",
+        "7.0"
       ],
       "cycles": [
         {

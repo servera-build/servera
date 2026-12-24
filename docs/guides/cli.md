@@ -161,6 +161,10 @@ servera add -d postgres --server mac-studio   # on that server from the start (s
 servera service source connect --repo owner/repo   # (re)connect a source
 servera templates                        # what -t and -d can add
 servera templates search redis
+servera templates save Shop              # the project as a template (asks first; see Save a project as a template)
+servera add -t Shop                      # a saved template; asks for what it was saved without
+servera add -t Shop -v STRIPE_API_KEY=…  # the same in a script
+servera templates delete Shop
 
 servera domain                           # generate <service>-<project>.<base domain> (see Domains)
 servera domain shop.example.com -p 3000  # custom domain routed to port 3000
@@ -213,6 +217,7 @@ servera logs 01a2…                 # build and deploy logs of one deployment
 servera logs --latest              # newest deployment, even while building or after a failure
 servera logs --json                # one JSON object per line: ts, stream, level, line
 servera logs -p shop               # a project with several services: all of them, with a service column
+servera logs -i                    # full screen: search, pause, jump to errors
 ```
 
 In a terminal each line starts with its time and, when several services stream together, the
@@ -223,6 +228,28 @@ fields. Piped, lines are printed as the service wrote them.
 `--since`/`--until` take RFC 3339 times or durations (`15m`, `2h`). `servera logs --http` shows
 requests from the edge proxy with `--method`, `--status`, `--path` and `--request-id` filters (see
 [HTTP logs](http-logs.md)); Railway's network and DNS log types are not available yet.
+
+### Full Screen
+
+`servera logs -i` opens the logs of the service, or of the whole project where no one service is meant,
+as the dashboard's Logs page has them: the newest line last, new ones as they are written, and older
+ones as you go up, as far back as they are kept.
+
+| Key | Does |
+|---|---|
+| `/` | searches, with the [dashboard's search](logs.md#search): `timeout`, `@level:error`, `-healthcheck`; an empty search shows everything again. The words it looks for are marked |
+| `o` | only errors, of what the search finds; again, all lines |
+| `space` | pauses, and goes on from the newest line |
+| `↑` `↓` `Page Up` `Page Down` | move; going up pauses, and new lines are counted meanwhile |
+| `g` / `G` | the first line read so far, the newest line |
+| `e` / `E` | the error before this line, the one after it |
+| `Enter` | what its service wrote around the line, whatever the search was, with the line's fields; `Enter` again gives the whole screen to a long line, `Esc` goes back |
+| `y` | copies the line with its fields, where the terminal allows it |
+| `?` | lists the keys |
+| `q` | quits |
+
+`--filter` is the search it begins with, and `--since` and `--until` keep it to a time. The build of a
+deployment, requests (`--http`) and `--json` have no full screen.
 
 ## Shells and commands
 

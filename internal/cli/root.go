@@ -244,21 +244,23 @@ func listed(rows [][]string, none string) {
 
 // table prints rows; a first row in capitals is the header. In a terminal it is the dashboard's
 // table, aligned by what shows; elsewhere plain columns.
-func table(rows [][]string) {
-	if forPeople() && len(rows) > 0 {
+func table(rows [][]string) { tableTo(os.Stdout, rows) }
+
+func tableTo(f *os.File, rows [][]string) {
+	if forPeople() && isTTY(f) && len(rows) > 0 {
 		ui()
 		if headerRow(rows[0]) {
 			h := make([]string, len(rows[0]))
 			for i, c := range rows[0] {
 				h[i] = ansi.Strip(c)
 			}
-			show(tui.Table(h, rows[1:]))
+			tui.Println(f, tui.Table(h, rows[1:]))
 		} else {
-			show(tui.Table(nil, rows))
+			tui.Println(f, tui.Table(nil, rows))
 		}
 		return
 	}
-	tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
+	tw := tabwriter.NewWriter(f, 0, 2, 2, ' ', 0)
 	for _, r := range rows {
 		fmt.Fprintln(tw, strings.Join(r, "\t"))
 	}

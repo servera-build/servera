@@ -117,7 +117,7 @@ func (d *deployer) checkMySQLImage(ctx context.Context, dep *Deployment, cfg *mo
 	if err != nil {
 		if strings.Contains(err.Error(), "unknown request kind") {
 			d.logf(dep.ID, "build", "warning: %v; update the server to have images checked before they replace a database", errProbeUnsupported)
-			return nil
+			return d.backUpUnchecked(ctx, dep)
 		}
 		return fmt.Errorf("check the image: %w", err)
 	}
@@ -135,15 +135,37 @@ func (d *deployer) checkMySQLImage(ctx context.Context, dep *Deployment, cfg *mo
 		d.logf(dep.ID, "build", "warning: the database is not running, so it is upgraded from %s to %s without a backup first", probe.DataVersion, probe.Version)
 		return nil
 	}
-	d.logf(dep.ID, "build", "Backing the database up before upgrading it from %s to %s", probe.DataVersion, probe.Version)
+	return d.backUpBefore(ctx, dep, probe.DataVersion, probe.Version)
+}
+
+// backUpUnchecked backs a running database up before an image of which its server cannot say what it
+// runs: it may be another release.
+func (d *deployer) backUpUnchecked(ctx context.Context, dep *Deployment) error {
+	active, err := d.srv.store.ActiveDeployment(ctx, dep.ServiceID, dep.EnvironmentID)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if active.Status != StatusActive || active.Image == dep.Image {
+		return nil
+	}
+	return d.backUpBefore(ctx, dep, imageName(active.Image), imageName(dep.Image))
+}
+
+// backUpBefore backs a running database up before its deployment moves it to another release, and
+// fails the deployment when that backup fails.
+func (d *deployer) backUpBefore(ctx context.Context, dep *Deployment, from, to string) error {
+	d.logf(dep.ID, "build", "Backing the database up before moving it from %s to %s", from, to)
 	b, err := d.srv.runBackup(ctx, dep.ServiceID, dep.EnvironmentID, "pre-upgrade")
 	if err == nil && b.Status != "succeeded" {
 		err = errors.New(firstNonEmpty(b.StatusDetail, b.Status))
 	}
 	if err != nil {
-		return fmt.Errorf("the backup before the upgrade failed, so the database was not upgraded: %w. It keeps running as it is", err)
+		return fmt.Errorf("the backup failed, so the database keeps running as it is: %w", err)
 	}
-	d.logf(dep.ID, "build", "Backed up (%s); upgrading", words.Bytes(float64(b.SizeBytes)))
+	d.logf(dep.ID, "build", "Backed up (%s)", words.Bytes(float64(b.SizeBytes)))
 	return nil
 }
 

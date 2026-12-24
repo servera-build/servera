@@ -50,6 +50,8 @@ export function DialogContent({
         onCloseAutoFocus={(e) => {
           if (!before.current || before.current === document.body) return
           e.preventDefault()
+          // The dialog led to another page, which has the focus already.
+          if (!before.current.isConnected && document.activeElement !== document.body) return
           giveFocusBack(before.current)
         }}
         tabIndex={-1}
@@ -85,7 +87,7 @@ export function DialogContent({
           )}
         </div>
         {/* What gets the focus is scrolled clear of the foot that lies over it. */}
-        <div className="min-h-0 flex-1 scroll-py-24 overflow-y-auto px-5 pb-5 sm:px-6 sm:pb-6">
+        <div className="scrolls-on min-h-0 flex-1 scroll-py-24 overflow-y-auto px-5 pb-5 sm:px-6 sm:pb-6">
           <Ways value={setWays}>{children}</Ways>
         </div>
       </RD.Content>
@@ -136,7 +138,7 @@ export function DialogFooter({
   children: ReactNode
 }) {
   return (
-    <div className="sticky -bottom-5 z-10 -mx-5 mt-3 -mb-5 flex flex-col gap-3 bg-surface px-5 pt-4 pb-5 first:-mt-1 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6 [.gap-5>&]:-mt-2">
+    <div className="fade-over sticky -bottom-5 z-10 -mx-5 mt-3 -mb-5 flex flex-col gap-3 bg-surface px-5 pt-4 pb-5 first:-mt-1 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6 [.gap-5>&]:-mt-2">
       {over}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {aside && <div className="mr-auto">{aside}</div>}

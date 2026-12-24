@@ -441,7 +441,7 @@ func printServiceLog(l LogLine, service string, width int, asJSON bool) {
 
 func logsCmd() *cobra.Command {
 	var t targetFlags
-	var build, deploy, latest, asJSON, httpLogs bool
+	var build, deploy, latest, asJSON, httpLogs, interactive bool
 	var lines int
 	var filter, since, until, method, status, path, requestID string
 	c := &cobra.Command{Use: "logs [DEPLOYMENT_ID]", Short: "View build or deploy logs (streams unless --lines, --since or --until is given)", Args: takes(0, 1, ""),
@@ -459,6 +459,12 @@ func logsCmd() *cobra.Command {
 				if to, err = parseTime(until); err != nil {
 					return err
 				}
+			}
+			if interactive {
+				if len(args) > 0 {
+					return errors.New("-i shows what services print while they run; for the build of a deployment: servera logs " + args[0])
+				}
+				return viewLogs(ctx, t, filter, from, to)
 			}
 			match := func(l LogLine) bool {
 				if filter != "" && !strings.Contains(strings.ToLower(l.Line), strings.ToLower(filter)) {
@@ -634,7 +640,11 @@ func logsCmd() *cobra.Command {
 	c.Flags().StringVar(&status, "status", "", "HTTP logs: status filter (404, 5xx, >=400, 500..599)")
 	c.Flags().StringVar(&path, "path", "", "HTTP logs: path contains this text")
 	c.Flags().StringVar(&requestID, "request-id", "", "HTTP logs: one request (X-Request-Id)")
+	c.Flags().BoolVarP(&interactive, "interactive", "i", false, "Read the logs full screen: search, pause, jump to errors (--filter takes the dashboard's search)")
 	c.MarkFlagsMutuallyExclusive("http", "build")
+	for _, other := range []string{"http", "build", "latest", "lines", "json"} {
+		c.MarkFlagsMutuallyExclusive("interactive", other)
+	}
 	return c
 }
 

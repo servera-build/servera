@@ -1,6 +1,7 @@
 import { names } from '@/features/railway/whatComes'
 import { count, pluralize } from '@/lib/format'
 import { serves, serviceWord } from '@/lib/status'
+import { SOURCES } from '@/features/railway/sources'
 import type { CanvasService, Cutover, CutoverPlan, Migration, MigrationCopy, MigrationEnv } from '@/lib/types'
 
 /*
@@ -24,6 +25,10 @@ export interface Moving {
   done: number
   /** Work is under way, or something went wrong. */
   tone?: 'warning' | 'danger'
+  /** What the data step is made of. */
+  data: Copying[]
+  /** A command for Dokploy's server is out, and more is to come of it. */
+  waiting: boolean
 }
 
 /** Where the panel remembers, per project, whether it is open. */
@@ -34,15 +39,56 @@ export const rememberStepsOpen = (projectId: string, open: boolean) => localStor
 /** The databases whose data the move copies. */
 export const copiedDatabases = (env: MigrationEnv) => env.services.filter((s) => s.engine !== undefined)
 
-const copyOf = (env: MigrationEnv, serviceId: string): MigrationCopy | undefined => env.copies.find((c) => c.serviceId === serviceId)
+const copyOf = (env: MigrationEnv, serviceId: string, path = ''): MigrationCopy | undefined => env.copies.find((c) => c.serviceId === serviceId && (c.path ?? '') === path)
 
-/** Each database with how its copy stands. */
-export function copies(env: MigrationEnv): Array<{ serviceId: string; name: string; state: 'none' | MigrationCopy['state']; since?: string; error?: string }> {
-  return copiedDatabases(env).map((d) => {
-    const c = copyOf(env, d.serviceId)
-    return { serviceId: d.serviceId, name: d.name, state: c?.state ?? 'none', since: c?.startedAt, error: c?.error }
+export interface Copying {
+  id: string
+  serviceId: string
+  name: string
+  state: 'none' | MigrationCopy['state']
+  since?: string
+  error?: string
+}
+
+/** Each database, and each volume that can be copied, with how its copy stands. */
+export function copies(env: MigrationEnv): Copying[] {
+  const all = env.services.flatMap((s) => [...(s.engine ? [{ ...s, path: '' }] : []), ...(s.volumes ?? []).map((path) => ({ ...s, path }))])
+  return all.map((d) => {
+    const c = copyOf(env, d.serviceId, d.path)
+    return { id: d.serviceId + d.path, serviceId: d.serviceId, name: `${d.name} ${d.path}`.trim(), state: c?.state ?? 'none', since: c?.startedAt, error: c?.error }
   })
 }
+
+/** A command that was made for Dokploy's server (ADR 0123) has not sent all it is to send. */
+export const commandOut = (env: MigrationEnv, now = Date.now()) => !!env.command && now < Date.parse(env.command.expiresAt)
+
+const cleanPath = (path: string) => path.replace(/(.)\/+$/, '$1')
+
+/** The same from Dokploy: without what was deleted here since, and what failed before is waited for again once a new command is out. */
+function sent(env: MigrationEnv, services: CanvasService[], now: number): Copying[] {
+  const here = new Set(services.flatMap((s) => [s.service.id, ...s.volumes.map((v) => s.service.id + cleanPath(v.mountPath))]))
+  // A new command ends the copy it takes the place of, a moment after it was made.
+  const since = commandOut(env, now) ? Date.parse(env.command!.madeAt) + 10_000 : 0
+  return copies(env)
+    .filter((d) => here.has(d.id))
+    .map((d) => {
+      const at = env.copies.find((c) => c.serviceId + (c.path ?? '') === d.id)?.finishedAt
+      return d.state === 'failed' && at && Date.parse(at) < since ? { ...d, state: 'none', error: undefined } : d
+    })
+}
+
+/** What a new command is for: each service that something is missing of, or all when nothing is. */
+export function missing(data: Copying[]): Copying[] {
+  const of = new Set(data.filter((d) => d.state !== 'done').map((d) => d.serviceId))
+  return of.size > 0 ? data.filter((d) => of.has(d.serviceId)) : data
+}
+
+/** Imported from Dokploy before its data could be copied (v0.1.0-rc.51): nothing says what it was there. */
+export const startedEmpty = (env: MigrationEnv, services: CanvasService[]) =>
+  moved(env, services).filter((s) => {
+    const was = env.services.find((x) => x.serviceId === s.service.id)!
+    return !was.container && (was.kind === 'database' || s.volumes.length > 0)
+  })
 
 /** What the import brought into this environment, as it is on the map now. */
 const moved = (env: MigrationEnv, services: CanvasService[]) => services.filter((s) => env.services.some((x) => x.serviceId === s.service.id))
@@ -99,11 +145,12 @@ export const canMoveBack = (co: Cutover | undefined) =>
 const MINUTE = 60_000
 
 /** The steps of the move for one environment; undefined while its services are not known yet. */
-export function readMove(env: MigrationEnv, services: CanvasService[], now = Date.now()): Moving | undefined {
+export function readMove(env: MigrationEnv, services: CanvasService[], now = Date.now(), source: Migration['source'] = 'railway'): Moving | undefined {
   if (moved(env, services).length === 0) return undefined
   const co = env.cutover
   const domains = customDomains(env, services)
-  const dbs = copies(env)
+  const dbs = source === 'dokploy' ? sent(env, services, now) : copies(env)
+  const waiting = source === 'dokploy' && commandOut(env, now)
   const well = health(env, services)
   const switched = co?.state === 'switched'
   const acting = co?.state === 'running' || co?.state === 'moving-back'
@@ -114,10 +161,11 @@ export function readMove(env: MigrationEnv, services: CanvasService[], now = Dat
 
   const list: Array<Omit<Step, 'state'> & { done: boolean }> = [{ id: 'import', title: 'Import the project', done: true }]
   if (dbs.length > 0) {
-    list.push({ id: 'data', title: 'Copy the data', done: past || dbs.every((d) => d.state === 'done'), result: compared(env) })
+    list.push({ id: 'data', title: 'Copy the data', done: past || (!waiting && dbs.every((d) => d.state === 'done')), result: compared(env, source, dbs) })
   }
   list.push({ id: 'services', title: 'Check the services', done: past || (well.problems.length === 0 && !well.busy) })
-  if (co || domains.length > 0 || dbs.length > 0) {
+  // Only Railway's apps can be paused and its domains switched so far (ADR 0121).
+  if (source === 'railway' && (co || domains.length > 0 || dbs.length > 0)) {
     list.push({
       id: 'switch',
       title: co?.state === 'moving-back' ? 'Move back to Railway' : domains.length > 0 ? 'Switch to Servera' : 'Copy the data a last time',
@@ -132,36 +180,42 @@ export function readMove(env: MigrationEnv, services: CanvasService[], now = Dat
   const current = steps[at]
   const tone = {
     import: undefined,
-    data: dbs.some((d) => d.state === 'failed') ? 'danger' : dbs.some((d) => d.state === 'running') ? 'warning' : undefined,
+    data: dbs.some((d) => d.state === 'failed') ? 'danger' : waiting || dbs.some((d) => d.state === 'running') ? 'warning' : undefined,
     services: well.broken ? 'danger' : well.busy ? 'warning' : undefined,
     switch: co?.state === 'failed' ? 'danger' : acting ? 'warning' : undefined,
     finish: undefined,
   } as const
-  return { steps, now: current, done: at, tone: tone[current.id] }
+  return { steps, now: current, done: at, tone: tone[current.id], data: dbs, waiting }
 }
 
 const ITEMS = { postgres: ['row', 'table'], mysql: ['row', 'table'], mongo: ['document', 'collection'], redis: ['key'] }
 
 /**
  * What counting on both sides found after the last copy. Railway's apps write on meanwhile, so a
- * difference is worth a look only once they were switched: until then it says when the copy was.
+ * difference is worth a look only once they were switched: until then it says when the copy was. Nothing
+ * switches those on Dokploy, so there it is always told, with what was left out.
  */
-function compared(env: MigrationEnv): Step['result'] {
-  const all = copiedDatabases(env).flatMap((d) => {
+function compared(env: MigrationEnv, source: Migration['source'], data: Copying[]): Step['result'] {
+  const from = SOURCES[source].name
+  const is = new Set(data.map((d) => d.id))
+  const done = env.copies.filter((c) => c.state === 'done' && is.has(c.serviceId + (c.path ?? '')))
+  const warnings = done.flatMap((c) => (c.warnings ?? []).map((w) => `${env.services.find((s) => s.serviceId === c.serviceId)!.name}: ${w}`))
+  const all = copiedDatabases(env).filter((d) => is.has(d.serviceId)).flatMap((d) => {
     const c = copyOf(env, d.serviceId)
     return c?.state === 'done' ? [{ name: d.name, items: ITEMS[d.engine!], at: c.finishedAt, counts: (c.counts ?? []).map((n) => ({ ...n, name: n.name.replace(/^public\./, '') })) }] : []
   })
   const differ = all.flatMap((d) => d.counts).filter((c) => c.source >= 0 && c.target >= 0 && c.source !== c.target)
-  if (differ.length > 0 && env.cutover?.state === 'switched') {
-    return { text: `${names(differ.map((c) => c.name), 2)} ${differ.length > 1 ? 'differ' : 'differs'}`, tone: 'warning', detail: differ.map((c) => `${c.name}: ${count(c.source)} on Railway, ${count(c.target)} here`) }
+  if (differ.length > 0 && (source === 'dokploy' || env.cutover?.state === 'switched')) {
+    return { text: `${names(differ.map((c) => c.name), 2)} ${differ.length > 1 ? 'differ' : 'differs'}`, tone: 'warning', detail: differ.map((c) => `${c.name}: ${count(c.source)} on ${from}, ${count(c.target)} here`).concat(warnings) }
   }
+  if (warnings.length > 0) return { text: pluralize(warnings.length, 'warning'), tone: 'warning', detail: warnings }
   const detail = all.flatMap(({ name, items: [item, unit], counts }) => {
     const total = pluralize(counts.reduce((n, c) => n + Math.max(c.target, 0), 0), item)
     return counts.length > 0 ? [`${name}: ${unit ? `${total} in ${pluralize(counts.length, unit)}` : total}`] : []
   })
   const counted = all.length > 0 && all.every((d) => d.counts.length > 0 && d.counts.every((c) => c.source >= 0 && c.target >= 0))
-  if (counted && differ.length === 0) return { text: 'Same as on Railway', detail }
-  return { at: all.map((d) => d.at ?? '').sort().at(-1), detail }
+  if (counted && differ.length === 0) return { text: `Same as on ${from}`, detail }
+  return { at: done.map((c) => c.finishedAt ?? '').sort().at(-1), detail }
 }
 
 // ---- the switch, before it happens --------------------------------------------------------------

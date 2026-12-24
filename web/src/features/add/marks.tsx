@@ -1,4 +1,4 @@
-import { Archive, Bot, Braces, Clock, Container, Database, FileCode2, Folder, GitBranch, LayoutGrid, SquareDashed, type LucideIcon } from 'lucide-react'
+import { Archive, ArrowRightLeft, Bot, Braces, Clock, Container, Database, FileCode2, Folder, GitBranch, LayoutGrid, SquareDashed, type LucideIcon } from 'lucide-react'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { SourceLogo } from '@/components/SourceLogo'
 import { RailwayMark } from '@/components/SourceMarks'
@@ -18,6 +18,7 @@ const GLYPHS: Record<Exclude<Choice, 'railway'>, LucideIcon> = {
   cron: Clock,
   bucket: Archive,
   compose: FileCode2,
+  dokploy: ArrowRightLeft,
   empty: SquareDashed,
   prompt: Bot,
 }

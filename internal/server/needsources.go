@@ -882,6 +882,8 @@ func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {
 			continue // addressNeeds
 		case "tables", "secret":
 			continue // lossNeeds, secretNeeds
+		case "open":
+			label = "Open Domain"
 		case "port":
 			title += " of " + n.Service.Name
 		case "variables":

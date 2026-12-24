@@ -116,9 +116,9 @@ var templates = []Template{
 		},
 	},
 	{
-		Key: "mongo", Name: "MongoDB", Icon: "mongo", Image: "mongo:8", License: "SSPL-1.0",
+		Key: "mongo", Name: "MongoDB", Icon: "mongo", Image: "mongo:" + mongoLatest, License: "SSPL-1.0",
 		Description: "Document database. Note: MongoDB is licensed under the SSPL.",
-		Port:        dbengine.Of("mongo").Port, MountPath: "/data/db",
+		Port:        dbengine.Of("mongo").Port, MountPath: "/data/db", Versions: catalog.Offered("mongo"),
 		variables: func(slug string) map[string]string {
 			return map[string]string{
 				"MONGO_INITDB_ROOT_USERNAME": "mongo",
@@ -174,10 +174,12 @@ func (t Template) config() model.ServiceConfig {
 	}
 }
 
-// mysqlLatest and mariadbLatest are the LTS releases new MySQL and MariaDB databases get.
+// mysqlLatest and mariadbLatest are the LTS releases new MySQL and MariaDB databases get, and
+// mongoLatest the MongoDB release.
 const (
 	mysqlLatest   = "9.7"
 	mariadbLatest = "12.3"
+	mongoLatest   = "9.0"
 )
 
 // mysqlVariables are a MySQL or MariaDB database's variables, named as in Railway's template.
@@ -249,6 +251,7 @@ func (s *Server) instantiate(t Template, version, slug, collation string) (model
 		"redis":   redisImage,
 		"mysql":   func(v string) string { return "mysql:" + v },
 		"mariadb": func(v string) string { return "mariadb:" + v },
+		"mongo":   func(v string) string { return "mongo:" + v },
 	}[t.Key]; ok {
 		if version == "" {
 			version = t.Versions[0]

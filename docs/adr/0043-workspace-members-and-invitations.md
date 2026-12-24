@@ -27,7 +27,8 @@ Nothing of this may reach someone who works alone: no prompt, no step, no settin
      account (not an administrator) and signs it in, already a member.
    - Someone has: they sign in (two-step sign-in included), and the workspace is added.
    The address is the invitation's, so a forwarded link makes an account for the invited address,
-   never another. There is still no open sign-up: an account comes from setup or an invitation.
+   never another. The emailed link has a secret of its own and proves the address; the inviter's link does
+   not, since they have it too (2026-12-24). There is still no open sign-up: an account comes from setup or an invitation.
 4. **Members.** Workspace settings list its members and pending invitations. An owner or admin
    changes roles and removes members; only an owner grants or takes the owner role; a workspace
    always keeps an owner. Anyone can leave a workspace except its last owner. A removed member's API

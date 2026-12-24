@@ -51,6 +51,7 @@ type takeoverSvc struct {
 	clients map[string]*takeover.Client
 	guards  map[string]guardHandle // register key → its guard loop
 	fenced  map[string]bool
+	fencing sync.Mutex // held while fenced changes and is written down, before mu
 	srv     *http.Server
 	voting  bool
 	errText string
@@ -352,24 +353,37 @@ func (s *takeoverSvc) isFenced(key string) bool {
 	return s.fenced[key]
 }
 
+// setFenced records whether this node keeps the primary of key stopped. The guards of several databases
+// change it at the same moment, when their server is cut off or comes back: one after the other, or they
+// write the same file at once. A database that cannot be written down as free again stays fenced.
 func (s *takeoverSvc) setFenced(key string, on bool) error {
+	s.fencing.Lock()
+	defer s.fencing.Unlock()
 	s.mu.Lock()
 	if s.fenced[key] == on {
 		s.mu.Unlock()
 		return nil
 	}
 	if on {
-		s.fenced[key] = true
-	} else {
-		delete(s.fenced, key)
+		s.fenced[key] = true // whatever becomes of the file, nothing may start it here
 	}
 	keys := make([]string, 0, len(s.fenced))
 	for k := range s.fenced {
-		keys = append(keys, k)
+		if on || k != key {
+			keys = append(keys, k)
+		}
 	}
 	s.mu.Unlock()
 	slices.Sort(keys)
-	return s.writeFile("fenced.json", keys)
+	if err := s.writeFile("fenced.json", keys); err != nil {
+		return err
+	}
+	if !on {
+		s.mu.Lock()
+		delete(s.fenced, key)
+		s.mu.Unlock()
+	}
+	return nil
 }
 
 // Manages says whether a container is a primary whose waiting for its standby the register's
@@ -460,11 +474,13 @@ func (s *takeoverSvc) runGuard(ctx context.Context, reg protocol.TakeoverRegiste
 			}
 			_ = gate.Observe(res.Value.Epoch)
 			if res.Value.Primary == self && res.Value.Epoch == gate.Epoch() {
-				s.log.Info("takeover: the register still names this server; starting the database again", "key", reg.Key)
-				if err := s.setFenced(reg.Key, false); err == nil {
-					g = newGuard()
-					s.a.kickReconcile()
+				if err := s.setFenced(reg.Key, false); err != nil {
+					s.log.Error("takeover: record the end of the fence", "key", reg.Key, "err", err)
+					continue
 				}
+				s.log.Info("takeover: the register still names this server; starting the database again", "key", reg.Key)
+				g = newGuard()
+				s.a.kickReconcile()
 			}
 			continue
 		}

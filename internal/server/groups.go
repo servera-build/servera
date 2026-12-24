@@ -86,12 +86,20 @@ func (s *Store) ApplyGroupMappings(ctx context.Context, p SignInProvider, userID
 
 // applyGroupMappings gives each workspace the groups give, with its role, and leaves those the
 // provider gave before and no group gives now. A membership made by hand or by an invitation is
-// never the provider's: it is left as it is, whatever the groups say.
+// never the provider's: it is left as it is, whatever the groups say. An account whose address nobody
+// proved gets none until its owner signs in with the provider: somebody else may have made it.
 func applyGroupMappings(ctx context.Context, tx pgx.Tx, p SignInProvider, userID uuid.UUID, groups []string) error {
 	if len(p.GroupMappings) == 0 {
 		return nil
 	}
 	want := p.mappedRoles(groups)
+	var proven bool
+	if err := tx.QueryRow(ctx, `SELECT email_proven OR admin OR password_hash='' FROM users WHERE id=$1`, userID).Scan(&proven); err != nil {
+		return err
+	}
+	if !proven {
+		clear(want)
+	}
 	keep := make([]uuid.UUID, 0, len(want))
 	for ws, role := range want {
 		keep = append(keep, ws)

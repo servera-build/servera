@@ -89,6 +89,16 @@ needs are different; the platform cannot be the reason one is not met.
    `mariadb_upgrade_info`) and refuses another family, an older release, or a MySQL more than one
    LTS ahead; an upgrade takes a backup first. MariaDB's images ship no `mysql*` tools since 11, so
    backups, drills, restores, password changes and the terminal find either client.
+   In practice for MongoDB: 9.0 by default, 8.3, 8.0 and 7.0: the releases MongoDB still supports.
+   Measured before deciding, with every pair of 7.0, 8.0, 8.2, 8.3 and 9.0: a server starts on data
+   in the format (`featureCompatibilityVersion`) of its own series, of the one before it or of the
+   last major release before it, and otherwise exits and leaves the data as it was. A newer server
+   keeps the format until it is told to raise it, and until then the older one opens the data again.
+   So a deploy compares the image (`mongod --version`, run without a network) with the format the
+   running server reports, refuses what cannot open it, and takes a backup before any change of
+   series. Raising the format cannot be undone, so it is a person's step of its own (**Finish…**),
+   not a part of the deploy: an upgrade that breaks an app is taken back by deploying the image
+   before.
 
 ## Alternatives considered
 

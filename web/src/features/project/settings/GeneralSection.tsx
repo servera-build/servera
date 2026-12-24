@@ -13,6 +13,7 @@ import type { Project } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
 import { DeleteProjectDialog } from './DeleteProjectDialog'
 import { MoveProjectDialog } from './MoveProjectDialog'
+import { SaveTemplateDialog } from './SaveTemplateDialog'
 
 /** What a project is called and looks like, where it is, what it has (`children`), and its end. */
 export function GeneralSection({ project, children }: { project: Project; children: ReactNode }) {
@@ -25,6 +26,7 @@ export function GeneralSection({ project, children }: { project: Project; childr
   const deleted = useDeleted()
   const gone = deleted.data?.items.filter((d) => d.projectId === project.id).length ?? 0
   const moving = useDialog()
+  const saving = useDialog()
   const deleting = useDialog()
   const recent = useDialog()
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: keys.project(project.id) }), qc.invalidateQueries({ queryKey: keys.projects })])
@@ -46,6 +48,7 @@ export function GeneralSection({ project, children }: { project: Project; childr
           )
         )}
         {elsewhere.length > 0 && <Row title="Workspace" value={here?.name} onPress={moving.show} />}
+        {admin && <ActionRow onPress={saving.show}>Save as Template…</ActionRow>}
       </Group>
       {children}
       {/* Whole or not at all: nothing in it moves when the count arrives. */}
@@ -60,6 +63,7 @@ export function GeneralSection({ project, children }: { project: Project; childr
         </Group>
       )}
       <MoveProjectDialog key={`move-${moving.key}`} project={project} from={here?.name} to={elsewhere} open={moving.open} onClose={moving.close} />
+      <SaveTemplateDialog key={`save-${saving.key}`} project={project} open={saving.open} onClose={saving.close} />
       <DeleteProjectDialog key={`delete-${deleting.key}`} project={project} open={deleting.open} onClose={deleting.close} />
       <RecentlyDeletedDialog project={project.id} open={recent.open} onOpenChange={(o) => !o && recent.close()} />
     </Groups>

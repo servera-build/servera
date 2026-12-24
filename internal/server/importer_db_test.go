@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/ids"
+	"github.com/servera-build/servera/internal/model"
 )
 
 // Over the API: what a person leaves out is neither made nor part of the move, and importing the
@@ -169,5 +170,34 @@ func TestImportRailwayRefusesDomains(t *testing.T) {
 	want := []string{"*.apps.test", "*.shop.example.test", "old.apps.test", "other.apps.test", "shop.example.test"}
 	if got := slices.Sorted(slices.Values(plan.Environments[0].Services[0].CustomDomains)); !slices.Equal(got, want) {
 		t.Errorf("the administrator's plan has %v, want %v", got, want)
+	}
+}
+
+// A volume that came with an import is backed up daily, as one added by hand is (ADR 0035).
+func TestImportBacksUpVolumes(t *testing.T) {
+	t.Parallel()
+	store := newTestStore(t)
+	ctx := t.Context()
+	_, ws, err := store.CreateOwner(ctx, "owner@example.com", "Owner", "unused-password-hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{store: store, log: slog.New(slog.DiscardHandler)}
+	srv.hub = newHub(srv)
+	image := model.ServiceConfig{Source: model.SourceConfig{Type: model.SourceImage, Image: "nginx:1.29"}}
+	for _, source := range []string{sourceRailway, sourceDokploy} {
+		res, err := srv.applyImport(ctx, ws.ID, &ImportPlan{Source: source, ProjectName: source, Environments: []*ImportEnvPlan{{Name: "production", Services: []ImportServicePlan{
+			{SourceID: "a", Name: "files", Kind: "app", Config: image, VolumeMount: "/data"},
+			{SourceID: "b", Name: "plain", Kind: "app", Config: image},
+		}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for id, want := range map[string]string{"a": volumeBackupSchedule, "b": ""} {
+			inst, err := store.GetInstance(ctx, res.services[id].ID, res.Environment.ID)
+			if err != nil || inst.Config.Backup.Schedule != want {
+				t.Errorf("%s: %s is backed up at %q, want %q (%v)", source, id, inst.Config.Backup.Schedule, want, err)
+			}
+		}
 	}
 }

@@ -82,9 +82,10 @@ services:
             if [ "$$tries" -ge 120 ]; then echo "Admin setup: Immich did not answer in 10 minutes" >&2; exit 1; fi
             sleep 5
           done
-          body=$$(node -e 'const e = process.env; process.stdout.write(JSON.stringify({ email: e.IMMICH_ADMIN_EMAIL.trim(), password: e.IMMICH_ADMIN_PASSWORD, name: e.IMMICH_ADMIN_NAME }))')
-          status=$$(curl -sS -m 30 -o /tmp/admin-sign-up -w '%{http_code}' -H 'Content-Type: application/json' \
-            --data "$$body" http://127.0.0.1:3001/api/auth/admin-sign-up) || status=000
+          # The password reaches curl on standard input: its arguments are there for every process to read.
+          status=$$(node -e 'const e = process.env; process.stdout.write(JSON.stringify({ email: e.IMMICH_ADMIN_EMAIL.trim(), password: e.IMMICH_ADMIN_PASSWORD, name: e.IMMICH_ADMIN_NAME }))' |
+            curl -sS -m 30 -o /tmp/admin-sign-up -w '%{http_code}' -H 'Content-Type: application/json' \
+            --data-binary @- http://127.0.0.1:3001/api/auth/admin-sign-up) || status=000
           kill -TERM -- "-$$app" 2>/dev/null || true
           wait "$$app" 2>/dev/null || true
           if [ "$$(admins)" = 0 ]; then

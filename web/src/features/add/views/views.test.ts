@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ComposePlan, ComposePreview, FunctionRuntime, GitHubRepo, GitHubStatus, Stack, Template } from '@/lib/types'
 import type { Step, View } from '../steps'
 import type { World } from '../world'
-import { databaseView, imageView, templateView } from './catalogue'
+import { databaseView, imageView, templateView, YOURS } from './catalogue'
 import { commandView, cronView, languageView, promptView, starterView, urlView, whenView } from './code'
 import { composeView } from './compose'
 import { appsView, connectView, folderView, gitView, organizationView, serverView, tokenView, unreadView } from './git'
@@ -37,7 +37,9 @@ function world(more: Partial<World> = {}): World {
     copied: false,
     method: 'GET',
     setMethod: vi.fn(),
-    create: { bucket: nothing, empty: nothing, image: nothing, database: nothing, template: nothing, function: nothing, functionOf: nothing, job: nothing, repo: nothing, apps: nothing, compose: nothing } as unknown as World['create'],
+    template: nothing,
+    create: { bucket: nothing, emptyService: vi.fn(), emptyProject: nothing, image: nothing, database: nothing, template: nothing, function: nothing, functionOf: nothing, job: nothing, repo: nothing, apps: nothing, compose: nothing } as unknown as World['create'],
+    nameProject: vi.fn(),
     go: vi.fn(),
     pick: vi.fn(),
     begin: vi.fn(),
@@ -47,6 +49,7 @@ function world(more: Partial<World> = {}): World {
     importCompose: vi.fn(),
     openCompose: vi.fn(),
     railway: nothing,
+    dokploy: nothing,
     copyPrompt: nothing,
     openAgents: nothing,
     openSources: nothing,
@@ -66,13 +69,33 @@ const press = (v: View, name: string) => v.items.find((i) => i.name === name)!.a
 
 describe('what is typed', () => {
   it('begins with the ways to start', () => {
-    expect(rows(startView('', world()))).toHaveLength(12)
+    expect(rows(startView('', world({ admin: true })))).toHaveLength(13)
+    // Only an administrator moves a project from Dokploy.
+    expect(rows(startView('', world({ admin: false })))).toHaveLength(12)
     expect(rows(startView('', world())).at(-1)).toBe('Empty Project')
     expect(rows(startView('', world({ home: false }))).at(-1)).toBe('Empty Service')
+  })
+  it('asks for the name of an empty project, and not for that of an empty service', () => {
+    const [home, inside] = [world(), world({ home: false })]
+    press(startView('', home), 'Empty Project')
+    expect(home.nameProject).toHaveBeenCalled()
+    press(startView('', inside), 'Empty Service')
+    expect(inside.create.emptyService).toHaveBeenCalled()
+    expect(inside.nameProject).not.toHaveBeenCalled()
   })
   it('says so when a link leads to nothing that can be added', () => {
     expect(startView('https://example.com', world())).toMatchObject({ items: [], note: { text: expect.stringMatching(/^This is not a link/) as string } })
     expect(startView('https://github.com/acme/shop', world()).note).toBeUndefined()
+  })
+  it('says who may move from Dokploy to whoever may not', () => {
+    const member = world({ admin: false })
+    for (const typed of ['dokploy', 'move from dokploy']) {
+      expect(startView(typed, member)).toMatchObject({ items: [], note: { text: expect.stringMatching(/^Only an administrator/) as string } })
+      expect(rows(startView(typed, world()))[0]).toBe('Move from Dokploy')
+      expect(startView(typed, world()).note).toBeUndefined()
+    }
+    expect(rows(startView('migrate', member))).toContain('Move from Railway')
+    expect(startView('migrate', member).note).toBeUndefined()
   })
   it('waits for the repositories only when they could answer it better', () => {
     const w = world({ repos: { pending: true }, all: { ...catalogue, repos: [] } })
@@ -204,6 +227,15 @@ describe('databases, templates and images', () => {
     expect(templateView('', world()).items.map((i) => i.heading)).toEqual(['Publishing', 'Productivity'])
     expect(templateView('blog', world()).items).toMatchObject([{ name: 'WordPress', heading: undefined }])
   })
+  it('has the workspace’s own templates first, and finds them', () => {
+    const own = { key: 'id', name: 'Shop', category: YOURS, description: 'api, worker', icon: '', saved: { description: '' } } as unknown as Stack
+    const w = world({ all: { ...catalogue, templates: [...catalogue.templates, own] } })
+    expect(templateView('', w).items[0]).toMatchObject({ name: 'Shop', heading: YOURS, about: 'api, worker' })
+    expect(rows(templateView('shop', w))[0]).toBe('Shop')
+  })
+  it('waits for all of them before it lists any', () => {
+    expect(templateView('', world({ ready: false }))).toMatchObject({ items: [], waiting: true })
+  })
   it('says why there is nothing', () => {
     expect(databaseView('oracle', world())).toMatchObject({ items: [], note: { text: 'Nothing here is called “oracle”' } })
     const unread = world({ all: { ...catalogue, databases: [], templates: [], runtimes: [] }, unread: 'Servera did not answer' })
@@ -212,6 +244,15 @@ describe('databases, templates and images', () => {
       expect(rows(v)).toEqual(['Try Again'])
     }
     expect(databaseView('', { ...unread, ready: false, unread: undefined })).toMatchObject({ waiting: true })
+  })
+  it('lists the templates that could be read beside why the others could not', () => {
+    const w = world({ unread: 'Servera did not answer' })
+    expect(templateView('', w).note).toEqual({ text: 'Servera did not answer', bad: true })
+    expect(rows(templateView('', w))).toEqual(['Try Again', 'WordPress', 'Mealie'])
+    // Enter still takes what was looked for.
+    expect(rows(templateView('blog', w))).toEqual(['WordPress', 'Try Again'])
+    void press(templateView('blog', w), 'Try Again')
+    expect(w.readAll).toHaveBeenCalled()
   })
   it('runs an image by its name', () => {
     expect(rows(imageView('ghcr.io/acme/web:2', world()))).toEqual(['Run ghcr.io/acme/web:2'])

@@ -511,43 +511,66 @@ func platformConstraint(p specs.Platform) llb.ConstraintsOpt {
 	return llb.Platform(p)
 }
 
-// fetchArchive downloads an uploaded source archive from the control plane, verifies its
-// checksum and extracts it into dir. Paths are confined to dir.
-func (b *Builder) fetchArchive(ctx context.Context, id, wantSHA, dir string) (int, error) {
+// fetchUpload downloads what the control plane keeps under id into a file in dir, which the caller
+// removes, and verifies its checksum. guarded refuses one that would fill the disk.
+func (b *Builder) fetchUpload(ctx context.Context, id, wantSHA, dir string, guarded bool) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.serverBase()+"/api/agent/uploads/"+id, nil)
 	if err != nil {
-		return 0, err
+		return "", err
 	}
 	if b.Bearer != nil {
 		req.Header.Set("Authorization", "Bearer "+b.Bearer())
 	}
 	resp, err := cmp.Or(b.Client, http.DefaultClient).Do(req)
 	if err != nil {
-		return 0, err
+		return "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("download: %s", resp.Status)
+		return "", fmt.Errorf("download: %s", resp.Status)
 	}
-	tmp, err := os.CreateTemp(b.WorkDir, "upload-*.tar.gz")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	room := &diskRoom{}
+	if guarded {
+		if room, err = newDiskRoom(func() (int64, bool) { return freeBytes(dir) }, resp.ContentLength); err != nil {
+			return "", err
+		}
+	}
+	tmp, err := os.CreateTemp(dir, "upload-*.tar.gz")
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	_, err = io.Copy(io.MultiWriter(tmp, h), room.reader(resp.Body))
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); err == nil && wantSHA != "" && got != wantSHA {
+		err = fmt.Errorf("checksum mismatch (want %s, got %s)", wantSHA, got)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+		return "", err
+	}
+	return tmp.Name(), nil
+}
+
+// fetchArchive downloads an uploaded source archive from the control plane, verifies its
+// checksum and extracts it into dir. Paths are confined to dir.
+func (b *Builder) fetchArchive(ctx context.Context, id, wantSHA, dir string) (int, error) {
+	name, err := b.fetchUpload(ctx, id, wantSHA, b.WorkDir, false)
 	if err != nil {
 		return 0, err
 	}
-	defer os.Remove(tmp.Name())
-	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(tmp, h), resp.Body); err != nil {
-		tmp.Close()
-		return 0, err
-	}
-	if got := hex.EncodeToString(h.Sum(nil)); wantSHA != "" && got != wantSHA {
-		tmp.Close()
-		return 0, fmt.Errorf("checksum mismatch (want %s, got %s)", wantSHA, got)
-	}
-	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
-		tmp.Close()
+	defer os.Remove(name)
+	tmp, err := os.Open(name)
+	if err != nil {
 		return 0, err
 	}
 	defer tmp.Close()
+
 	gz, err := gzip.NewReader(tmp)
 	if err != nil {
 		return 0, err

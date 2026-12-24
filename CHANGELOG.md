@@ -15,12 +15,151 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.52 (2026-12-24)
+
+### Security
+
+Update soon if people of several workspaces share your installation, or if they sign in through an
+identity provider.
+
+- **An address counts as somebody's only once it is proven.** Open invitations, and the sign-in and groups
+  of an identity provider, went by an account's address, though an invitation's link shows nothing about
+  whose address it is when the inviter passes it on. The link in the invitation's email proves it now, and
+  so do a code mailed there and a provider's sign-in.
+
+### Added
+
+- **Copy the data over from Dokploy.** A project moved from Dokploy has a **Copy the data** step on its map. It
+  makes one command to run on Dokploy's server, which sends the databases and the files of the volumes here
+  over HTTPS. Nothing is stopped there, what is here is backed up first, and both sides are counted. A
+  connection that breaks is tried again ([guide](docs/guides/import-from-dokploy.md#copy-the-data)).
+- **A project saved as a template.** *Save as Template…* in a project's settings saves its services,
+  settings, databases and references for everyone in the workspace; it then stands under **+ → Template**.
+  Secrets are never saved: each new project gets its own, or is asked for them. Data and custom domains
+  are left out. Also `servera templates save`, `servera add -t` and the MCP server's `save-template`
+  ([guide](docs/guides/project-templates.md)).
+
+### Fixed
+
+- Workspaces that a provider gives by its SCIM groups stay when somebody signs in and the provider sends no
+  groups along.
+- With two or more highly available databases on one server, automatic takeover (beta) could move one of them
+  for nothing after that server had been cut off or restarted. No data was lost.
+
+### Upgrade notes
+
+- Someone who joined with a link you sent them yourself does not see further invitations in the workspace
+  menu: send them each link. Before an identity provider signs them in, they sign in with their password
+  once and choose **Connect** in Settings → You.
+- A project you moved from Dokploy with v0.1.0-rc.51 has no **Copy the data** step: import it again to get one.
+- A server takes the data in only once its agent runs this version too.
+
+## v0.1.0-rc.51 (2026-12-24)
+
+### Security
+
+Update soon if you use templates, Compose files or projects moved from Railway. Reported by Mert Topuz
+(@merttopuz). Thank you!
+
+- **A service that publishes nothing stays private.** When it answered HTTP, such a service of a template,
+  a Compose file or a project moved from Railway got a public address with its first deployment, although
+  nothing had asked for one. Some of them, such as a browser or a model server, have no sign-in. It stays
+  inside its project now, and so does its copy in a new environment
+  ([guide](docs/guides/domains.md#a-generated-domain)).
+- **A port bound to its own server stays private.** A Compose file's port on `127.0.0.1` or a private address
+  got a public address when the file was imported. It stays inside the project now, and the preview says so.
+
+### Added
+
+- **A choice of MongoDB versions.** A new MongoDB runs 9.0, or 8.3, 8.0 or 7.0 if you type it
+  (`mongo({ version: "8.0" })` in config as code). Settings → Version offers the newer releases an
+  existing one can move to. The deploy backs it up first, and you can go back until you press **Finish…**
+  ([guide](docs/guides/databases.md#mongodb-versions)).
+- **A menu for each project.** A right-click on a project's card, or a finger held on it, opens the project, here
+  or in a new tab, adds it to the favorites or goes to its settings, and its owner can delete it.
+- **See what uses a server.** A server's page lists what takes its CPU, memory or disk, whichever you choose
+  above the list, each with its share of the server. Beside your services it now has every other container
+  there, Servera's own too, and for the disk also images, the build cache and what containers wrote outside
+  their volumes ([guide](docs/guides/servers.md#what-uses-a-server)).
+- **Change the email address you sign in with.** **Settings → You → Email** takes a new one for your password.
+  A code sent to the new address confirms it; without an email server only an administrator of the
+  installation can change theirs ([guide](docs/guides/account-security.md#your-email-address)).
+- **Move a project from Dokploy.** + → Move from Dokploy takes the address of your Dokploy and an API key,
+  shows what comes over and what does not, and makes the project: its environments, services, databases,
+  Compose files, variables and domains. Dokploy is only read and your apps go on running there. Databases and
+  volumes start empty: copying their data and the guided switch are not there yet. Schedules are named and do
+  not come over. Only an administrator of the
+  installation can start it ([guide](docs/guides/import-from-dokploy.md)).
+- **Several projects in one move.** Moving from Railway or Dokploy, tick the projects that come, and in each its
+  environments, services and domains. They are imported one after the other.
+- **Logs, full screen in the terminal.** `servera logs -i` opens a service's logs, or a whole project's,
+  as the dashboard's Logs page has them: `/` searches, `space` pauses, `o` leaves only errors,
+  `e` goes to the error before, and Enter shows a line with what its service wrote around it
+  ([guide](docs/guides/cli.md#full-screen)).
+
+### Changed
+
+- **MongoDB's data is checked before another image replaces it.** A deployment whose image cannot open
+  the data is refused and the database keeps running, and one that changes the release series is backed up
+  first, also when a tag such as `mongo:8` moved.
+- **A MongoDB imported from Railway keeps its release series** instead of becoming MongoDB 8.
+- **The Immich, Matomo, Navidrome and Trilium templates set the first password out of sight.** On the
+  first start it was in the arguments of the command that sets it, where other processes in the
+  container could read it, as was Matomo's database password. Nothing to do for services you have.
+  Navidrome's admin can have a name or password with quotes in it now.
+- **An empty project asks for its name.** A dialog has one filled in: press Enter to take it, or type
+  your own. ([guide](docs/guides/new-project.md))
+
+### Fixed
+
+- **Messages in the corner close by themselves again.** After a right click on one, or a touch that turned
+  into scrolling, it stayed until it was pressed. The one with **Put Back** stays 10 seconds instead of 20;
+  Recently Deleted has the same way back afterwards.
+- **A preview's MongoDB starts from its backup.** The backup brought the base environment's accounts along
+  and replaced the preview's own password: the restore failed half-way, without some indexes, and the
+  preview's apps could not sign in. The preview's database keeps its own account now, and the others
+  are not copied ([guide](docs/guides/previews.md#starting-databases-from-a-backup)). The database's
+  server has to run this version too.
+- **MongoDB's data comes over whole, and the password stays.** **Import Data…**, the copy during a move
+  from Railway, and a restore into a new MongoDB broke off before the indexes were made, with
+  "requires authentication", even when both passwords were the same. With another password, or a
+  backup from before the password was reset, the database then answered to the old one only. Its own
+  account stays as it is now, and the other accounts come along
+  ([guide](docs/guides/import-from-railway.md#mongodb)).
+- **Connection URLs stay right when a template's database gets another name.** In a project that has a
+  `postgres` or `redis` already, the template's own is called `postgres-2` or `redis-2`. That name also
+  went into other parts of the apps' URLs, such as `postgres-2://`, so Miniflux, Outline, Twenty and
+  others could not connect. Only the host changes now, for imported Compose files too. Services you
+  have already keep their variables: correct the URL there, or add the template again. For Redis the
+  password was left out too: `redis://default:${{redis-2.REDIS_PASSWORD}}@redis-2:6379`.
+- **Trilium starts on ARM servers.** Servera read how an image starts from its version for Intel and AMD
+  processors, also where the server has an ARM one, and Trilium's start with different files.
+- **Volumes of apps moved from Railway are backed up every day**, like those of any new app.
+- **A database from a Compose file keeps its CPU, memory and shared memory limits.**
+- **One stuck container no longer holds up its whole server.** While Docker did not answer for it, the server
+  reported nothing and took no new deployments.
+- **Free Up Space shows the new size of the images** right after it is done.
+- **An import that is stopped half-way does not start over.** Going back while projects are imported, or
+  entering a new token after one failed, offers only those that are not here yet and keeps what you left out.
+  Select All takes the projects your search shows, and Enter ticks the only one.
+- **A service with a very long name can be there twice.** Adding a folder or a Compose file with a name of 48
+  characters that was taken never ended.
+
+### Upgrade notes
+
+- **Look at the addresses Servera opened by itself.** The upgrade closes none, since something may use
+  them. [The list of what needs you](docs/guides/needs.md) names each one, and the service's page has
+  **Keep** and **Remove**. An address of a project you made from a folder or a repository with a Compose
+  file is not in that list: look at its services' Networking settings.
+- Volumes of apps you moved from Railway earlier have no backups: turn them on under the volume's Backups.
+- New MongoDB databases run 9.0 instead of 8. Those that exist keep their image: nothing to do.
+
 ## v0.1.0-rc.50 (2026-12-24)
 
 ### Security
 
-Update soon if people you do not fully trust are members of a project with a database. Thank you to the
-person who reported it!
+Update soon if people you do not fully trust are members of a project with a database. Reported by
+Ugur Celik (@ucsurf). Thank you!
 
 - **A read-only query can only read.** In a database's Query tab and in the MCP tools, a query
   without **Allow Writes** now runs in PostgreSQL, MySQL, MariaDB and MongoDB as a login of its

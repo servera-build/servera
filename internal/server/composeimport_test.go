@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/compose"
+	"github.com/servera-build/servera/internal/model"
 )
 
 func TestDatabaseVariables(t *testing.T) {
@@ -83,6 +84,19 @@ services:
 		return
 	}
 	t.Fatal("no web service in the plan")
+}
+
+// A managed database keeps the limits its file gives it, as an app does.
+func TestComposeDatabaseKeepsItsLimits(t *testing.T) {
+	plan, err := compose.Parse(t.Context(), []byte("services: {db: {image: \"postgres:17\", mem_limit: 512m, cpus: 0.5, shm_size: 256m}}"), nil,
+		compose.Options{Offered: offeredVersions})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ns, err := (&Server{}).composeService(uuid.New(), plan.Services[0])
+	if d := ns.Config.Deploy; err != nil || ns.Kind != "database" || d.Resources != (model.Resources{CPUs: 0.5, MemoryMB: 512}) || d.ShmSizeMB != 256 {
+		t.Errorf("%s with %+v (%v)", ns.Kind, d, err)
+	}
 }
 
 // The preview's answer, a plan or what is wrong with the file, has nothing of the server's own files.

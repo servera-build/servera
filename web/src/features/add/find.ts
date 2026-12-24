@@ -219,7 +219,9 @@ function entry<T extends object>(of: T, make: (of: T) => Entry): Entry {
   if (!e) entries.set(of, (e = make(of)))
   return e
 }
-const templateEntry = (t: Stack) => entry(t, () => ({ names: [fold(t.name), fold(t.key)], words: fold(t.category), about: fold(purpose(t.description)) }))
+/** The key of a saved template is an ID, which nobody types. */
+const namesOf = (t: Stack) => (t.saved ? [t.name] : [t.name, t.key])
+const templateEntry = (t: Stack) => entry(t, () => ({ names: namesOf(t).map(fold), words: fold(t.category), about: fold(purpose(t.description)) }))
 const databaseEntry = (t: Template) => entry(t, () => ({ names: [fold(t.name), t.key, ...(DATABASES[t.key]?.names.split(' ') ?? [])], words: DATABASES[t.key]?.words }))
 const repoEntry = (r: GitHubRepo) =>
   entry(r, () => {
@@ -347,7 +349,7 @@ export function find(text: string, all: Catalogue, home: boolean): Found[] {
 export function isCertain(text: string, first: Found | undefined): boolean {
   if (!first) return false
   const typed = fold(text)
-  if (first.is === 'template') return [first.template.name, first.template.key].some((n) => fold(n).startsWith(typed))
+  if (first.is === 'template') return namesOf(first.template).some((n) => fold(n).startsWith(typed))
   if (first.is === 'choice') return CHOICES.some((c) => c.key === first.choice && fold(c.name).startsWith(typed)) || !!readSchedule(text)
   // A word that is only thought to be an image may turn out to be a repository.
   if (first.is === 'image') return isImage(first.image) || KNOWN_IMAGES.includes(first.image)

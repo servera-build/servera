@@ -10,9 +10,11 @@ import (
 
 // autoDomain gives an app its generated domain when its first deployment in an environment goes
 // live and it answers HTTP on its port: a web app, an API or a function is reachable at once, while
-// a worker, a cron job or a service that answers nothing stays off the internet. Only the first
-// live deployment gets one, so a domain someone removed stays removed. Previews keep their own
-// domains (ADR 0041).
+// a worker, a cron job or a service that answers nothing stays off the internet. So does one that came
+// with a Compose file, a template or a move that gave it no address, whatever it answers: that is how a
+// browser or a model server without a sign-in of its own is kept inside. Only the first live deployment
+// gets one, so a domain someone removed stays removed, also in the environments made after that
+// (mayBeOpen). Previews keep their own domains (ADR 0041).
 //
 // Without a domain a deployment is live as soon as its container runs, and an app may first prepare its
 // database: it is asked for up to autoDomainWait before it counts as one that answers nothing.
@@ -28,7 +30,11 @@ func (s *Server) autoDomain(ctx context.Context, dep Deployment) {
 	if cfg.Deploy.CronSchedule != "" || cfg.Source.Type == model.SourceCode && cfg.Source.Mode == model.FunctionModeWorker {
 		return
 	}
-	var earlier, preview bool
+	var allowed, earlier, preview bool
+	if err := s.store.db.QueryRow(ctx, `SELECT auto_domain FROM service_instances WHERE service_id=$1 AND environment_id=$2`,
+		dep.ServiceID, dep.EnvironmentID).Scan(&allowed); err != nil || !allowed {
+		return
+	}
 	_ = s.store.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM deployments WHERE service_id=$1 AND environment_id=$2 AND id<>$3 AND live_at IS NOT NULL)`,
 		dep.ServiceID, dep.EnvironmentID, dep.ID).Scan(&earlier)
 	_ = s.store.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM previews WHERE environment_id=$1)`, dep.EnvironmentID).Scan(&preview)

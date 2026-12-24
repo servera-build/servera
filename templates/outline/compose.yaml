@@ -66,9 +66,10 @@ services:
     # Sets Outline up before it serves, then starts it as its image does. While Outline has no
     # workspace (the first start), it runs Outline on a port no domain reaches, which migrates the
     # database, and creates the workspace with OUTLINE_ADMIN_EMAIL as its admin through Outline's own
-    # setup call; then that call refuses everyone. Until the admin first signs in, and while nobody
-    # else has joined, each start sets the admin's email to OUTLINE_ADMIN_EMAIL, so it can be
-    # changed in the variables; afterwards change it in Outline.
+    # setup call; then that call refuses everyone. Outline cannot listen on 127.0.0.1 only, so until
+    # the setup has succeeded that port can be reached from the same environment. Until the admin
+    # first signs in, and while nobody else has joined, each start sets the admin's email to
+    # OUTLINE_ADMIN_EMAIL, so it can be changed in the variables; afterwards change it in Outline.
     command:
       - bash
       - -c

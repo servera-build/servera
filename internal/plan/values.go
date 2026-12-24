@@ -452,3 +452,10 @@ func decide(l envLine, me int, apps []App, generic string) (v Variable, kind str
 		webSide.MatchString(key) && (localURL.MatchString(value) || localHosts.MatchString(value))
 	return v, "", true
 }
+
+// Hides reports whether a variable's name says that its value is secret.
+func Hides(key string) bool { return hides(key) }
+
+// OwnSecret reports whether a variable's name says that an app makes its value up for itself: a new one
+// is as good, and nobody else has to know it.
+func OwnSecret(key string) bool { return ownSecret.MatchString(key) }

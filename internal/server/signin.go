@@ -152,9 +152,17 @@ func (s *Store) IdentityUser(ctx context.Context, providerID uuid.UUID, subject 
 	return id, mapErr(err)
 }
 
+// LinkIdentity connects an identity to the account that has the address it vouches for, which is proven by it.
 func (s *Store) LinkIdentity(ctx context.Context, providerID uuid.UUID, subject string, userID uuid.UUID, email string) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO user_identities (provider_id,subject,user_id,email) VALUES ($1,$2,$3,$4)
-		ON CONFLICT (provider_id,subject) DO NOTHING`, providerID, subject, userID, email)
+	return s.tx(ctx, func(tx pgx.Tx) error { return linkIdentity(ctx, tx, providerID, subject, userID, email) })
+}
+
+func linkIdentity(ctx context.Context, tx pgx.Tx, providerID uuid.UUID, subject string, userID uuid.UUID, email string) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO user_identities (provider_id,subject,user_id,email) VALUES ($1,$2,$3,$4)
+		ON CONFLICT (provider_id,subject) DO NOTHING`, providerID, subject, userID, email); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `UPDATE users SET email_proven=true WHERE id=$1 AND lower(email)=lower($2)`, userID, email)
 	return err
 }
 
@@ -176,7 +184,7 @@ func (s *Store) CreateSSOUser(ctx context.Context, p SignInProvider, subject, em
 		if len(invites) == 0 && p.JoinWorkspaceID == nil && len(p.mappedRoles(groups)) == 0 {
 			return errNoInvitation
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO users (id,email,name,password_hash,admin) VALUES ($1,$2,$3,'',false)`, u.ID, email, name); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO users (id,email,name,password_hash,admin,email_proven) VALUES ($1,$2,$3,'',false,true)`, u.ID, email, name); err != nil {
 			return err
 		}
 		for _, inv := range invites {
@@ -515,9 +523,14 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, p SignInProvi
 		s.ssoFail(w, r, "This account is disabled. Ask the installation's administrator.")
 		return
 	}
-	// The workspaces the provider's groups give follow them at every sign-in.
+	// The workspaces the provider's groups give follow them at every sign-in, those it keeps over SCIM too:
+	// many a provider sends them there alone.
 	if len(p.GroupMappings) > 0 {
-		if err := s.store.ApplyGroupMappings(r.Context(), p, u.ID, id.groups); err != nil {
+		groups, err := s.store.scimGroupNames(r.Context(), p.ID, u.ID)
+		if err == nil {
+			err = s.store.ApplyGroupMappings(r.Context(), p, u.ID, append(groups, id.groups...))
+		}
+		if err != nil {
 			s.log.Error("group mappings", "provider", p.Name, "err", err)
 		}
 	}
@@ -645,10 +658,25 @@ func (s *Server) ssoAccount(ctx context.Context, p SignInProvider, id ssoIdentit
 	}
 	if u, err := s.store.UserByEmail(ctx, id.email); err == nil {
 		// An account the address alone may not open: one with two-step sign-in, whose second step a
-		// provider would skip, or an administrator's. Its owner connects the provider from their
-		// account, signed in; a provider that only claims the address gets nothing.
-		if u.ID != signedIn && (u.TwoStep || u.Admin) {
-			return nil, id.email + " signs in to Servera with a password first. Then connect " + p.Name + " in Settings → You."
+		// provider would skip, an administrator's, or one that somebody else may have made for the
+		// address and would share. Its owner connects the provider from their account, signed in; a
+		// provider that only claims the address gets nothing.
+		if unproven := !u.addressProven(); u.ID != signedIn && (u.TwoStep || u.Admin || unproven) {
+			if u.TwoStep || u.Admin || !s.signInPolicy(ctx).ProvidersOnly {
+				return nil, id.email + " signs in to Servera with a password first. Then connect " + p.Name + " in Settings → You."
+			}
+			// Its password opens nothing here, so the provider's word is the only one there is: the account
+			// is the address's owner's from now on, and nobody else's.
+			if err := s.store.takeBack(ctx, u.ID, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, `UPDATE users SET password_hash='', updated_at=now() WHERE id=$1`, u.ID); err != nil {
+					return err
+				}
+				return linkIdentity(ctx, tx, p.ID, id.subject, u.ID, id.email)
+			}); err != nil {
+				return nil, "Signing in failed. Try again."
+			}
+			s.store.Audit(ctx, nil, &u.ID, "user", "auth.sso.connect", "user", &u.ID, map[string]string{"provider": p.Name, "password": "removed"})
+			return u, ""
 		}
 		if err := s.store.LinkIdentity(ctx, p.ID, id.subject, u.ID, id.email); err != nil {
 			return nil, "Signing in failed. Try again."

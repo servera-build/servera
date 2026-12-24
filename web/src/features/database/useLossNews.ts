@@ -24,7 +24,7 @@ export function useLossNews({ projectId, environment, node }: ServiceContext, al
         toast.success(l.title.startsWith('The ') ? 'It is open again in a copy' : 'The tables are open again in a copy', { action: { label: 'Open the Copy', onClick: () => void navigate({ to: '/projects/$projectId', params: { projectId }, search: { env: environment.id, service: copy } }) } })
       }
       if (was?.bringBack?.state === 'running' && l.bringBack?.state === 'done') {
-        offered.current = toast.success(backIn(l), { description: l.bringBack.detail || undefined, duration: 20_000, action: copy && onDone ? { label: 'Delete the Copy…', onClick: () => onDone(copy) } : undefined })
+        offered.current = toast.success(backIn(l), { description: l.bringBack.detail || undefined, duration: 10_000, action: copy && onDone ? { label: 'Delete the Copy…', onClick: () => onDone(copy) } : undefined })
       }
     }
     if (all) before.current = all

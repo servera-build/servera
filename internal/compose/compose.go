@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"net/netip"
 	"net/url"
 	"path"
 	"regexp"
@@ -17,6 +19,8 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/template"
 	"github.com/compose-spec/compose-go/v2/types"
+
+	"github.com/servera-build/servera/internal/netguard"
 )
 
 // MaxSize is the largest Compose file accepted, and MaxServices the most services it may have.
@@ -67,9 +71,11 @@ type Service struct {
 	// of the file's command.
 	Settings []string `json:"settings,omitempty"`
 	// Port is the port the service listens on (0: unknown, PORT is injected); Published are the
-	// container ports the file published to the host.
+	// container ports the file published to the host, and Local those it bound only to addresses that
+	// nobody outside reaches (127.0.0.1, a private network): nothing asked to open them.
 	Port      int   `json:"port,omitempty"`
 	Published []int `json:"published,omitempty"`
+	Local     []int `json:"-"`
 	// Public is how it is reached from outside by default: "domain", "tcp" or "" (private).
 	Public    string            `json:"public" enum:"domain,tcp,"`
 	Volumes   []Volume          `json:"volumes,omitempty"`
@@ -101,6 +107,11 @@ type Service struct {
 type Build struct {
 	Context    string `json:"context"`
 	Dockerfile string `json:"dockerfile,omitempty"`
+	// Args, Target and Inline are for an importer that connects the repository itself: the build
+	// arguments (nil: one without a value), the stage, and that the Dockerfile is in the Compose file.
+	Args   map[string]*string `json:"-"`
+	Target string             `json:"-"`
+	Inline bool               `json:"-"`
 }
 
 type Volume struct {
@@ -119,6 +130,8 @@ type Rewrite struct {
 type Note struct {
 	What string `json:"what"`
 	Why  string `json:"why"`
+
+	dotEnv bool // an env_file that names .env and nothing else
 }
 
 // Options say what the planner may rely on.
@@ -131,6 +144,9 @@ type Options struct {
 	Unmanaged map[string]bool
 	// Buckets says object storage is enabled: an S3 server can become a bucket (ADR 0080).
 	Buckets bool
+	// DotEnv is what the .env beside the file holds, when it is known: a service whose env_file is .env
+	// gets it, under its own environment.
+	DotEnv map[string]string
 }
 
 // Placeholder stands for a variable that has no value yet.
@@ -266,6 +282,21 @@ func (p *Plan) replace(old, new string) {
 		for j := range sv.Entrypoint {
 			sv.Entrypoint[j] = r(sv.Entrypoint[j])
 		}
+		for j := range sv.Volumes {
+			sv.Volumes[j].Path, sv.Volumes[j].Source = r(sv.Volumes[j].Path), r(sv.Volumes[j].Source)
+		}
+		for j := range sv.NotCarried {
+			sv.NotCarried[j].What, sv.NotCarried[j].Why = r(sv.NotCarried[j].What), r(sv.NotCarried[j].Why)
+		}
+		sv.HealthcheckPath, sv.User, sv.WorkingDir = r(sv.HealthcheckPath), r(sv.User), r(sv.WorkingDir)
+		if sv.Build != nil {
+			sv.Build.Context, sv.Build.Dockerfile, sv.Build.Target = r(sv.Build.Context), r(sv.Build.Dockerfile), r(sv.Build.Target)
+			for _, v := range sv.Build.Args {
+				if v != nil {
+					*v = r(*v)
+				}
+			}
+		}
 		sv.StartCommand, sv.Image = r(sv.StartCommand), r(sv.Image)
 	}
 }
@@ -317,9 +348,13 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 
 	if s.Build != nil {
 		sv.Image = ""
-		sv.Build = &Build{Context: s.Build.Context, Dockerfile: s.Build.Dockerfile}
+		sv.Build = &Build{Context: s.Build.Context, Dockerfile: s.Build.Dockerfile, Args: s.Build.Args, Target: s.Build.Target, Inline: s.Build.DockerfileInline != ""}
 		note("build: "+s.Build.Context, "the build context is not part of the file: connect the service to its repository (root directory "+
 			s.Build.Context+") after the import")
+	}
+	if i := slices.IndexFunc(left, func(n Note) bool { return n.dotEnv }); i >= 0 && opts.DotEnv != nil {
+		left = slices.Delete(slices.Clone(left), i, i+1)
+		maps.Copy(sv.Variables, opts.DotEnv)
 	}
 	for k, v := range s.Environment {
 		if v != nil {
@@ -331,13 +366,17 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 	sv.NotCarried = append(sv.NotCarried, left...)
 
 	// Ports: the first published HTTP port gets a domain; Servera gives a service one port.
-	var exposed []int
+	var exposed, local []int
 	for _, p := range s.Ports {
 		if p.Protocol == "udp" {
 			note(fmt.Sprintf("port %d/udp", p.Target), "Servera forwards TCP only")
 			continue
 		}
-		if p.Published != "" {
+		switch {
+		case p.Published == "":
+		case localAddress(p.HostIP):
+			local = append(local, int(p.Target))
+		default:
 			sv.Published = append(sv.Published, int(p.Target))
 		}
 		exposed = append(exposed, int(p.Target))
@@ -347,17 +386,20 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 			exposed = append(exposed, n)
 		}
 	}
-	for _, p := range sv.Published {
-		if !nonHTTP[p] {
-			sv.Port, sv.Public = p, "domain"
-			break
+	for _, p := range local {
+		if !slices.Contains(sv.Published, p) && !slices.Contains(sv.Local, p) {
+			sv.Local = append(sv.Local, p)
 		}
 	}
-	if sv.Port == 0 && len(sv.Published) > 0 {
-		sv.Port, sv.Public = sv.Published[0], "tcp"
-	}
-	if sv.Port == 0 && len(exposed) > 0 {
-		sv.Port = exposed[0]
+	switch sv.Port = mainPort(sv.Published); {
+	case sv.Port == 0:
+		if sv.Port = mainPort(sv.Local); sv.Port == 0 && len(exposed) > 0 {
+			sv.Port = exposed[0]
+		}
+	case nonHTTP[sv.Port]:
+		sv.Public = "tcp"
+	default:
+		sv.Public = "domain"
 	}
 	for _, p := range sv.Published {
 		if p != sv.Port {
@@ -376,9 +418,9 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 				note("the Docker socket", "a service on Servera does not control Docker on its server")
 			case src == "/etc/localtime" || src == "/etc/timezone":
 				note(src, "a service has its own clock: set TZ to give it a time zone")
-			case ofTheHost(src):
+			case OfTheHost(src):
 				note("host directory "+src, "a host's directories are not given to services")
-			case looksLikeFile(src) || looksLikeFile(v.Target):
+			case LooksLikeFile(src) || LooksLikeFile(v.Target):
 				note("file "+src, "files are not part of the import: put "+path.Base(v.Target)+" in the image, or its contents in a variable")
 			case strings.HasPrefix(src, "/"):
 				note("host directory "+src, "a host's directories are not given to services; "+v.Target+" gets a volume instead")
@@ -465,7 +507,35 @@ func planService(name string, s types.ServiceConfig, left []Note, opts Options) 
 	if sv.Managed && sv.Public == "tcp" {
 		sv.Public = "" // a published database port is a convenience for a laptop; offered, not opened
 	}
+	if !sv.Managed {
+		for _, p := range sv.Local {
+			note(LocalPort(p), "only its own server or private network reached it: it stays private, and a domain or a TCP proxy opens it")
+		}
+	}
 	return sv
+}
+
+// LocalPort names a port of Service.Local in what does not come over.
+func LocalPort(port int) string { return fmt.Sprintf("local port %d", port) }
+
+// mainPort is the one of several ports a service gets: the first that can be HTTP, else the first.
+func mainPort(ports []int) int {
+	if i := slices.IndexFunc(ports, func(p int) bool { return !nonHTTP[p] }); i >= 0 {
+		return ports[i]
+	}
+	if len(ports) > 0 {
+		return ports[0]
+	}
+	return 0
+}
+
+// localAddress says whether a port bound to this address of the server is out of reach from the internet.
+func localAddress(host string) bool {
+	if host == "" {
+		return false
+	}
+	ip, err := netip.ParseAddr(host)
+	return err != nil || !ip.Unmap().IsUnspecified() && netguard.Blocked(ip)
 }
 
 // unsupported notes the settings Servera does not carry over.
@@ -511,9 +581,9 @@ func unsupported(sv *Service, s types.ServiceConfig, note func(what, why string)
 // userRe is what Servera takes as a user (model.userRe): a name or UID, with an optional :group.
 var userRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,31})?$`)
 
-// ofTheHost says whether a path on the server is of its running system: an empty volume in its
+// OfTheHost says whether a path on the server is of its running system: an empty volume in its
 // place would only hide what a service has there itself.
-func ofTheHost(p string) bool {
+func OfTheHost(p string) bool {
 	p = path.Clean(p)
 	for _, d := range []string{"/proc", "/sys", "/dev", "/run", "/var/run"} {
 		if p == d || strings.HasPrefix(p, d+"/") {
@@ -527,8 +597,8 @@ func ofTheHost(p string) bool {
 var hostFiles = map[string]bool{"/etc/passwd": true, "/etc/group": true, "/etc/shadow": true, "/etc/hosts": true,
 	"/etc/hostname": true, "/etc/machine-id": true, "/etc/os-release": true}
 
-// looksLikeFile says whether a bind mount's path names a file, not a directory.
-func looksLikeFile(p string) bool {
+// LooksLikeFile says whether a bind mount's path names a file, not a directory.
+func LooksLikeFile(p string) bool {
 	base := path.Base(strings.TrimSuffix(p, "/"))
 	if strings.HasPrefix(base, ".") && !strings.Contains(base[1:], ".") {
 		return base == ".env" || base == ".htpasswd"
@@ -963,6 +1033,9 @@ func hostRe(name string) *regexp.Regexp {
 // hostKey names a variable that holds a host by itself (DB_HOST=db).
 var hostKey = regexp.MustCompile(`(?i)(host|addr|server|endpoint|broker|upstream|_url$|_uri$|dsn)`)
 
+// HoldsHost says whether a variable's name is that of one that holds a host by itself.
+func HoldsHost(key string) bool { return hostKey.MatchString(key) }
+
 // namesHost says whether a variable k=v reaches the service called name: in a URL, as host:port,
 // or as the whole value of a variable that holds a host. A database named like a service (wordpress)
 // is not a connection.
@@ -975,6 +1048,86 @@ func namesHost(k, v, name string) bool {
 	}
 	return strings.Contains(v, "://") || regexp.MustCompile(`(^|[^A-Za-z0-9_.-])`+regexp.QuoteMeta(name)+`:\d`).MatchString(v) ||
 		hostKey.MatchString(k) && strings.HasPrefix(v, name)
+}
+
+// What follows a name that is not a host: the rest of a URL's scheme (redis://, mysql+pymysql://,
+// jdbc:mysql:loadbalance://), or that of a key (api=http://api:8000, "api": in JSON, or PHP's
+// mysql:host=mysql).
+var schemeRest, keyRest = regexp.MustCompile(`^(\+[A-Za-z0-9.+-]+)?(:[A-Za-z][A-Za-z0-9.+-]*)*://`), regexp.MustCompile(`^(=|"\s*:|:[A-Za-z_]+=)`)
+
+// What follows a name that is one: its port, or parameters right after it (db:1433;user=sa for SQL
+// Server, redis:6379,password=x in .NET).
+var portRest, paramsRest = regexp.MustCompile(`^:\d`), regexp.MustCompile(`^(:\d+)?[;,][A-Za-z ]+=`)
+
+const (
+	blanks   = " \t\r\n\"'"   // end a URL
+	loginEnd = "/?#" + blanks // end the part of a URL that holds the login and the host
+)
+
+// renameHost puts slug where re finds a service's name as a host in v. The name can also be the URL's
+// scheme (redis://redis:6379), its user or password, its path (the database) or a parameter that
+// holds no host (?user=postgres): those stay. It reads v once, as an imported file can hold a long one.
+func renameHost(re *regexp.Regexp, v, slug string) string {
+	var out strings.Builder
+	// Of the part of v read so far: does it have parameters, and since the last scheme, is the login
+	// over, and was there a comma?
+	var params, scheme, over, comma bool
+	read, last := 0, 0
+	next := map[string]int{} // where one of these characters comes next
+	find := func(chars string, from int) int {
+		if at, ok := next[chars]; !ok || at < from {
+			next[chars] = len(v)
+			if i := strings.IndexAny(v[from:], chars); i >= 0 {
+				next[chars] = from + i
+			}
+		}
+		return next[chars]
+	}
+	for from := 0; ; {
+		m := re.FindStringSubmatchIndex(v[from:])
+		if m == nil {
+			return out.String() + v[last:]
+		}
+		start, end := from+m[3], from+m[4]
+		from = end // what ends this name may begin the next one: postgres@postgres
+		for ; read < start; read++ {
+			switch c := v[read]; {
+			case strings.HasPrefix(v[read:], "://"):
+				scheme, over, comma = true, false, false
+				read += len("://") - 1
+			case c == ',':
+				comma = true
+			case c == '@' || strings.IndexByte(loginEnd, c) >= 0:
+				over = true
+				params = params || c == '?'
+			case c == ';':
+				params = true
+			}
+		}
+		rest := v[end:min(end+100, len(v))]
+		isKey := keyRest.MatchString(rest) || schemeRest.MatchString(rest)
+		path := strings.HasSuffix(v[:start], "/") && (!strings.HasSuffix(v[:start], "//") || strings.HasSuffix(v[:start], "///"))
+		// user:password@host, after a scheme or alone (mysql:pw@tcp(…)). A list has an @ too:
+		// 1@a:9093,2@b:9093. After a scheme, a comma is taken for a part of the password.
+		at := find("@", end)
+		login := !over && at < find(loginEnd, end) && !paramsRest.MatchString(rest) && (scheme || !comma && find(",", end) > at)
+		if isKey || path || login || params && otherParam(v[:start]) && !portRest.MatchString(rest) {
+			continue
+		}
+		out.WriteString(v[last:start] + slug)
+		last = end
+	}
+}
+
+// otherParam says whether before ends with a URL parameter whose value is no host: ?user=, or
+// ;user= in SQL Server's.
+func otherParam(before string) bool {
+	before, ok := strings.CutSuffix(before, "=")
+	if !ok {
+		return false
+	}
+	i := strings.LastIndexAny(before, "?&;="+blanks)
+	return i >= 0 && strings.IndexByte("?&;", before[i]) >= 0 && !hostKey.MatchString(before[i+1:])
 }
 
 // renameHosts follows a service whose slug is not its Compose name (my_app is my-app on Servera)
@@ -994,7 +1147,7 @@ func renameHosts(plan *Plan) {
 				if !namesHost(k, v, target.Name) {
 					continue
 				}
-				nv := re.ReplaceAllString(v, "${1}"+target.Slug+"${2}")
+				nv := renameHost(re, v, target.Slug)
 				if nv != v {
 					sv.Variables[k] = nv
 					sv.Rewrites = append(sv.Rewrites, Rewrite{Variable: k, From: v, To: nv, Why: target.Name + " is named " + target.Slug + " on Servera"})

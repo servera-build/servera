@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -185,9 +186,11 @@ type rwService struct {
 
 // ---- plan ----------------------------------------------------------------------------------
 
-// ImportPlan is what the importer will create, without secret values: one entry per Railway
-// environment, the main one (production, else the first) first.
+// ImportPlan is what the importer will create, without secret values: one entry per environment, the
+// main one (production, else the first) first. A reader makes it from what its platform's API answers;
+// everything after that is the same wherever the project comes from.
 type ImportPlan struct {
+	Source       string           `json:"source" enum:"railway,dokploy"`
 	ProjectName  string           `json:"projectName"`
 	Environments []*ImportEnvPlan `json:"environments" nullable:"false"`
 	Checklist    []string         `json:"checklist" nullable:"false"`
@@ -212,17 +215,20 @@ type ImportDomain struct {
 // ImportEnvPlan is one Railway environment. Railway lets a service live in some environments
 // only, and each environment configures it separately (its own branch, variables, domains).
 type ImportEnvPlan struct {
-	RailwayID       string              `json:"railwayId"`
+	SourceID        string              `json:"sourceId" description:"Its ID where it comes from."`
+	RailwayID       string              `json:"railwayId,omitempty" description:"The same as sourceId, for a project from Railway."`
 	Name            string              `json:"name"`
 	Services        []ImportServicePlan `json:"services" nullable:"false"`
 	SharedVariables []string            `json:"sharedVariables" nullable:"false"`
 	Checklist       []string            `json:"checklist" nullable:"false"`
+	Notes           []string            `json:"notes,omitempty" description:"What of the environment does not come over, where no service in the plan can say it."`
 
 	shared map[string]string
 }
 
 type ImportServicePlan struct {
-	RailwayID     string              `json:"railwayId"`
+	SourceID      string              `json:"sourceId" description:"Its ID where it comes from."`
+	RailwayID     string              `json:"railwayId,omitempty" description:"The same as sourceId, for a project from Railway."`
 	Name          string              `json:"name"`
 	Kind          string              `json:"kind"` // app | database
 	Template      string              `json:"template,omitempty"`
@@ -233,18 +239,24 @@ type ImportServicePlan struct {
 	GenerateURL   bool                `json:"generateDomain"`
 	DomainPort    int                 `json:"domainPort,omitempty"`
 	VolumeMount   string              `json:"volumeMount,omitempty"`
+	MoreVolumes   []string            `json:"moreVolumes,omitempty" description:"Mount paths of further volumes."`
 	TCPProxyPorts []int               `json:"tcpProxyPorts,omitempty"` // application ports
 	DataCopy      bool                `json:"dataCopy" description:"Whether copyData brings this service's data along."`
-	Uses          []string            `json:"uses,omitempty" description:"Railway IDs of the services this one's variables lead to."`
+	Uses          []string            `json:"uses,omitempty" description:"Source IDs of the services this one's variables lead to."`
 	Warnings      []string            `json:"warnings" nullable:"false"`
 	Repointed     []string            `json:"repointed,omitempty" description:"Variables that named a *.up.railway.app address and name the service here now; only after the import."`
 
 	vars map[string]string
 	// functionFiles are a Railway function's code (ADR 0067), stored when the import is applied.
 	functionFiles []codebundle.File
-	// railwayHosts are the service's Railway-generated domains (*.up.railway.app): they disappear
-	// with Railway, so variables that name them are pointed at the Servera domain on import.
-	railwayHosts []string
+	// oldHosts are the domains the service was given where it comes from (*.up.railway.app): they
+	// disappear with it, so variables that name them are pointed at the Servera domain on import.
+	oldHosts []string
+	// shown is the service as the preview shows it, where a variable's value is part of its settings
+	// (a Compose file's command: --password ${PASSWORD}): with the variable's name in its place.
+	shown *ImportServicePlan
+	// container is what the source calls what it runs, where its data is copied from there (MigrationService).
+	container string
 }
 
 type railwayProject struct {
@@ -313,7 +325,7 @@ func (s *Server) buildImportPlan(ctx context.Context, token, projectID string, e
 	for _, e := range pr.Project.Services.Edges {
 		names[e.Node.ID] = e.Node.Name
 	}
-	plan := &ImportPlan{ProjectName: pr.Project.Name, Environments: []*ImportEnvPlan{}}
+	plan := &ImportPlan{Source: sourceRailway, ProjectName: pr.Project.Name, Environments: []*ImportEnvPlan{}}
 	for _, e := range envs {
 		ep, err := planEnvironment(ctx, c, names, e.id, e.name)
 		if err != nil {
@@ -333,9 +345,17 @@ func (p *ImportPlan) writeChecklists() {
 		for _, sp := range ep.Services {
 			repos = repos || sp.Config.Source.Type == model.SourceRepo
 			if sp.Kind == "database" {
-				ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the data of %q (or let the importer do it); the switch copies it once more.", sp.Name))
+				how := "(or let the importer do it); the switch copies it once more."
+				if p.Source == sourceDokploy {
+					how = "with the command on the project's map: it starts empty here."
+				}
+				ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the data of %q %s", sp.Name, how))
 			} else if sp.VolumeMount != "" {
-				ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the volume contents of %q (%s).", sp.Name, sp.VolumeMount))
+				how := ""
+				if p.Source == sourceDokploy {
+					how = " with the command on the project's map"
+				}
+				ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the volume contents of %q (%s)%s.", sp.Name, strings.Join(append([]string{sp.VolumeMount}, sp.MoreVolumes...), ", "), how))
 			}
 		}
 	}
@@ -366,15 +386,15 @@ func (s *Server) refuseDomains(p *ImportPlan, admin bool) {
 	}
 }
 
-// leaveOut takes services (by Railway ID, in every environment) and custom domains (by hostname)
-// out of the plan: they stay on Railway as they are.
+// leaveOut takes services (by source ID, in every environment) and custom domains (by hostname)
+// out of the plan: they stay where they are.
 func (p *ImportPlan) leaveOut(services, domains []string) error {
 	if len(services) == 0 && len(domains) == 0 {
 		return nil
 	}
 	left := 0
 	for _, ep := range p.Environments {
-		ep.Services = slices.DeleteFunc(ep.Services, func(sp ImportServicePlan) bool { return slices.Contains(services, sp.RailwayID) })
+		ep.Services = slices.DeleteFunc(ep.Services, func(sp ImportServicePlan) bool { return slices.Contains(services, sp.SourceID) })
 		for i := range ep.Services {
 			sp := &ep.Services[i]
 			sp.CustomDomains = slices.DeleteFunc(sp.CustomDomains, func(h string) bool {
@@ -401,7 +421,7 @@ func planEnvironment(ctx context.Context, c *railwayClient, names map[string]str
 		map[string]any{"id": envID}, &ec); err != nil {
 		return nil, err
 	}
-	ep := &ImportEnvPlan{RailwayID: envID, Name: envName, Services: []ImportServicePlan{}, SharedVariables: []string{},
+	ep := &ImportEnvPlan{SourceID: envID, RailwayID: envID, Name: envName, Services: []ImportServicePlan{}, SharedVariables: []string{},
 		shared: map[string]string{}}
 	for k, v := range ec.Environment.Config.SharedVariables {
 		ep.shared[k] = v.Value
@@ -416,7 +436,7 @@ func planEnvironment(ctx context.Context, c *railwayClient, names map[string]str
 	sort.Slice(ids, func(i, j int) bool { return names[ids[i]] < names[ids[j]] })
 	for _, id := range ids {
 		sp := mapRailwayService(names[id], ec.Environment.Config.Services[id])
-		sp.RailwayID = id
+		sp.SourceID, sp.RailwayID = id, id
 		ep.Services = append(ep.Services, sp)
 	}
 	ep.connect()
@@ -441,7 +461,7 @@ func (ep *ImportEnvPlan) connect() {
 	}
 	for _, c := range serviceConnections(svcs, vars) {
 		from, to := &ep.Services[at[c.From]], ep.Services[at[c.To]]
-		from.Uses = append(from.Uses, to.RailwayID)
+		from.Uses = append(from.Uses, to.SourceID)
 	}
 	for i := range ep.Services {
 		sort.Strings(ep.Services[i].Uses)
@@ -512,7 +532,7 @@ func mapRailwayService(name string, rs rwService) ImportServicePlan {
 				_, v, _ := strings.Cut(tpl.Image, ":")
 				sp.Becomes = tpl.Name + " " + strings.TrimSuffix(v, "-alpine")
 			}
-			if t == "mysql" || t == "mariadb" {
+			if t == "mysql" || t == "mariadb" || t == "mongo" {
 				// The same series as on Railway: a newer one can drop what apps use (MySQL 9
 				// removed MD5() and SHA1()); upgrading later is one checked step.
 				v := importSeries(tpl, rs.Source.Image)
@@ -613,7 +633,7 @@ func mapRailwayService(name string, rs rwService) ImportServicePlan {
 	sort.Strings(sp.CustomDomains)
 	for host, dm := range rs.Networking.ServiceDomains {
 		sp.GenerateURL = true
-		sp.railwayHosts = append(sp.railwayHosts, strings.ToLower(host))
+		sp.oldHosts = append(sp.oldHosts, strings.ToLower(host))
 		if dm.Port > 0 && sp.DomainPort == 0 {
 			sp.DomainPort = dm.Port
 		}
@@ -671,7 +691,7 @@ type ImportResult struct {
 	// background; progress is in each one's deployment log.
 	CopyingData []string `json:"copyingData"`
 
-	services map[string]Service // by Railway service ID
+	services map[string]Service // by source ID
 }
 
 // deployImported queues a deployment of every service present in an environment: databases
@@ -709,15 +729,17 @@ func (s *Server) applyImport(ctx context.Context, workspaceID uuid.UUID, plan *I
 	for _, ep := range plan.Environments {
 		names = append(names, ep.Name)
 	}
-	p, main, err := s.store.CreateProject(ctx, workspaceID, plan.ProjectName, "Imported from Railway ("+strings.Join(names, ", ")+")")
+	p, main, err := s.store.CreateProject(ctx, workspaceID, plan.ProjectName, "Imported from "+sourceNames[plan.Source]+" ("+strings.Join(names, ", ")+")")
 	if err != nil {
 		return nil, err
 	}
-	// Its apps keep the RAILWAY_* variables and .railway.internal names they use (ADR 0068).
-	if err := s.store.SetProjectRailwayCompat(ctx, p.ID, true); err != nil {
-		return nil, err
+	if plan.Source == sourceRailway {
+		// Its apps keep the RAILWAY_* variables and .railway.internal names they use (ADR 0068).
+		if err := s.store.SetProjectRailwayCompat(ctx, p.ID, true); err != nil {
+			return nil, err
+		}
+		p.RailwayCompat = true
 	}
-	p.RailwayCompat = true
 	if plan.Environments[0].Name != main.Name {
 		if main, err = s.store.RenameEnvironment(ctx, main.ID, plan.Environments[0].Name, true); err != nil {
 			return nil, err
@@ -732,7 +754,7 @@ func (s *Server) applyImport(ctx context.Context, workspaceID uuid.UUID, plan *I
 		envs = append(envs, e)
 	}
 
-	// One Servera service per Railway service, wherever it appears; created in every
+	// One Servera service per service of the source, wherever it appears; created in every
 	// environment, then configured per environment and removed from those it is not in.
 	type entry struct {
 		sv   Service
@@ -742,16 +764,16 @@ func (s *Server) applyImport(ctx context.Context, workspaceID uuid.UUID, plan *I
 	var order []string
 	for _, ep := range plan.Environments {
 		for _, sp := range ep.Services {
-			if _, ok := services[sp.RailwayID]; !ok {
-				services[sp.RailwayID] = &entry{plan: sp}
-				order = append(order, sp.RailwayID)
+			if _, ok := services[sp.SourceID]; !ok {
+				services[sp.SourceID] = &entry{plan: sp}
+				order = append(order, sp.SourceID)
 			}
 		}
 	}
 	layout := importLayout(plan)
 	for _, id := range order {
 		sp := services[id].plan
-		if sp.Template == "postgres" {
+		if sp.Template == "postgres" && sp.Config.Source.Image == "" {
 			sp.Config.Source.Image = s.postgresImage(pgLatest)
 		}
 		if sp.Config.Source.Type == model.SourceCode {
@@ -760,12 +782,12 @@ func (s *Server) applyImport(ctx context.Context, workspaceID uuid.UUID, plan *I
 			}
 		}
 		ns := NewService{ProjectID: p.ID, Name: sp.Name, Kind: sp.Kind, Template: sp.Template, Config: sp.Config,
-			CanvasX: layout[id][0], CanvasY: layout[id][1]}
+			CanvasX: layout[id][0], CanvasY: layout[id][1], Private: true} // importInstance gives the addresses it had
 		if sp.Kind == "database" {
 			t, _ := templateByKey(sp.Template)
 			ns.Icon, ns.VolumeMount = t.Icon, t.MountPath
 		} else if sp.VolumeMount != "" {
-			ns.VolumeMount = sp.VolumeMount
+			ns.VolumeMount, ns.MoreVolumes = sp.VolumeMount, sp.MoreVolumes
 		}
 		sv, err := s.store.CreateService(ctx, ns)
 		if err != nil {
@@ -785,8 +807,8 @@ func (s *Server) applyImport(ctx context.Context, workspaceID uuid.UUID, plan *I
 		present := map[string]bool{}
 		for i := range ep.Services {
 			sp := &ep.Services[i]
-			present[sp.RailwayID] = true
-			sv := services[sp.RailwayID].sv
+			present[sp.SourceID] = true
+			sv := services[sp.SourceID].sv
 			if err := s.importInstance(ctx, p, env, ei == 0, sv, sp); err != nil {
 				return nil, err
 			}
@@ -821,11 +843,11 @@ func importLayout(plan *ImportPlan) map[string][2]float64 {
 	var vars []Variable
 	for _, ep := range plan.Environments {
 		for _, sp := range ep.Services {
-			id, ok := ids[sp.RailwayID]
+			id, ok := ids[sp.SourceID]
 			if !ok {
 				id = uuid.New()
-				ids[sp.RailwayID] = id
-				nodes = append(nodes, layoutNode{ID: sp.RailwayID, Name: sp.Name, Database: sp.Kind == "database"})
+				ids[sp.SourceID] = id
+				nodes = append(nodes, layoutNode{ID: sp.SourceID, Name: sp.Name, Database: sp.Kind == "database"})
 				svcs = append(svcs, Service{ID: id, Name: sp.Name, Slug: model.Slugify(sp.Name)})
 			}
 			for k, v := range sp.vars {
@@ -853,6 +875,9 @@ func (s *Server) importInstance(ctx context.Context, p Project, env Environment,
 	}
 	if cfg.Networking.Port == 0 && sp.DomainPort > 0 {
 		cfg.Networking.Port = sp.DomainPort
+	}
+	if sp.VolumeMount != "" {
+		cfg = withVolumeBackups(cfg, sv.Kind) // as CreateService did: the plan's settings replace those
 	}
 	if err := s.store.UpdateInstanceConfig(ctx, sv.ID, env.ID, cfg); err != nil {
 		return err
@@ -960,20 +985,20 @@ func (s *Server) hostSlug(ctx context.Context, p Project) string {
 	return name
 }
 
-// pointAtServera rewrites variables that name a Railway-generated domain of a service in the same
-// environment (VITE_API_URL=https://api-production-1a2b.up.railway.app, a CORS list) to that
-// service's Servera domain. Those addresses stop working when the Railway project is removed, and
-// until then they send the Servera copy's traffic to Railway. Custom domains are left alone: they
+// pointAtServera rewrites variables that name a domain a service in the same environment was given where
+// it comes from (VITE_API_URL=https://api-production-1a2b.up.railway.app, a CORS list) to that
+// service's Servera domain. Those addresses stop working when the project there is removed, and until
+// then they send the Servera copy's traffic to the old one. Custom domains are left alone: they
 // move with DNS. When the dashboard is served over plain HTTP (local development), so are the
 // generated domains, and the scheme follows.
-func (s *Server) pointAtServera(p Project, env Environment, main bool, ep *ImportEnvPlan, service func(railwayID string) Service) {
+func (s *Server) pointAtServera(p Project, env Environment, main bool, ep *ImportEnvPlan, service func(sourceID string) Service) {
 	hosts := map[string]string{}
 	for _, sp := range ep.Services {
 		if !sp.GenerateURL {
 			continue
 		}
-		to := s.importedHost(p, env, main, service(sp.RailwayID))
-		for _, h := range sp.railwayHosts {
+		to := s.importedHost(p, env, main, service(sp.SourceID))
+		for _, h := range sp.oldHosts {
 			hosts[h] = to
 		}
 	}
@@ -1133,23 +1158,13 @@ func (s *Server) importRailway(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "token and projectId are required")
 		return
 	}
-	uid := principal(r.Context()).UserID
 	if principal(r.Context()).Scope.restricted() {
 		writeError(w, http.StatusForbidden, "a restricted token cannot import projects")
 		return
 	}
-	// Into the workspace asked for (the dashboard's current one), else the user's first.
-	wsID := in.WorkspaceID
-	if wsID == uuid.Nil {
-		wss, err := s.store.UserWorkspaces(r.Context(), uid)
-		if err != nil || len(wss) == 0 {
-			s.fail(w, errForbidden)
-			return
-		}
-		wsID = wss[0].ID
-	}
-	if role, err := s.store.WorkspaceRole(r.Context(), uid, wsID); err != nil || !can(role, routeAccess(r)) {
-		s.fail(w, errForbidden)
+	wsID, err := s.importWorkspace(r, routeAccess(r), in.WorkspaceID)
+	if err != nil {
+		s.fail(w, err)
 		return
 	}
 	plan, err := s.buildImportPlan(r.Context(), in.Token, in.ProjectID, in.environments())
@@ -1161,22 +1176,11 @@ func (s *Server) importRailway(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	res, err := s.applyImport(r.Context(), wsID, plan)
+	m := &Migration{Source: sourceRailway, SourceProjectID: in.ProjectID}
+	res, err := s.importPlanned(r, wsID, plan, m, in.Token, in.importOptions)
 	if err != nil {
 		s.fail(w, err)
 		return
-	}
-	s.audit(r, &res.Project.ID, "project.import.railway", "project", &res.Project.ID, map[string]string{"railwayProject": in.ProjectID})
-	if in.Deploy == nil || *in.Deploy || in.CopyData {
-		for _, env := range res.Environments {
-			res.Deployed = append(res.Deployed, s.deployImported(r.Context(), res.Project.ID, env, uid, len(res.Environments) > 1)...)
-		}
-	}
-	// The move is kept with the project, with the token sealed, for copying again and the switch
-	// (ADR 0025); finishing the move drops the token.
-	m := newMigration(in.ProjectID, plan, res, uid)
-	if err := s.store.CreateMigration(r.Context(), m, in.Token); err != nil {
-		s.log.Warn("import: record the move", "project", res.Project.ID, "err", err)
 	}
 	if in.CopyData {
 		res.CopyingData = s.startImportDataCopy(in.Token, m)
@@ -1184,33 +1188,82 @@ func (s *Server) importRailway(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, res)
 }
 
-// newMigration records which Railway environment and service each imported one came from.
-func newMigration(railwayProjectID string, plan *ImportPlan, res *ImportResult, uid uuid.UUID) *Migration {
-	m := &Migration{ProjectID: res.Project.ID, RailwayProjectID: railwayProjectID, RailwayProjectName: plan.ProjectName,
-		Environments: []MigrationEnv{}, createdBy: &uid}
+// importWorkspace is where an import makes its project: the workspace asked for (the dashboard's
+// current one), else the user's first. It takes the given role in it.
+func (s *Server) importWorkspace(r *http.Request, access string, asked uuid.UUID) (uuid.UUID, error) {
+	uid := principal(r.Context()).UserID
+	if asked == uuid.Nil {
+		wss, err := s.store.UserWorkspaces(r.Context(), uid)
+		if err != nil || len(wss) == 0 {
+			return uuid.Nil, errForbidden
+		}
+		asked = wss[0].ID
+	}
+	if role, err := s.store.WorkspaceRole(r.Context(), uid, asked); err != nil || !can(role, access) {
+		return uuid.Nil, errForbidden
+	}
+	return asked, nil
+}
+
+// importPlanned makes what a plan says, deploys it unless told not to, and keeps the move with the
+// project: m says where it comes from, and token is what reads it there, sealed for the later steps
+// (ADR 0025). Finishing the move drops it.
+func (s *Server) importPlanned(r *http.Request, wsID uuid.UUID, plan *ImportPlan, m *Migration, token string, in importOptions) (*ImportResult, error) {
+	uid := principal(r.Context()).UserID
+	res, err := s.applyImport(r.Context(), wsID, plan)
+	if err != nil {
+		return nil, err
+	}
+	s.audit(r, &res.Project.ID, "project.import."+m.Source, "project", &res.Project.ID, map[string]string{m.Source + "Project": m.SourceProjectID})
+	if in.Deploy == nil || *in.Deploy || in.CopyData {
+		for _, env := range res.Environments {
+			res.Deployed = append(res.Deployed, s.deployImported(r.Context(), res.Project.ID, env, uid, len(res.Environments) > 1)...)
+		}
+	}
+	m.record(plan, res, uid)
+	if err := s.store.CreateMigration(r.Context(), m, token); err != nil {
+		s.log.Warn("import: record the move", "project", res.Project.ID, "err", err)
+	}
+	return res, nil
+}
+
+// record notes which environment and service of the source each imported one came from.
+func (m *Migration) record(plan *ImportPlan, res *ImportResult, uid uuid.UUID) {
+	m.ProjectID, m.SourceProjectName, m.createdBy = res.Project.ID, plan.ProjectName, &uid
+	m.Environments = []MigrationEnv{}
 	for ei, ep := range plan.Environments {
 		if ei >= len(res.Environments) {
 			break
 		}
-		me := MigrationEnv{RailwayID: ep.RailwayID, Name: ep.Name, EnvironmentID: res.Environments[ei].ID,
+		me := MigrationEnv{SourceID: ep.SourceID, RailwayID: ep.RailwayID, Name: ep.Name, EnvironmentID: res.Environments[ei].ID,
 			Services: []MigrationService{}, Copies: []MigrationCopy{}}
 		for _, sp := range ep.Services {
-			sv, ok := res.services[sp.RailwayID]
+			sv, ok := res.services[sp.SourceID]
 			if !ok {
 				continue
 			}
-			ms := MigrationService{RailwayID: sp.RailwayID, ServiceID: sv.ID, Name: sv.Name, Kind: sp.Kind}
+			ms := MigrationService{SourceID: sp.SourceID, RailwayID: sp.RailwayID, ServiceID: sv.ID, Name: sv.Name, Kind: sp.Kind}
 			if sp.DataCopy {
 				ms.Engine = engineOf(sp.Template)
+			}
+			if ms.Container = sp.container; ms.Container != "" {
+				if sp.Kind == "database" {
+					ms.Engine = engineOf(sp.Template)
+				} else if sp.VolumeMount != "" {
+					for _, at := range append([]string{sp.VolumeMount}, sp.MoreVolumes...) {
+						ms.Volumes = append(ms.Volumes, path.Clean(at))
+					}
+				}
 			}
 			me.Services = append(me.Services, ms)
 		}
 		m.Environments = append(m.Environments, me)
 	}
-	return m
 }
 
-// importSeries is the offered version of a MySQL or MariaDB template nearest to an image's tag:
+var pgTag = regexp.MustCompile(`(?:^|-)pg(\d+)`)
+
+// importSeries is the offered version of a database template nearest to an image's tag:
 // the newest of the same major (mysql:8 is 8.4, mariadb:10.6 is 10.11), else the oldest offered
 // for an older major and the newest for a newer one or a tag without a version.
 func importSeries(t Template, image string) string {
@@ -1219,8 +1272,17 @@ func importSeries(t Template, image string) string {
 	if i := strings.LastIndex(image, ":"); i >= 0 && !strings.Contains(image[i:], "/") {
 		tag = image[i+1:]
 	}
+	if t.Key == "postgres" {
+		// An extension's image says its own version first, if any: pgvector:0.8.0-pg17, timescaledb-ha:pg16.
+		if m := pgTag.FindStringSubmatch(tag); m != nil {
+			tag = m[1]
+		}
+	}
 	major := func(v string) int {
-		n, err := strconv.Atoi(strings.SplitN(v, ".", 2)[0])
+		if i := strings.IndexFunc(v, func(r rune) bool { return r < '0' || r > '9' }); i >= 0 {
+			v = v[:i] // 7 of 7-jammy
+		}
+		n, err := strconv.Atoi(v)
 		if err != nil {
 			return -1
 		}

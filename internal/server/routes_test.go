@@ -124,7 +124,7 @@ func TestDeclaredHandlersTakeTheirRole(t *testing.T) {
 		"obsContext": true, "logScope": true,
 		"actorRole": true, "workspaceFromURL": true,
 		"githubWorkspace": true, "cloudflareDomain": true, "monitorFromURL": true, "webhookFromURL": true,
-		"projectEnv":    true,
+		"projectEnv": true, "projectTemplateFromURL": true, "importWorkspace": true,
 		"domainFromURL": true, "backupFromURL": true, "planTarget": true,
 	}
 	bodies := map[string]*ast.BlockStmt{}

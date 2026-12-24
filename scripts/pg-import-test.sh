@@ -15,9 +15,16 @@ cd "$(dirname "$0")/.."
 
 IMAGE=${PG_IMAGE:-postgres:18-alpine}
 NET=servera-pgimport-test
-SCRIPT=$(python3 -c "
-import re; s=open('internal/agent/ops.go').read()
-print(re.search(r'const postgresImportScript = \x60(.*?)\x60', s, re.S).group(1))")
+# The script is put together from constants of internal/dbengine.
+SCRIPT=$(python3 - <<'PY'
+import re
+parts = open('internal/dbengine/send.go').read()
+const = lambda name: re.search(name + r' = `(.*?)`', parts, re.S).group(1)
+s = open('internal/agent/ops.go').read()
+s = re.search(r'const postgresImportScript = `(.*?)`\n\n', s, re.S).group(1)
+print(re.sub(r'` \+ dbengine\.(\w+) \+ `', lambda m: const(m.group(1)), s))
+PY
+)
 ok() { echo "✔ $*"; }
 fail() { echo "✖ $*" >&2; exit 1; }
 cleanup() { [ "${KEEP:-0}" = 1 ] && return; docker rm -f pgimport-src pgimport-dst >/dev/null 2>&1 || true; docker network rm "$NET" >/dev/null 2>&1 || true; }

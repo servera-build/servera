@@ -271,6 +271,15 @@ const railwayImportRoute = createRoute({
   component: lazyRouteComponent(() => import('@/features/railway/ImportRailwayPage'), 'ImportRailwayPage'),
 })
 
+const dokployImportRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/import/dokploy',
+  validateSearch: (s: Record<string, unknown>): { step?: 'project' | 'review' } => ({
+    step: s.step === 'project' || s.step === 'review' ? s.step : undefined,
+  }),
+  component: lazyRouteComponent(() => import('@/features/railway/ImportRailwayPage'), 'ImportDokployPage'),
+})
+
 export interface ProjectSearch {
   env?: string
   service?: string
@@ -412,6 +421,7 @@ const routeTree = rootRoute.addChildren([
     newProjectRoute,
     composeImportRoute,
     railwayImportRoute,
+    dokployImportRoute,
     serversRoute,
     serverRoute,
     settingsIndexRoute,

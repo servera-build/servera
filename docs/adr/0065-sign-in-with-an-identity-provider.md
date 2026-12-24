@@ -27,7 +27,9 @@ remove people, its own two-step rules. Developers expect "Sign in with GitHub".
    workspace when their domain is allowed; otherwise nothing is made. An existing account accepts
    its open invitations at each provider sign-in too, on the same proof; the address an invitation
    names is the one the provider just confirmed. Signed in some other way, the account sees them in
-   the workspace menu and joins or declines them there. Allowed domains limit who may
+   the workspace menu and joins or declines them there, once its address is proven (ADR 0043). An account
+   whose address is not is never shared with whoever the provider signs in: its owner connects the provider
+   with the password, or, with providers only, takes it over without one (2026-12-24). Allowed domains limit who may
    use a provider at all.
 4. **A session started this way lasts a day**, without sliding. The sign-in page sends the browser
    back to the same provider once, so people rarely notice, and someone the provider shut out loses

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,12 @@ type composeRequest struct {
 	Values    map[string]string        `json:"values,omitempty" description:"Values for the file's variables."`
 	Choices   map[string]composeChoice `json:"choices,omitempty" description:"Overrides by Compose service name."`
 	ProjectID *uuid.UUID               `json:"projectId,omitempty" description:"For a preview, the project where the services' names must be available."`
+
+	// suffix is added to a name that is taken, instead of a number; containersOnly makes no bucket of
+	// an S3 server; dotEnv is the .env a service's env_file names. All are for the import from Dokploy.
+	suffix         string
+	containersOnly bool
+	dotEnv         map[string]string
 }
 
 type composeChoice struct {
@@ -109,6 +116,7 @@ func (s *Server) planCompose(ctx context.Context, in composeRequest, existing []
 		}
 	}
 	plan, err := compose.Parse(ctx, []byte(content), in.Values, compose.Options{
+		DotEnv: in.dotEnv,
 		Offered: func(t string) []string {
 			if tpl, ok := templateByKey(t); ok {
 				return tpl.Versions
@@ -119,19 +127,12 @@ func (s *Server) planCompose(ctx context.Context, in composeRequest, existing []
 			if sl, ok := slugs[name]; ok {
 				return sl
 			}
-			base := model.Slugify(name)
-			if base == "" {
-				base = "service"
-			}
-			sl := base
-			for i := 2; taken[sl]; i++ {
-				sl = fmt.Sprintf("%s-%d", base, i)
-			}
+			sl := model.Slugify(freeName(name, in.suffix, taken))
 			taken[sl], slugs[name] = true, sl
 			return sl
 		},
 		Unmanaged: unmanaged,
-		Buckets:   s.storageEnabled(),
+		Buckets:   !in.containersOnly && s.storageEnabled(),
 	})
 	if err != nil {
 		if errors.Is(err, compose.ErrInvalid) {
@@ -178,6 +179,27 @@ func (s *Server) planCompose(ctx context.Context, in composeRequest, existing []
 		}
 	}
 	return &composePreview{Content: content, Plan: *plan, Positions: layeredLayout(nodes, edges)}, nil
+}
+
+// freeName is name, or where its slug is taken, name with suffix (a slug, or "") and then a number. A
+// long name is cut for them: Slugify cuts at the end, where they are, and would give the taken slug again.
+func freeName(name, suffix string, taken map[string]bool) string {
+	const longest, longestSuffix = 48, 20 // of a slug (model.Slugify)
+	if suffix != "" {
+		suffix = "-" + strings.Trim(suffix[:min(len(suffix), longestSuffix)], "-")
+	}
+	free := name
+	for i := 1; taken[model.Slugify(free)]; i++ {
+		end := suffix
+		if i > 1 {
+			end += "-" + strconv.Itoa(i)
+		}
+		if free = name + end; !strings.HasSuffix(model.Slugify(free), end) {
+			base := model.Slugify(name)
+			free = strings.Trim(base[:min(len(base), longest-len(end))], "-") + end
+		}
+	}
+	return free
 }
 
 // readImages asks the registries for what the file leaves to the images: the entrypoint a command
@@ -368,6 +390,7 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 		if err != nil {
 			return nil, validationError{fmt.Errorf("%s: %w", cs.Name, err)}
 		}
+		ns.Private = cs.Public != "domain"
 		planned[i] = ns
 	}
 	for i, cs := range order {
@@ -538,6 +561,7 @@ func (s *Server) composeService(projectID uuid.UUID, cs compose.Service) (NewSer
 		for _, setting := range cs.Settings {
 			cfg.Deploy.StartCommand += " -c " + setting
 		}
+		cfg.Deploy.Resources, cfg.Deploy.ShmSizeMB = model.Resources{CPUs: cs.CPUs, MemoryMB: cs.MemoryMB}, cs.ShmSizeMB
 		ns.Config, ns.Variables = cfg, databaseVariables(t.Key, cs.Slug, vars, cs.Variables)
 		return ns, ns.Config.Validate()
 	}

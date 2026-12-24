@@ -1,12 +1,18 @@
 // What the version row of a database and its dialog say: support, a rebuild, and what it can move to.
 import { absoluteDate, pluralize, relativeTime } from '@/lib/format'
-import type { CanvasService, DBRebuild, DBVersionInfo, RedisVersionInfo, Support } from '@/lib/types'
+import type { CanvasService, DBRebuild, DBVersionInfo, MongoVersionInfo, RedisVersionInfo, Support } from '@/lib/types'
 import { sentence } from './format'
 
 /** What a running database is: "PostgreSQL 17.12", "Valkey 9.0.1". */
 export function versionName(info: DBVersionInfo): string {
   const name = 'targets' in info ? 'PostgreSQL' : 'flavor' in info ? { mysql: 'MySQL', mariadb: 'MariaDB' }[info.flavor] : 'modules' in info ? (info.server === 'redis' ? 'Redis' : 'Valkey') : 'MongoDB'
   return `${name} ${info.version}`
+}
+
+/** The release whose upgrade is not finished: "9.0" while the data of a MongoDB 9.0.9 is still in an older format. */
+export function unfinished({ version, compatibility }: Pick<MongoVersionInfo, 'version' | 'compatibility'>): string | undefined {
+  const series = version.split('.').slice(0, 2).join('.')
+  return compatibility === series ? undefined : series
 }
 
 /** "30 Apr 2034" from "2034-04-30", the same day wherever it is read. */

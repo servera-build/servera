@@ -8,7 +8,7 @@ import { relativeTime } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import { nextWindow } from '@/lib/updateWindow'
 import { SettingRow } from './fields'
-import { dataCheck, useImageUpdate } from './useImageUpdate'
+import { DATA_CHECK, useImageUpdate } from './useImageUpdate'
 import { useSettings } from './useSettings'
 
 /** "sha256:bed062421302": a digest as people read it. */
@@ -68,7 +68,7 @@ export function NewerImageRow() {
           if (!o) apply.reset()
         }}
         title={`Update ${service.name}?`}
-        description={`It restarts on the newest ${update.image} (${change}), usually within seconds. ${dataCheck(service.database?.engine)}`.trim()}
+        description={`It restarts on the newest ${update.image} (${change}), usually within seconds. ${DATA_CHECK}`}
         confirmLabel="Update"
         loading={apply.isPending}
         onConfirm={() => apply.mutate()}

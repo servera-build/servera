@@ -18,10 +18,13 @@ model that stopped checking anything does not pass unnoticed:
 | `TakeoverAsyncAlone.cfg`: the primary stops waiting for its standby on its own | a lost write |
 | `TakeoverNoCatchUp.cfg`: `sync` recorded before the standby caught up | a lost write |
 | `TakeoverStaleCommand.cfg`: an agent carries out a command without its gate | a lost write |
-| `TakeoverDeep.cfg`: four writes, three takeovers (by hand: hours, and disk) | holds |
+| `TakeoverDeep.cfg`: four writes, three takeovers | holds |
 | `Register.cfg` | holds |
 | `RegisterAnyValue.cfg`: a proposer takes any promised value, not the newest | a lost change |
 | `RegisterDeep.cfg`: four ballots (by hand, it takes a while) | holds |
+
+The two servers, and the writes, are symmetric: TLC takes states that differ only by which is which for
+one (`SYMMETRY`), which makes the deep check minutes instead of hours.
 
 ```bash
 scripts/tla-check.sh            # all of them (CI runs this)

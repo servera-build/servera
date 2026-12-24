@@ -53,7 +53,8 @@ reaches.
 | an S3 server (`minio/minio`, `quay.io/minio/minio`, `bitnami/minio`, `pgsty/silo`, `rustfs/rustfs`) the other services use as one bucket | a [bucket](buckets.md#from-a-compose-file); a `minio/mc` service that creates the bucket is left out |
 | `environment` | variables |
 | `ports` | the first published HTTP port gets a generated domain; a database or other TCP port is offered a TCP proxy |
-| `expose`, or the image's own exposed port | the service's port |
+| `ports` bound to `127.0.0.1` or a private address | the service's port, reached inside the project only |
+| `expose`, or the image's own exposed port | the service's port; without `ports` it is reached inside the project only |
 | named and anonymous `volumes` | volumes at the same paths |
 | a bind-mounted directory | a volume at the same path, starting empty |
 | `command`, `entrypoint` | the start command (`command` runs with the image's own entrypoint, read from its registry) |

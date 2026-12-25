@@ -230,13 +230,17 @@ func (s *Server) extensionNeeds(ctx context.Context, sc *needScope, snap *needsS
 		return err
 	}
 
-	// Until it has run this long itself, the silence is the control plane's own.
-	if sc.now.Sub(s.startedAt) < extensionLostAfter {
-		return nil
-	}
 	all, err := s.store.Extensions(ctx)
 	if err != nil {
 		return err
+	}
+	if n := s.extensionUpdateNeed(all); n != nil {
+		snap.rows = append(snap.rows, *n)
+	}
+
+	// Until it has run this long itself, the silence is the control plane's own.
+	if sc.now.Sub(s.startedAt) < extensionLostAfter {
+		return nil
 	}
 	for _, e := range all {
 		heard := e.InstalledAt
@@ -261,6 +265,43 @@ func (s *Server) extensionNeeds(ctx context.Context, sc *needScope, snap *needsS
 		snap.rows = append(snap.rows, row)
 	}
 	return nil
+}
+
+// extensionUpdateNeed says that extensions have newer versions, in one row for all of them: it is only a
+// suggestion, and the clients show one of those. The clients know it by its ID, and mark Settings → Extensions.
+func (s *Server) extensionUpdateNeed(all []extension) *Need {
+	var ids, names []string
+	var one *extension
+	var version string
+	for i := range all {
+		e := &all[i]
+		if e.State != "installed" {
+			continue
+		}
+		if u := s.extensionUpdate(e); u != nil {
+			ids, names, one, version = append(ids, e.ID.String()+"@"+u.Version), append(names, e.Name), e, u.Version
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	slices.Sort(ids)
+	n := &Need{ID: "extension-update:" + strings.Join(ids, ","), Rank: needIdea, adminOnly: true, Snoozable: true}
+	switch len(names) {
+	case 1:
+		n.Title, n.Where = one.Name+" "+version+" is out", "Extensions"
+		if version == "" {
+			n.Title = one.Name + " can be updated"
+		}
+		n.Action = NeedAction{Label: "Open", Place: "extension", ExtensionID: &one.ID, Page: "home"}
+		return n
+	case 2:
+		n.Title = names[0] + " and " + names[1] + " can be updated"
+	default:
+		n.Title = strconv.Itoa(len(names)) + " extensions can be updated"
+	}
+	n.Action = NeedAction{Label: "Open", Place: "settings", Section: "extensions"}
+	return n
 }
 
 // needsOfExtensions gives what is wrong with the apps of extensions to administrators: nobody is a member

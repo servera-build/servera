@@ -163,6 +163,9 @@ Sunday", "Every disk has room". A fact that is too old loses its check and says 
 seen. Under them stands **one** suggestion, the most useful one, with **Not Now** to put it aside for
 30 days. Suggestions never stand beside trouble.
 
+An update of Servera or of an extension also marks the words that lead to it, **Settings** and in it **Updates** or
+**Extensions**, with a small blue dot. It comes from the same row, so **Not Now** takes it away too. Nothing else has one.
+
 An agent's question ([ADR 0108](../adr/0108-ask-first.md)) is a row of this list and has a page of its own,
 outside the bar like the entrance: what it wants in one sentence, what Servera measured, **Don't Allow** and
 **Allow Once**. Opened from the list it has a quiet **Not Now** under them, which is Escape too: back to the

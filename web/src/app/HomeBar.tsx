@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
+import { UpdateMark } from '@/components/UpdateMark'
 import { api } from '@/lib/api'
 import { FIRST_PAGE } from '@/lib/extensions'
+import { updatesIn } from '@/lib/needs'
 import { SETTINGS_NAMES, settingsPane } from '@/lib/places'
-import { keys, useIsAdmin } from '@/lib/queries'
+import { keys, useIsAdmin, useNeeds } from '@/lib/queries'
 import { Bar } from './Bar'
 import { placeLink } from './barStyles'
 import { usePageTitle } from './usePageTitle'
@@ -38,6 +40,7 @@ export function HomeBar() {
   const [, area, rest] = shown.split('/')
   const server = useQuery({ queryKey: keys.nodes, queryFn: api.nodes, enabled: area === 'servers' && !!rest }).data?.find((n) => n.id === rest)
   const extension = useExtensionTitle(shown, isAdmin)
+  const updates = updatesIn(useNeeds().data).length > 0
   usePageTitle(...(area === 'servers' ? [server?.name, 'Servers'] : area === 'settings' ? [...extension, SETTINGS_NAMES[settingsPane(rest)], 'Settings'] : [PAGES[shown] ?? 'Projects']))
   return (
     <Bar
@@ -55,7 +58,7 @@ export function HomeBar() {
             </Link>
           )}
           <Link to="/settings/$pane" params={{ pane: 'you' }} {...placeLink(place === 'settings')}>
-            Settings
+            <UpdateMark on={updates}>Settings</UpdateMark>
           </Link>
         </>
       }

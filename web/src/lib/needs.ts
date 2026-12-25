@@ -1,6 +1,7 @@
 // The one state and the one list of what needs a person (ADR 0101): what the bar says, and what its
 // list shows.
 import { atTime } from './format'
+import type { SettingsPane } from './places'
 import type { Need, NeedFact, NeedsList } from './types'
 import { needsWord, type Word } from './words'
 
@@ -21,6 +22,12 @@ export function troubles(list: NeedsList, projectId?: string): Need[] {
 
 /** The one thing worth doing, only while nothing needs anyone. */
 export const suggestion = (list: NeedsList): Need | undefined => (list.state === 'fine' ? list.rows.find((r) => r.rank === 'idea') : undefined)
+
+/** The panes of Settings where an update can be taken. Put aside in the list (Not Now), it is not marked either. */
+export function updatesIn(list: NeedsList | undefined): SettingsPane[] {
+  const has = (...kinds: string[]) => list?.rows.some((r) => kinds.some((k) => r.id.startsWith(`${k}:`)))
+  return [has('update', 'upgrade-failed') && 'updates', has('extension-update') && 'extensions'].filter((p) => !!p) as SettingsPane[]
+}
 
 /** What makes "All fine" true. How much traffic there is does not, unless that cannot be told. */
 export const proof = (list: NeedsList): NeedFact[] => list.facts.filter((f) => f.id !== 'requests' || !f.fresh)

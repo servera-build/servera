@@ -29,12 +29,14 @@ What is broken comes first, then what waits for you. In a project, its own rows 
 | Red: broken now | An agent [waits for your yes](ask-first.md). A service is down. A server does not answer. An address does not open. One request in ten fails. [Tables disappeared](lost-tables.md) from a database |
 | Amber: waits for you | A disk that will be full within days. A backup that failed. A variable that points at nothing. A Postgres database that has not said for half an hour which tables it has. A pull request from a fork that runs only when you run it |
 
-While nothing needs you there may be **one suggestion** under what was checked: an update is ready, a
-database has a newer image, your account has neither two-step sign-in nor a passkey. Suggestions are not counted, and never
-stand beside trouble.
+While nothing needs you there may be **one suggestion** under what was checked: an update of Servera
+or of an extension is ready, a database has a newer image, your account has neither two-step sign-in nor a passkey.
+Suggestions are not counted, and never stand beside trouble.
+
+An update also puts a small dot on **Settings**, and there on **Updates** or **Extensions**, whatever else the list says.
 
 **Not Now** hides a row for 30 days, only for you. What is broken, or stops a project from working,
-cannot be put aside and does not have it. That a disk fills up soon is a forecast and can be hidden; that it
+cannot be put aside and does not have it. For an update, it takes the dot in Settings away too. That a disk fills up soon is a forecast and can be hidden; that it
 is almost full is measured, and shows all the same.
 
 **Extensions** that may notify you add up to three lines of their own, in their own words; the extension's

@@ -13,6 +13,14 @@ How to write an entry:
   upgrading (a changed default, a manual step, a deprecation). Say "Nothing to do" otherwise.
 - At release time, rename **Unreleased** to the version and date: `## v0.2.0 (2027-01-15)`.
 
+## Unreleased
+
+### Fixed
+
+- **An update of an extension is announced.** It was only seen by whoever opened Settings → Extensions. Now it is a
+  suggestion in the list behind **All fine**, as a new version of Servera is, and a small dot marks **Settings** and
+  the word in it, **Extensions** or **Updates**, that leads to an update. **Not Now** in the list takes the dot away too.
+
 ## v0.1.0-rc.57 (2026-12-25)
 
 ### Security

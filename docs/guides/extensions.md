@@ -63,7 +63,8 @@ name. Only the extension changes them.
 | **Go Back…** | To the version before the last update, with what you had filled in for it. Its data stays as it is now, and the newer version is offered again |
 | **Remove…** | It takes back what it made first, then it goes. For a week it can be put back from [Recently Deleted](deleted.md), with its data |
 
-**Update…** stands beside it once there is a newer version; Servera looks every six hours. It shows what is different before
+**Update…** stands beside it once there is a newer version; Servera looks every six hours. A dot on **Settings** and
+**Extensions** and a line behind **All fine** say so ([Is everything fine?](needs.md)). It shows what is different before
 anything runs.
 
 If it does not finish leaving, its page lists what is still there. **Remove Anyway…** removes it at once, and

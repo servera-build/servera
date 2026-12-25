@@ -544,6 +544,18 @@ func TestUpdateAnExtensionAndGoBack(t *testing.T) {
 	if u := f.s.extensionUpdate(&row); u == nil || u.Version != "2.0.0" {
 		t.Errorf("the newer version is not seen: %+v", u)
 	}
+	waits := func() []Need {
+		t.Helper()
+		if err := f.s.collectNeeds(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		var list NeedsList
+		f.do(t, http.MethodGet, "/needs", nil, http.StatusOK, &list)
+		return slices.DeleteFunc(list.Rows, func(n Need) bool { return !strings.HasPrefix(n.ID, "extension-update:") })
+	}
+	if rows := waits(); len(rows) != 1 || rows[0].Title != "Clock 2.0.0 is out" || rows[0].Rank != needIdea || !rows[0].Snoozable || rows[0].Action.ExtensionID == nil || *rows[0].Action.ExtensionID != row.ID {
+		t.Errorf("nobody is told of it: %+v", rows)
+	}
 	now := func() (e Extension) {
 		t.Helper()
 		row, err := f.store.Extension(t.Context(), row.ID)
@@ -595,6 +607,9 @@ func TestUpdateAnExtensionAndGoBack(t *testing.T) {
 	}
 	if e.Version != "2.0.0" || !e.CanGoBack || len(e.Permissions) != 3 || e.PublicURL != "" || e.Update != nil || mount != "/var/clock" || !strings.HasSuffix(image, digestOf("b")) {
 		t.Errorf("updated to %+v, %s at %s", e, image, mount)
+	}
+	if rows := waits(); len(rows) != 0 {
+		t.Errorf("it is up to date, and still said to be old: %+v", rows)
 	}
 	if n := f.count(t, `deployments WHERE service_id=$1 AND trigger=$2`, *e.ServiceID, triggerImageUpdate); n != 1 {
 		t.Errorf("%d deployments of the update", n)

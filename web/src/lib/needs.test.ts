@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { needPath, needTitle, needWhere, proof, quietLine, stateWord, suggestion, troubles } from './needs'
+import { needPath, needTitle, needWhere, proof, quietLine, stateWord, suggestion, troubles, updatesIn } from './needs'
 import type { Need, NeedFact, NeedsList } from './types'
 
 const row = (id: string, rank: Need['rank'], projectId?: string) => ({ id, rank, projectId, title: id }) as Need
@@ -27,6 +27,14 @@ test('suggests one thing, and only while nothing needs anyone', () => {
   expect(suggestion(list('fine', ideas))?.id).toBe('first')
   expect(suggestion(list('needs', [row('down', 'broken'), ...ideas]))).toBeUndefined()
   expect(suggestion(list('unknown', ideas))).toBeUndefined()
+})
+
+test('marks where an update waits', () => {
+  expect(updatesIn(undefined)).toEqual([])
+  expect(updatesIn(list('fine', [row('extension:1:line', 'idea'), row('no-channel', 'idea')]))).toEqual([])
+  expect(updatesIn(list('fine', [row('update:v1.0.0', 'idea')]))).toEqual(['updates'])
+  // Also while something else needs someone, when the list does not name it.
+  expect(updatesIn(list('needs', [row('down', 'broken'), row('extension-update:1@0.1.1', 'idea'), row('upgrade-failed:v1.0.0', 'waiting')]))).toEqual(['updates', 'extensions'])
 })
 
 test('speaks of traffic only when it cannot be told', () => {

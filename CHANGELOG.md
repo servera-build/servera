@@ -24,6 +24,11 @@ How to write an entry:
 - **The release workflow uses its building blocks at exact commits,** so a version tag that somebody moves cannot change
   what builds and signs Servera. Also from ucsurf's review.
 
+### Added
+
+- **Budibase template.** Build internal tools, forms and workflows on your own data in one step,
+  with a generated password for the first admin. Thanks to @AtharvVhanalkar.
+
 ### Changed
 
 - **The `release:` line of a `Procfile` runs before a new version starts**, for apps from a repository or `servera up` too.
@@ -611,8 +616,6 @@ Ugur Celik (@ucsurf). Thank you!
   password.
 - **Cap template.** A CAPTCHA of your own that checks visitors with a proof of work instead of
   pictures, in one step: Cap with its Valkey, and its dashboard behind a generated key.
-- **Budibase template.** Build internal tools, forms and workflows on your own data in one step,
-  with a generated password for the first admin.
 
 ### Changed
 

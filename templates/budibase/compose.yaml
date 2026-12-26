@@ -14,6 +14,17 @@ services:
     image: budibase/budibase:v4.6.0
     x-servera: { name: Budibase }
     ports: ["80:80"]
+    # pm2 gives LiteLLM NODE_CHANNEL_FD, its own IPC channel. LiteLLM passes it on to Prisma's
+    # Node, where that descriptor is something else, and Node aborts: LiteLLM restarts for ever.
+    # PORT, which Servera sets, is where LiteLLM would listen too, in nginx's place.
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        unset PORT
+        sed -i 's#--interpreter /opt/venv/litellm/bin/python#--interpreter /usr/bin/env --interpreter-args "-u NODE_CHANNEL_FD /opt/venv/litellm/bin/python"#' runner.sh
+        exec ./runner.sh
     environment:
       LANG: C.UTF-8
       BB_ADMIN_USER_EMAIL: ${BB_ADMIN_USER_EMAIL:-admin@example.com}

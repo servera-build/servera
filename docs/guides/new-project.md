@@ -62,7 +62,7 @@ Each template is a Compose file in [`templates/`](../../templates/README.md), cr
 importing that file would be ([ADR 0040](../adr/0040-templates-as-compose-files.md)); the README
 there says how to add one.
 
-Budibase needs about 4 GB of memory. Its database and files live on one volume. See
+Budibase needs about 4 GB of memory, and 5 GB or more is better. Its database and files live on one volume. See
 [Signing in to Budibase](template-sign-in.md) for the first admin account.
 
 Your own projects can be templates too: [Save a project as a template](project-templates.md).

@@ -83,3 +83,12 @@ in the background, one at a time, each waited for until its agent reports the ne
 `scripts/upgrade-path-test.sh` upgrades a VM with the button through the API, to a release served
 from a registry and a release feed in the VM, and to a broken one that must go back.
 
+## Amendment (2026-12-26): the installer goes by the same list
+
+An outside review noted that the installer looked at the signature only where cosign happened to be installed, and went on
+when it did not verify. It now compares what it pulled with the release's `images.txt` as well, and stops before anything
+of the images runs when they differ, or when cosign is there and refuses. The list comes from GitHub and the images from
+the registry, so whoever can change only one of them is noticed. cosign itself is still not required: it would be a large
+download for every server, and an installation would then depend on Sigstore's services being in reach. When GitHub cannot
+be reached, the installer says so and goes on, and images from a file or from one's own registry are the choice of whoever
+names them. `upgrade.sh` run by hand with `--version` still trusts the registry's tag.

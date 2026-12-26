@@ -46,8 +46,9 @@ It can run again at any time. The installer:
    already has a key, so nobody is locked out (keep it with `--keep-ssh-passwords`); and adds an
    hourly SMART check whose results the agent reports with RAID state ([Disks](disks.md));
 4. writes `/opt/servera/.env` with freshly generated secrets (mode 600) and keeps it on upgrades;
-5. pulls the signed release images (verifying the signature when `cosign` is installed), takes the
-   stack definition and `upgrade.sh` from them, and starts the stack;
+5. pulls the signed release images, checks that they are the ones the release was published with
+   ([how](upgrading.md#verifying-images)), takes the stack definition and `upgrade.sh` from them, and
+   starts the stack;
 6. waits until the control plane is healthy. Run again on an installed server, it upgrades through
    `upgrade.sh` (database backup first, automatic rollback; nothing happens if the version is the same).
 

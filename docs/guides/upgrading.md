@@ -225,7 +225,11 @@ cosign verify ghcr.io/servera-build/servera-agent:v0.4.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-The installer does this automatically when `cosign` is installed.
+The installer checks this by itself when `cosign` is installed, and stops when the signature does not verify. Without
+`cosign` too, it compares the server and agent images it pulled with the digests in the release's `images.txt` on GitHub,
+and stops before anything of them runs when they differ. When GitHub cannot be reached it says so and goes on. Images from
+a file (`--images`) or from your own registry (`--registry`) are not compared, and there a signature that does not verify
+is only a warning.
 
 ## Making a release
 

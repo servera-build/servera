@@ -938,13 +938,6 @@ else
     docker pull -q "$NEW_AGENT" >/dev/null || die "cannot pull $NEW_AGENT (private images need --registry-user and --registry-token)"
     [ -n "$JOIN_URL" ] || docker pull -q "$NEW_SERVER" >/dev/null || die "cannot pull $NEW_SERVER"
   fi
-  if command -v cosign >/dev/null 2>&1; then
-    # Signed by the release workflow of servera-build/servera; releases before the repository moved
-    # (ADR 0074) were signed by tayfunerbilen/servera's.
-    cosign verify "$NEW_AGENT" --certificate-identity-regexp '^https://github\.com/(servera-build|tayfunerbilen)/servera/' \
-      --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null 2>&1 &&
-      log "signature verified" || warn "could not verify the image signature with cosign"
-  fi
 fi
 # `latest` is resolved to the version it carries, and that exact version is pinned in .env, so
 # a later pull of `latest` never changes what runs (ADR 0021).
@@ -960,6 +953,57 @@ if [ "$BUILD" -eq 0 ] && [ "$VERSION_TAG" = latest ]; then
     fi
   fi
 fi
+# >>> check images (scripts/install-images-test.sh runs this part by itself)
+# What was pulled has to be what the release was published with, before anything of it runs: the
+# digests in the release's images.txt, which comes from GitHub and not from the registry, and the
+# release workflow's signature where cosign is installed. Images from a file or from a registry of
+# one's own are the choice of whoever names them: there a missing signature is only said.
+check_images() {
+  local list="" code read=0 kind image digests digest want out official=0
+  local report="Nothing was started. Try again, and if it says this again, report it: https://github.com/servera-build/servera/security/advisories/new"
+  [ "$REGISTRY" != ghcr.io/servera-build/servera ] || official=1
+  if [ "$official" -eq 1 ]; then
+    list=$(curl -sSL --max-time 30 -w '\n%{http_code}' "https://github.com/servera-build/servera/releases/download/$VERSION/images.txt" 2>/dev/null) || true
+    code=${list##*$'\n'}
+    list=${list%$'\n'*}
+    case $code in
+      200) read=1 ;;
+      404) die "$VERSION is not a published release of Servera. Nothing was started." ;;
+      *) warn "could not read the release's list of images from GitHub, so the images were not compared with it" ;;
+    esac
+  fi
+  for kind in agent server; do
+    image=$NEW_AGENT
+    if [ "$kind" = server ]; then
+      [ -z "$JOIN_URL" ] || continue
+      image=$NEW_SERVER
+    fi
+    digests=$(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$image" | awk -v r="${image%:*}@" 'index($0, r) == 1 { print substr($0, length(r) + 1) }')
+    digest=${digests%%$'\n'*}
+    if [ "$read" -eq 1 ]; then
+      want=$(printf '%s\n' "$list" | awk -v k="$kind" '$1 == k { sub(/^.*@/, "", $2); print $2; exit }')
+      case $'\n'"$digests"$'\n' in
+        *$'\n'"${want:-none}"$'\n'*) digest=$want ;;
+        *) die "$image is not the image $VERSION was released with. $report" ;;
+      esac
+    fi
+    command -v cosign >/dev/null 2>&1 || continue
+    # Signed by the release workflow of servera-build/servera; releases before the repository moved
+    # (ADR 0074) were signed by tayfunerbilen/servera's.
+    if out=$(cosign verify "${image%:*}@$digest" \
+      --certificate-identity-regexp '^https://github\.com/(servera-build|tayfunerbilen)/servera/\.github/workflows/release\.yml@refs/tags/v' \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com 2>&1 >/dev/null); then
+      log "$kind: signature verified"
+    elif [ "$official" -eq 1 ]; then
+      printf '%s\n' "$out"
+      die "cosign cannot verify the signature of $image. An old cosign, or no way to sigstore.dev, can be the cause. $report"
+    else
+      warn "cosign cannot verify the signature of $image"
+    fi
+  done
+}
+# <<< check images
+if [ "$BUILD" -eq 0 ] && [ -z "$IMAGES_FILE" ]; then check_images; fi
 # The stack definition and the upgrade script come from the agent image.
 SHARE="$SERVERA_DIR/share"
 rm -rf "$SHARE" && mkdir -p "$SHARE"

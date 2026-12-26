@@ -15,6 +15,15 @@ How to write an entry:
 
 ## Unreleased
 
+### Security
+
+- **The installer checks the images it pulls.** It compares them with the list published with the release on GitHub and
+  stops before anything runs when one is different, as an upgrade from the dashboard already did. Where `cosign` is
+  installed, a signature that does not verify now stops it too; before, it only said so. Images from a file or from your
+  own registry are taken as before. Found in a security review by ucsurf, who found nothing that could be exploited.
+- **The release workflow uses its building blocks at exact commits,** so a version tag that somebody moves cannot change
+  what builds and signs Servera. Also from ucsurf's review.
+
 ### Fixed
 
 - **An update of an extension is announced.** It was only seen by whoever opened Settings → Extensions. Now it is a

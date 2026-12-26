@@ -49,6 +49,20 @@ func TestOnlySystemContainersReachTheServersThemselves(t *testing.T) {
 	}
 }
 
+// Another server asks this one's edge for the answer to a certificate check: port 80 as published, and no
+// other. A build server that an extension added does not, nor does a container.
+func TestAnotherServerAsksTheEdge(t *testing.T) {
+	var got []string
+	for _, r := range meshFilterRules(protocol.Mesh{Ordered: []int{7}}, "10.200.1.0/24") {
+		got = append(got, strings.Join(r, " "))
+	}
+	ask := slices.Index(got, "-s "+MeshRange+" -d 10.200.1.0/24 -i "+MeshInterface+" -p tcp -m conntrack --ctstate DNAT --ctorigdstport 80 -j ACCEPT")
+	ordered, drop := slices.Index(got, "-i "+MeshInterface+" -s "+meshAddress(7)+" -j DROP"), slices.Index(got, "-i "+MeshInterface+" -j DROP")
+	if ordered < 0 || ask < ordered || drop < ask {
+		t.Fatalf("a build server is stopped at %d, the edge is open at %d, the rest closed at %d: %v", ordered, ask, drop, got)
+	}
+}
+
 // On this server itself another one reaches the ports Servera's servers use between each other, and no others.
 func TestAnotherServerReachesOnlyServerasPorts(t *testing.T) {
 	want := `*filter

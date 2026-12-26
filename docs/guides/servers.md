@@ -95,6 +95,10 @@ Every server's edge proxy serves every domain and forwards to the servers that r
 replicas. Point DNS at any server, or at several for redundancy: a domain whose records all point at
 one server is down while that server is, wherever its service runs.
 
+Each server gets a certificate of its own for a domain that leads to several. Let's Encrypt may look at any of them to
+check an order, and the one it finds asks the others for the answer over their private network. Let's Encrypt gives
+the same name five certificates a week: point a domain at no more than five servers.
+
 ## Outbound address
 
 Apps reach the internet from the public address of the server they run on: it stands beside the
@@ -346,7 +350,8 @@ scripts/takeover-test.sh      # automatic takeover on three servers
 ```
 
 The servers reach each other on their mesh addresses only at the ports Servera uses: 7600 (the voters of
-automatic takeover), 51880 and 51881 (the home), 51900–52155 (volumes) and 52000–52255 (images). The mesh
+automatic takeover), 51880 and 51881 (the home), 51900–52155 (volumes), 52000–52255 (images) and 80 (the edge,
+for certificate checks, [ADR 0137](../adr/0137-certificates-for-names-of-several-servers.md)). The mesh
 firewall opens these also through a host firewall such as the installer's ufw, and closes all others.
 
 After rebuilding `servera-server` locally, run `scripts/dev-node.sh up` again: the simulated server

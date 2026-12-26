@@ -44,6 +44,9 @@ type Edge struct {
 	// ChallengesTo is where a former home's edge passes on the certificate checks of the names it serves
 	// that are not its own (protocol.DesiredState.ChallengesTo).
 	ChallengesTo string
+	// SharesNames: other servers' edges serve the same names, so a certificate check may be about an order of
+	// theirs. The agent asks them (challenges.go).
+	SharesNames bool
 	// Inside are the subnets of the environment networks, whose containers alone get a route that is
 	// for them only (protocol.Route.Inside).
 	Inside []string
@@ -506,12 +509,21 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 			servers["http"].(obj)["routes"] = append(slices.Clone(httpRoutes), toHTTPS, notFound)
 		}
 	}
-	if len(acmeHosts) > 0 && e.ChallengesTo != "" {
-		// Caddy answers the checks of its own orders before any route: these are the new home's.
+	if agent, ok := e.wakeUpstream(); len(acmeHosts) > 0 && (e.ChallengesTo != "" || e.SharesNames && ok) {
+		// Caddy answers the checks of its own orders before any route: these are another server's.
 		pass := obj{
-			"match":    []obj{{"host": acmeHosts, "path": []string{"/.well-known/acme-challenge/*"}}},
+			"match":    []obj{{"host": acmeHosts, "path": []string{challengePath + "*"}}},
 			"handle":   []obj{{"handler": "reverse_proxy", "upstreams": []obj{{"dial": e.ChallengesTo}}}},
 			"terminal": true,
+		}
+		if e.SharesNames && ok {
+			// One that another server passed on ends here, or two that both do not know it would go on asking.
+			pass["match"].([]obj)[0]["not"] = []obj{{"header": obj{protocol.ChallengeHeader: []string{"*"}}}}
+			// Only the edge says which service to wake.
+			pass["handle"] = []obj{{"handler": "reverse_proxy", "upstreams": []obj{{"dial": agent}},
+				"headers": obj{"request": obj{"delete": []string{wakeHeader}}},
+				// The agent may be restarting, in an update say.
+				"load_balancing": obj{"try_duration": "3s", "try_interval": "250ms"}}}
 		}
 		srv := servers["http"].(obj)
 		srv["routes"] = append([]obj{pass}, srv["routes"].([]obj)...)

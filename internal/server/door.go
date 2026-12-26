@@ -3,8 +3,10 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -193,6 +195,25 @@ func (s *Server) edgeServes(ctx context.Context, nodeID uuid.UUID) (serves bool,
 	}
 	d := s.doorNow.Load()
 	return d != nil && d.Opening && s.isControlPlaneNode(ctx, nodeID), s.directTLS
+}
+
+// edgePeers are the other servers whose edges get certificates for the same names: a name may lead to all of
+// them, and the check of one's order may arrive at any (protocol.DesiredState.EdgePeers). They are asked on
+// the mesh: whoever got the public address of a server that is gone could answer there, and so get
+// certificates for the installation's names.
+func (s *Server) edgePeers(ctx context.Context, nodeID uuid.UUID) ([]string, error) {
+	nodes, err := s.store.ListNodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, n := range nodes {
+		if n.ID != nodeID && n.Public && n.Extension == nil && n.Status != "disabled" && n.MeshIndex != nil {
+			out = append(out, fmt.Sprintf("10.127.0.%d:80", *n.MeshIndex))
+		}
+	}
+	slices.Sort(out)
+	return out, nil
 }
 
 // localHost is the name a host also answers to on the computer of a private installation: a name

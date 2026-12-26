@@ -226,6 +226,33 @@ func TestAFormerHomeLeadsToTheNewOne(t *testing.T) {
 			t.Errorf("%s passes on to %q, checks to %q (%v), want %q and %q", n.Name, ds.HomeDoor, ds.ChallengesTo, err, want, checks)
 		}
 	}
+	// A name may lead to all of them, so each knows where the others answer a certificate check. One behind a
+	// router is no place for such a check, nor is one that is switched off.
+	// They are asked on the mesh, where nobody else has their address.
+	on := func(n Node) string { return fmt.Sprintf("10.127.0.%d:80", *n.MeshIndex) }
+	peers := func(n Node) []string {
+		t.Helper()
+		ds, err := s.desiredState(ctx, n.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ds.EdgePeers
+	}
+	if got := peers(big); !slices.Equal(got, []string{on(small), on(third)}) {
+		t.Errorf("the home asks %q", got)
+	}
+	if _, err := st.db.Pool.Exec(ctx, `UPDATE nodes SET public = false WHERE id = $1`, third.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := peers(small); !slices.Equal(got, []string{on(big)}) {
+		t.Errorf("beside a server behind a router: %q", got)
+	}
+	if _, err := st.db.Pool.Exec(ctx, `UPDATE nodes SET public = true, status = 'disabled' WHERE id = $1`, third.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := peers(small); !slices.Equal(got, []string{on(big)}) {
+		t.Errorf("beside a disabled server: %q", got)
+	}
 	if err := s.forgetFormerHome(ctx, small.ID); err != nil {
 		t.Fatal(err)
 	}

@@ -324,6 +324,21 @@ func TestAFormerHomePassesCertificateChecksOn(t *testing.T) {
 	}
 }
 
+// A name may lead to several servers, so the check of another one's order may arrive here: the agent asks
+// the others. One that was passed on already is not, and no visitor says which service to wake.
+func TestCertificateChecksOfOtherServersGoToTheAgent(t *testing.T) {
+	routes := []protocol.Route{{Host: "app.example.com", Upstreams: []string{"a:80"}, TLS: "acme"}, {Host: "plain.example.com", Upstreams: []string{"a:80"}, TLS: "none"}}
+	for _, e := range []*Edge{{SharesNames: true, AskURL: "http://servera-agent:9090/ask"}, {SharesNames: true, ChallengesTo: "203.0.113.9:80", AskURL: "http://servera-agent:9090/ask"}} {
+		rs := e.render(routes)["apps"].(obj)["http"].(obj)["servers"].(obj)["http"].(obj)["routes"].([]obj)
+		got, _ := json.Marshal(rs[0])
+		want := `{"handle":[{"handler":"reverse_proxy","headers":{"request":{"delete":["X-Servera-Wake"]}},"load_balancing":{"try_duration":"3s","try_interval":"250ms"},"upstreams":[{"dial":"` + onSystemNetwork("servera-agent:9090") + `"}]}],` +
+			`"match":[{"host":["app.example.com"],"not":[{"header":{"Servera-Challenge":["*"]}}],"path":["/.well-known/acme-challenge/*"]}],"terminal":true}`
+		if string(got) != want {
+			t.Errorf("got  %s\nwant %s", got, want)
+		}
+	}
+}
+
 // A service, one that wakes and the question whether a visitor may in all get the visitor's address as
 // the edge knows it, and nothing a visitor claims about the way the request came.
 func TestEdgeTellsWhatItKnowsOfTheVisitor(t *testing.T) {

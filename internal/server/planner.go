@@ -345,6 +345,11 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 		}
 	}
 	served, routeTLS := s.edgeServes(ctx, nodeID)
+	if served && s.door() == doorAddress {
+		if ds.EdgePeers, err = s.edgePeers(ctx, nodeID); err != nil {
+			return ds, err
+		}
+	}
 
 	plan := snap.plan
 	// Serverless functions run behind their home server's gateway (ADR 0067).

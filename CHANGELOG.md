@@ -37,6 +37,10 @@ How to write an entry:
 
 ### Fixed
 
+- **A domain that leads to several servers gets its certificates.** Each server orders its own, and Let's Encrypt may look
+  at any of them to check an order. It mostly found one that did not know the answer, so HTTPS often failed on a domain
+  with a record for every server, as Servera suggests for a domain without a subdomain. The servers now ask each other
+  over their private network ([guide](docs/guides/servers.md#domains)).
 - **An idle server is idle.** Servera asked Docker for the list of containers more than once a second, and with many
   services Docker spent much of its time on the answer. It now asks when something has changed. On a test server with
   117 containers, Docker used a third of the processor time it did before. Thanks to @omersrnone, who found and measured

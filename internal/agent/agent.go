@@ -67,6 +67,8 @@ type Config struct {
 type Agent struct {
 	// edgeRoutes are the routes the edge last took (ADR 0066).
 	edgeRoutes atomic.Pointer[[]protocol.Route]
+	// challenges limits how many certificate checks other servers are asked about at once.
+	challenges turnstile
 	wakes      wakeLimiter
 	cfg        Config
 	log        *slog.Logger
@@ -153,6 +155,7 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 		runtime:     rt,
 		shipper:     newLogShipper(docker, rt.containers, cfg.DataDir, log),
 		edge:        NewEdge(cfg.EdgeAdmin, cfg.ACMEEmail, cfg.AskURL),
+		challenges:  make(turnstile, challengesAtOnce),
 		access:      NewAccessLog("", log),
 		builder: &Builder{BuildKitAddr: cfg.BuildKitAddr, WorkDir: cfg.DataDir + "/builds", Docker: docker,
 			ServerURL: urls.http, Client: cp.http, Bearer: cp.bearer},
@@ -487,7 +490,8 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 		if ds.BehindTunnel {
 			a.edge.TunnelSubnet = a.runtime.systemSubnet(actx)
 		}
-		a.edge.Mark, a.edge.Inside, a.edge.ChallengesTo = ds.EdgeMark, nil, ds.ChallengesTo
+		a.edge.Mark, a.edge.Inside = ds.EdgeMark, nil
+		a.edge.ChallengesTo, a.edge.SharesNames = ds.ChallengesTo, len(ds.EdgePeers) > 0
 		for _, n := range ds.Networks {
 			if _, err := netip.ParsePrefix(n.Subnet); err == nil {
 				a.edge.Inside = append(a.edge.Inside, n.Subnet)
@@ -956,6 +960,7 @@ func (a *Agent) serveAsk(ctx context.Context) {
 		http.Error(w, "unknown host", http.StatusNotFound)
 	})
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc(challengePath, a.serveChallenge)
 	// A request for a service that sleeps comes from the edge with its target (ADR 0066), at any path.
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get(wakeHeader) != "" {

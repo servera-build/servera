@@ -189,6 +189,9 @@ type DesiredState struct {
 	// ChallengesTo is the home's address and port for certificate checks, for a server that was the home
 	// once: names still lead here, and the home gets its certificates for them before they lead there.
 	ChallengesTo string `json:"challengesTo,omitempty"`
+	// EdgePeers are the other servers' edges, by mesh address and port 80. A name may lead to several
+	// servers, and the CA's check of one's order may arrive at this one: it asks them for the answer.
+	EdgePeers []string `json:"edgePeers,omitempty"`
 	// EdgeAliases are names the edge also answers to inside every environment network: the buckets'
 	// private name (ADR 0127), and a private installation's storage host, which no DNS knows (ADR 0099).
 	EdgeAliases []string `json:"edgeAliases,omitempty"`
@@ -903,6 +906,10 @@ const DomainCheckPath = "/.well-known/servera/check"
 
 // EdgeMarkHeader is where an edge says which server's it is (DesiredState.EdgeMark), on DomainCheckPath.
 const EdgeMarkHeader = "Servera-Edge"
+
+// ChallengeHeader marks a certificate check that one server passes on to another (DesiredState.EdgePeers),
+// which answers it or not, and asks nobody else.
+const ChallengeHeader = "Servera-Challenge"
 
 // HTTPLatencyBoundsMS are the upper bounds of the latency histogram buckets; one more
 // bucket counts slower requests. Buckets from several nodes add up.

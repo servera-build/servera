@@ -428,6 +428,10 @@ func meshFilterRules(m protocol.Mesh, systemSubnet string) [][]string {
 	for _, i := range m.Ordered { // no container here is for them, those with a domain included
 		rules = append(rules, []string{"-i", MeshInterface, "-s", meshAddress(i), "-j", "DROP"})
 	}
+	if systemSubnet != "" {
+		// Another server asks this one's edge about a certificate check that arrived there (challenges.go).
+		rules = append(rules, []string{"-s", MeshRange, "-d", systemSubnet, "-i", MeshInterface, "-p", "tcp", "-m", "conntrack", "--ctstate", "DNAT", "--ctorigdstport", "80", "-j", "ACCEPT"})
+	}
 	for _, e := range m.EnvRules {
 		for _, ps := range e.PeerSubnets {
 			rules = append(rules, []string{"-i", MeshInterface, "-s", ps, "-d", e.LocalSubnet, "-j", "ACCEPT"})

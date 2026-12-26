@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -180,13 +181,15 @@ func (s *Server) leadsTo(ctx context.Context, v servedName, n Node, from, to str
 	}
 	ours := map[string]bool{from: true, to: true}
 	served, proxied := false, len(ips) > 0
+	at := make([]netip.Addr, 0, len(ips))
 	for _, a := range ips {
 		ip, _ := netip.AddrFromSlice(a.IP)
+		at = append(at, ip.Unmap())
 		served = served || ours[ip.Unmap().String()]
 		proxied = proxied && inCloudflare(ip)
 	}
 	if proxied {
-		if m, err := s.edgeAnswering(ctx, v.probe); err != nil {
+		if m, err := s.edgeAnswering(ctx, v.probe, at); err != nil {
 			return nil, true
 		} else if m == edgeMark(n.ID) {
 			found = append(found, NodeName{Record: v.record, Kind: v.kind, Type: "A"})
@@ -220,17 +223,17 @@ func isNotFound(err error) bool {
 }
 
 // edgeAnswering is askEdgeMark, unless a test says how.
-func (s *Server) edgeAnswering(ctx context.Context, host string) (string, error) {
+func (s *Server) edgeAnswering(ctx context.Context, host string, at []netip.Addr) (string, error) {
 	if s.askMark != nil {
-		return s.askMark(ctx, host)
+		return s.askMark(ctx, host, at)
 	}
-	return askEdgeMark(ctx, host)
+	return askEdgeMark(ctx, host, at)
 }
 
 // answersHere says whether a host leads to one of this installation's servers through whatever stands
 // before it: the edge that answers says whose it is.
-func (s *Server) answersHere(ctx context.Context, host string) bool {
-	m, err := s.edgeAnswering(ctx, host)
+func (s *Server) answersHere(ctx context.Context, host string, at []netip.Addr) bool {
+	m, err := s.edgeAnswering(ctx, host, at)
 	if err != nil || m == "" {
 		return false
 	}
@@ -238,8 +241,9 @@ func (s *Server) answersHere(ctx context.Context, host string) bool {
 	return err == nil && slices.ContainsFunc(nodes, func(n Node) bool { return edgeMark(n.ID) == m })
 }
 
-// askEdgeMark asks which server's edge answers for a host through whatever stands before it.
-func askEdgeMark(ctx context.Context, host string) (string, error) {
+// askEdgeMark asks which server's edge answers for a host at the addresses public DNS gives it, through whatever
+// stands there. The server's own resolver may know the name by another address, such as its own.
+func askEdgeMark(ctx context.Context, host string, at []netip.Addr) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+host+protocol.DomainCheckPath, nil)
@@ -247,7 +251,17 @@ func askEdgeMark(ctx context.Context, host string) (string, error) {
 		return "", err
 	}
 	req.Header.Set("User-Agent", "Servera domain check")
-	cl := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	tr := &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		err := errors.New("the name has no address")
+		for _, ip := range at {
+			var c net.Conn
+			if c, err = (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, network, netip.AddrPortFrom(ip, 443).String()); err == nil {
+				return c, nil
+			}
+		}
+		return nil, err
+	}}
+	cl := &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := cl.Do(req)
 	if err != nil {
 		return "", err

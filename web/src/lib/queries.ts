@@ -276,12 +276,12 @@ export const useSharedVariables = (projectId: UUID, envId: UUID) =>
 export const useDeployments = (id: UUID, envId: UUID) =>
   useQuery({ queryKey: keys.deployments(id, envId), queryFn: () => api.deployments(id, envId), refetchInterval: 3000 })
 
-/** A service's domains, read again while one is looked up or waits for its certificate. */
+/** A service's domains, read again while one is looked up or waits for its certificate, as a new one behind Cloudflare may. */
 export const useDomains = (id: UUID, envId: UUID) =>
   useQuery({
     queryKey: keys.domains(id, envId),
     queryFn: () => api.domains(id, envId),
-    refetchInterval: (q) => (q.state.data?.some((d) => d.dns.state === 'unchecked' || d.dns.state === 'ready') ? 4000 : false),
+    refetchInterval: (q) => (q.state.data?.some((d) => d.dns.state === 'unchecked' || d.dns.state === 'ready' || (d.dns.state === 'proxied' && Date.now() - Date.parse(d.createdAt) < 3_600_000)) ? 4000 : false),
   })
 export const useTCPProxies = (id: UUID, envId: UUID) =>
   useQuery({ queryKey: keys.tcpProxies(id, envId), queryFn: () => api.tcpProxies(id, envId) })

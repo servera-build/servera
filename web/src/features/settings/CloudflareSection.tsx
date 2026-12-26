@@ -140,7 +140,7 @@ function Zones({ st }: { st: CloudflareStatus }) {
   )
 }
 
-const isLive = (d: CloudflareZoneDomain) => d.dnsState === 'live' || d.dnsState === 'ready' || d.dnsState === 'proxied'
+const isLive = (d: CloudflareZoneDomain) => d.dnsState === 'live' || d.dnsState === 'ready'
 
 function Domain({ d }: { d: CloudflareZoneDomain }) {
   const place = `${d.projectName} / ${d.serviceName}${d.environmentName !== 'production' ? ` · ${d.environmentName}` : ''}`
@@ -148,7 +148,7 @@ function Domain({ d }: { d: CloudflareZoneDomain }) {
     ? null
     : d.setUpByServera
       ? 'Set up by Servera, waiting for DNS'
-      : ({ elsewhere: 'Points elsewhere', missing: 'No DNS record yet', error: 'Could not be checked' }[d.dnsState as string] ?? 'Not checked yet')
+      : ({ elsewhere: 'Points elsewhere', proxied: 'Not seen through Cloudflare', missing: 'No DNS record yet', error: 'Could not be checked' }[d.dnsState as string] ?? 'Not checked yet')
   return (
     <Link
       to="/projects/$projectId"

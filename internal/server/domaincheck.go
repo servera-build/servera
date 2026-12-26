@@ -139,8 +139,9 @@ type domainChecker struct {
 	// ownProxy marks the hosts whose proxied records Servera itself set up (ADR 0023): for those,
 	// Cloudflare's addresses mean "here, through the proxy", not "somewhere unknown".
 	ownProxy func(host string) bool
-	// here says whether one of our servers answers for the host through a proxy somebody else set up.
-	here  func(ctx context.Context, host string) bool
+	// here says whether one of our servers answers for the host through a proxy somebody else set up,
+	// which has the addresses proxy.
+	here  func(ctx context.Context, host string, proxy []netip.Addr) bool
 	local func(host string) bool
 	// ownCA: certificates are the edge's own, for a private network. Without it and without public
 	// certificates, something in front of the edge ends TLS, and its address may be any.
@@ -233,13 +234,13 @@ func (c domainChecker) check(ctx context.Context, host string) DomainDNS {
 		}
 		if slices.ContainsFunc(ips, inCloudflare) {
 			res.Provider = "Cloudflare"
-			if c.here != nil && c.here(ctx, host) {
+			if c.here != nil && c.here(ctx, host, ips) {
 				res.State = DNSLive
 				res.Detail = "Served through Cloudflare's proxy, which reaches this server."
 				return res
 			}
 			res.State = DNSProxied
-			res.Detail = "Proxied by Cloudflare, and this server does not answer through it. Check that the record leads here and that the zone's SSL/TLS mode is Full (strict). If no certificate is issued, set the record to DNS only until it is."
+			res.Detail = "Proxied by Cloudflare, and this server does not answer through it. Check that the service runs, that the record leads here and that the zone's SSL/TLS mode is Full (strict). If no certificate is issued, set the record to DNS only until it is."
 			return res
 		}
 		res.State = DNSElsewhere

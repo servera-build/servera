@@ -118,14 +118,14 @@ func TestDomainCheckStates(t *testing.T) {
 		t.Errorf("found records = %v", got.Found)
 	}
 	// Proxied by somebody else: live when one of our servers answers through Cloudflare.
-	c.here = func(context.Context, string) bool { return true }
+	c.here = func(context.Context, string, []netip.Addr) bool { return true }
 	if got := c.check(context.Background(), "cf.example.com"); got.State != DNSLive || got.Provider != "Cloudflare" {
 		t.Errorf("proxied record that leads here: %s/%s", got.State, got.Provider)
 	}
 	if got := c.check(context.Background(), "api.example.com"); got.State != DNSElsewhere {
 		t.Errorf("not behind Cloudflare: %s", got.State)
 	}
-	c.here = func(context.Context, string) bool { return false }
+	c.here = func(context.Context, string, []netip.Addr) bool { return false }
 	if got := c.check(context.Background(), "cf.example.com"); got.State != DNSProxied || !strings.Contains(got.Detail, "does not answer through it") {
 		t.Errorf("proxied record that leads elsewhere: %s (%s)", got.State, got.Detail)
 	}

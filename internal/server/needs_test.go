@@ -108,7 +108,7 @@ func TestNeedsListState(t *testing.T) {
 	at, hour := now.Add(-time.Minute), now.Add(-2*time.Hour)
 	for want, ds := range map[bool][]Domain{
 		true: {{DNS: DomainDNS{State: DNSLive}}, {DNS: DomainDNS{State: DNSMissing}}, {DNS: DomainDNS{State: DNSReady}, CreatedAt: hour}, {DNS: DomainDNS{State: DNSReady}, CreatedAt: at, ReachedAt: &hour},
-			{DNS: DomainDNS{State: DNSProxied}, Cloudflare: &DomainCloudflare{Created: []cfRecord{{Proxied: true}}}}, {DNS: DomainDNS{State: DNSError, Provider: "Cloudflare"}}},
+			{DNS: DomainDNS{State: DNSProxied}, Cloudflare: &DomainCloudflare{Created: []cfRecord{{Proxied: true}}}}, {DNS: DomainDNS{State: DNSProxied}, ReachedAt: &hour}, {DNS: DomainDNS{State: DNSError, Provider: "Cloudflare"}}},
 		false: {{DNS: DomainDNS{State: DNSProxied, Provider: "Cloudflare"}}, {DNS: DomainDNS{State: DNSUnchecked}}, {DNS: DomainDNS{State: DNSError}}, {DNS: DomainDNS{State: DNSReady}, CreatedAt: at}, {DNS: DomainDNS{State: DNSLocal}}},
 	} {
 		for _, d := range ds {

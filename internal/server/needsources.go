@@ -362,19 +362,23 @@ func addressTrouble(d Domain, now time.Time) (rank, title, detail, label string)
 			return needWaiting, d.Hostname + " has no certificate yet", "It points here, but https does not work until one is issued.", "Open Domain"
 		}
 	case DNSProxied:
-		if d.ownProxy() && lost {
+		switch {
+		case d.ownProxy() && lost:
 			return needBroken, d.Hostname + " does not answer any more", "Cloudflare, which it goes through, cannot reach this server.", "Open Domain"
+		case lost:
+			// Something at Cloudflare that stops the check, such as Access, looks the same.
+			return needWaiting, d.Hostname + " does not lead here through Cloudflare any more", "Its record may point somewhere else, or something at Cloudflare stops the check.", "Open Domain"
 		}
 	case DNSError:
 		if d.outOfTunnel() && lost {
 			return needBroken, d.Hostname + " does not answer any more", asSentence(d.DNS.Detail), "Open Domain"
 		}
 	}
-	return "", "", "", "" // working, still being looked at, or behind a proxy nobody can see through
+	return "", "", "", "" // working, still being looked at, or behind a proxy it was never seen through
 }
 
 // judged says whether a check can tell if a domain answers: not one nobody has looked at, one whose
-// lookup failed, one behind somebody's own proxy, or one still waiting for its first certificate.
+// lookup failed, one never seen through somebody's own proxy, or one still waiting for its first certificate.
 func (d Domain) judged(now time.Time) bool {
 	switch d.DNS.State {
 	case DNSLive, DNSMissing, DNSElsewhere:
@@ -382,7 +386,7 @@ func (d Domain) judged(now time.Time) bool {
 	case DNSReady:
 		return d.ReachedAt != nil || now.Sub(d.CreatedAt) > time.Hour
 	case DNSProxied:
-		return d.ownProxy()
+		return d.ownProxy() || d.ReachedAt != nil
 	case DNSError:
 		return d.outOfTunnel()
 	}

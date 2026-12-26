@@ -532,6 +532,7 @@ func TestDomainThatJustFailedIsCheckedAgainSoon(t *testing.T) {
 		{"down for an hour, ten minutes later", "ready", "5 hours", "1 hour", "11 minutes", true},
 		{"works", "live", "1 minute", "", "1 minute", false},
 		{"never led here", "missing", "", "1 minute", "1 minute", false},
+		{"behind a proxy, never seen here", "proxied", "", "1 minute", "1 minute", false},
 	} {
 		f.exec(t, `UPDATE domains SET created_at=now() - interval '1 day', dns_state=$1, reached_at=now() - NULLIF($2,'')::interval,
 			failing_since=now() - NULLIF($3,'')::interval, dns_checked_at=now() - $4::interval`, c.state, c.reached, c.failing, c.checked)
@@ -541,6 +542,13 @@ func TestDomainThatJustFailedIsCheckedAgainSoon(t *testing.T) {
 		}
 		if got := len(ds) > 0; got != c.due {
 			t.Errorf("%s: due %v, want %v", c.name, got, c.due)
+		}
+	}
+	// A new one may only wait for its certificate, behind a proxy too.
+	for state, due := range map[string]bool{"ready": true, "proxied": true, "missing": false} {
+		f.exec(t, `UPDATE domains SET created_at=now() - interval '10 minutes', dns_state=$1, reached_at=NULL, failing_since=now(), dns_checked_at=now() - interval '1 minute'`, state)
+		if ds, err := f.s.store.DomainsToCheck(t.Context()); err != nil || (len(ds) > 0) != due {
+			t.Errorf("a new domain that is %s: %d due (%v), want %v", state, len(ds), err, due)
 		}
 	}
 }

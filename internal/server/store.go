@@ -1809,8 +1809,9 @@ func (s *Store) DomainsToCheck(ctx context.Context) ([]Domain, error) {
 	// A new domain that points here waits only for its certificate, which usually comes within a
 	// minute: it is looked at every minute in its first hour, so it shows as live soon after. One that
 	// answered and just failed is looked at every minute too: either it is back, or it is soon known.
+	// Behind Cloudflare's proxy, a new one that waits for its certificate looks like one that leads elsewhere.
 	rows, err := s.db.Query(ctx, `SELECT `+domainCols+` FROM domains WHERE dns_checked_at IS NULL
-		OR (dns_state = 'ready' AND created_at > now() - interval '1 hour' AND dns_checked_at < now() - interval '45 seconds')
+		OR (dns_state IN ('ready','proxied') AND created_at > now() - interval '1 hour' AND dns_checked_at < now() - interval '45 seconds')
 		OR (reached_at IS NOT NULL AND failing_since > now() - interval '15 minutes' AND dns_checked_at < now() - interval '45 seconds')
 		OR dns_checked_at < now() - interval '10 minutes'
 		ORDER BY dns_checked_at NULLS FIRST LIMIT 50`)

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -175,7 +176,7 @@ type Server struct {
 	// through asks a name through Cloudflare, unless a test, which has none, says how.
 	through func(context.Context, string) error
 	// askMark asks which edge answers for a host, as through does (nodenames.go).
-	askMark func(context.Context, string) (string, error)
+	askMark func(ctx context.Context, host string, at []netip.Addr) (string, error)
 	// lookEdge looks at an edge from here, as through does (joinhome.go).
 	lookEdge func(context.Context, protocol.CheckEdgeRequest) error
 	// lookupEdge says where the edge is on the network, as through does (freedoor.go).

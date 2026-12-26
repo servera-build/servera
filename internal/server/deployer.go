@@ -910,7 +910,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 
 	if command, ofProcfile := beforeStart(dep, cfg); command != "" {
 		if ofProcfile {
-			d.logf(dep.ID, "deploy", "Pre-deploy command from the Procfile: %s", command)
+			d.logf(dep.ID, "deploy", "Running pre-deploy command from the Procfile: %s", command)
 		} else {
 			d.logf(dep.ID, "deploy", "Running pre-deploy command: %s", command)
 		}

@@ -63,7 +63,7 @@ func TestReleaseLineOfAProcfile(t *testing.T) {
 	if first.Status != StatusActive || commands != "migrate one" || first.Source.Release != "migrate one" {
 		t.Fatalf("%s (%s), ran %q, kept %q", first.Status, first.StatusDetail, commands, first.Source.Release)
 	}
-	if log := f.log(t, first); !strings.Contains(log, "Pre-deploy command from the Procfile: migrate one") {
+	if log := f.log(t, first); !strings.Contains(log, "Running pre-deploy command from the Procfile: migrate one") {
 		t.Errorf("log:\n%s", log)
 	}
 

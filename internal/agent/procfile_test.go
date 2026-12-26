@@ -20,6 +20,7 @@ func TestAppProcfile(t *testing.T) {
 		procfile string
 		railpack string
 		vite     bool
+		plain    bool // no language, but files a static site would have
 		env      map[string]string
 		start    string // the service's start command
 		starts   string
@@ -40,6 +41,9 @@ func TestAppProcfile(t *testing.T) {
 		"alone, railpack.json":     {procfile: release, railpack: `{"deploy":{"startCommand":"node other.js"}}`, starts: "node other.js", own: true},
 		"worker in railpack.json":  {procfile: release + web + "worker: node worker.js\n", railpack: `{"deploy":{"startCommand":"node worker.js"}}`, starts: "node worker.js", own: true},
 		"web in the settings":      {procfile: release + web, start: "node web.js", starts: "node web.js"},
+		"no language, beside web":  {procfile: release + "web: ./server serve\n", plain: true, starts: "./server serve"},
+		"no language, alone":       {procfile: release, plain: true, starts: "caddy run --config Caddyfile --adapter caddyfile 2>&1", files: true},
+		"static by railpack.json":  {procfile: release, railpack: `{"provider":"staticfile"}`, starts: "caddy run --config Caddyfile --adapter caddyfile 2>&1", files: true},
 		"worker in the settings":   {procfile: release + web + "worker: node worker.js\n", start: "node worker.js", starts: "node worker.js", own: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -47,6 +51,14 @@ func TestAppProcfile(t *testing.T) {
 			files := map[string]string{"package.json": `{"name":"x","scripts":{"start":"node server.js"}}`, "server.js": "", "Procfile": tc.procfile}
 			if tc.railpack != "" {
 				files["railpack.json"] = tc.railpack
+			}
+			if tc.plain || tc.railpack == `{"provider":"staticfile"}` {
+				files["index.html"] = ""
+			}
+			if tc.plain {
+				delete(files, "package.json")
+				delete(files, "server.js")
+				files["server"] = ""
 			}
 			if tc.vite {
 				files["package.json"] = `{"name":"x","scripts":{"build":"vite build"},"devDependencies":{"vite":"8"}}`

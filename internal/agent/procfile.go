@@ -9,6 +9,8 @@ import (
 	"github.com/railwayapp/railpack/core"
 	rpapp "github.com/railwayapp/railpack/core/app"
 	"github.com/railwayapp/railpack/core/logger"
+	"github.com/railwayapp/railpack/core/providers/node"
+	"github.com/railwayapp/railpack/core/providers/staticfile"
 
 	"github.com/servera-build/servera/internal/model"
 )
@@ -74,7 +76,12 @@ func startSet(app *rpapp.App, env *rpapp.Environment, opts *core.GenerateBuildPl
 	return cfg.Deploy.StartCmd, nil
 }
 
-// servesFiles says whether Railpack found by itself, or by RAILPACK_SPA_OUTPUT_DIR, that the app is a static site.
+// servesFiles says whether the image is Railpack's web server with the files of a static site: it has nothing
+// a command of the app's could run with. What was detected does not say it: a web: line or a railpack.json
+// can make something else of the app.
 func servesFiles(res *core.BuildResult) bool {
-	return res.Metadata["nodeIsSPA"] == "true" || slices.Contains(res.DetectedProviders, "staticfile")
+	start := res.Plan.Deploy.StartCmd
+	return slices.ContainsFunc([]string{staticfile.CaddyfilePath, node.DefaultCaddyfilePath}, func(file string) bool {
+		return strings.HasPrefix(start, "caddy run --config "+file+" --adapter caddyfile")
+	})
 }

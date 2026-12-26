@@ -347,7 +347,7 @@ describe('its steps', () => {
     const d = deployment({ config: config({ deploy: { resources: {}, preDeployCommand: 'npm run migrate' } }), startedAt: at(45) })
     expect(read(d, lines)).toEqual([['Build', 'done', 37], ['Pre-Deploy', 'done', 7], ['Start', 'done', 1], ['Check', 'done', 4]])
 
-    const ofProcfile = [log[0], line(2, 38, 'Pre-deploy command from the Procfile: npm run migrate'), ...lines.slice(2)]
+    const ofProcfile = [log[0], line(2, 38, 'Running pre-deploy command from the Procfile: npm run migrate'), ...lines.slice(2)]
     expect(read(deployment({ source: { release: 'npm run migrate' }, startedAt: at(45) }), ofProcfile)).toEqual(read(d, lines))
     // While it runs, the page may have the deployment from before it was built.
     expect(read(deployment({ liveAt: null, startedAt: null, buildFinishedAt: null, status: 'building' }), ofProcfile.slice(0, 2))[1]).toEqual(['Pre-Deploy', 'now', undefined])

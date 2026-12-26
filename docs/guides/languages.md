@@ -41,7 +41,7 @@ scripts.
 
 When Railpack builds the app and its `Procfile` has a line such as `release: python manage.py migrate`,
 that command runs before each new version starts, as the pre-deploy command does. The version does not
-start when it fails. The deployment's log says `Pre-deploy command from the Procfile:` and the command.
+start when it fails. The deployment's log says `Running pre-deploy command from the Procfile:` and the command.
 
 - The line belongs to the version: a redeploy or a rollback runs the one of the version it brings back.
 - A **Pre-deploy command** in the settings, `servera.ts` or `railway.json` wins. To run nothing, set it to `true`.

@@ -28,7 +28,7 @@ workspaces and projects.
 | Automatic database takeover | register, guard, voters | `internal/takeover`, `docs/formal` (TLA+) |
 | CLI and its MCP server | user's machine | `cmd/servera`, `internal/cli` |
 | Install, upgrade, dashboard upgrade | root shell on the server | `scripts/install.sh`, `scripts/upgrade.sh`, `scripts/upgrader.sh`, `internal/server/selfupgrade.go` |
-| Release images | GHCR, signed with cosign | `.github/workflows/release.yml` |
+| Release images | GHCR, signed with cosign, listed by digest in the release; actions pinned to commits | `.github/workflows/release.yml`, `check_images` in `scripts/install.sh` |
 
 [Architecture overview](overview.md) has more; every decision that is hard to reverse
 has an ADR in [docs/adr](../adr/README.md).

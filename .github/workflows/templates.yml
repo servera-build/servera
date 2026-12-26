@@ -31,7 +31,7 @@ jobs:
     outputs:
       shards: ${{ steps.keys.outputs.shards }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: Templates to run, in shards
@@ -77,8 +77,8 @@ jobs:
         keys: ${{ fromJSON(needs.plan.outputs.shards) }}
     name: e2e (${{ matrix.keys }})
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
       - name: Unit tests of the templates

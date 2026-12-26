@@ -104,6 +104,8 @@ check and a vulnerability scan on every pull request.
   [Errors](docs/guides/api-tokens.md#errors). Clients branch on the code, never on the text.
 - **Database migrations** must stay compatible with the last release (`scripts/check-migrations.sh`,
   [ADR 0021](docs/adr/0021-upgrade-compatibility.md)): add, never rename or drop in the same release.
+- **GitHub Actions** are named by the full commit with the version behind it
+  (`actions/checkout@<commit> # v4.4.0`); CI refuses a tag, which can be moved to other code.
 - **Database versions** live in one file, [`internal/catalog/catalog.json`](internal/catalog/catalog.json)
   ([ADR 0029](docs/adr/0029-pinned-images-and-version-catalog.md)). A weekly workflow refreshes each
   series' end of support from endoflife.date and opens a pull request; offering a new series means

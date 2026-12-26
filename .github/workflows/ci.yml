@@ -19,7 +19,7 @@ jobs:
   go:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/go
         with:
           cache: build
@@ -59,7 +59,7 @@ jobs:
     env:
       PART: ${{ matrix.part }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/go
         with:
           cache: ${{ matrix.part == 'others' && 'race-others' || 'race-server' }}
@@ -77,7 +77,7 @@ jobs:
     # ADR 0033, many more seeds than the tests take, without the race detector, which slows it tenfold.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/go
         with:
           cache: build
@@ -88,7 +88,7 @@ jobs:
   scripts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # tags: the migration check compares with the last release
       - name: Migrations stay compatible with the last release (ADR 0021)
@@ -97,6 +97,12 @@ jobs:
         run: shellcheck -S warning scripts/*.sh
       - name: The installer's check of port 8080
         run: scripts/install-port-test.sh
+      - name: The installer's check of the images
+        run: scripts/install-images-test.sh
+      - name: Actions are pinned to a commit
+        # A tag can be moved to other code; the release workflow signs and publishes.
+        run: |
+          ! grep -rnE '^[^#]*uses:' .github | grep -vE 'uses: (\./|[^ ]+@[0-9a-f]{40} # v[0-9])'
       - name: Validate production compose files
         run: |
           printf 'SERVERA_DB_PASSWORD=x\nSERVERA_SECRET_KEY=x\nSERVERA_NODE_TOKEN=x\nSERVERA_BASE_DOMAIN=a.example.com\nSERVERA_PANEL_DOMAIN=p.example.com\nSERVERA_SERVER_URL=wss://p.example.com/api/agent/connect\nSERVERA_SERVER_IMAGE=s:1\nSERVERA_AGENT_IMAGE=a:1\nSERVERA_MESH_ENDPOINT=192.0.2.1:51820\nSERVERA_STORAGE_RPC_SECRET=x\nSERVERA_STORAGE_ADMIN_TOKEN=x\n' > /tmp/env
@@ -107,12 +113,12 @@ jobs:
     # The TLA+ models of ADR 0033: the designs hold, the flawed variants are caught.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: "21"
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/servera/tla
           key: tla2tools-${{ hashFiles('scripts/tla-check.sh') }}
@@ -127,8 +133,8 @@ jobs:
       edge: ${{ steps.changed.outputs.edge }}
       runtimes: ${{ steps.runtimes.outputs.changes }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         id: changed
         with:
           filters: |
@@ -138,7 +144,7 @@ jobs:
             edge:
               - images/edge/**
               - scripts/edge-image-test.sh
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         id: runtimes
         with:
           filters: |
@@ -156,7 +162,7 @@ jobs:
     if: needs.changed-images.outputs.postgres == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: docker build --build-arg PG_MAJOR=18 -t servera-postgres-test:18 images/postgres
       - run: scripts/pg-image-test.sh servera-postgres-test:18 18
 
@@ -166,8 +172,8 @@ jobs:
     if: needs.changed-images.outputs.edge == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: images/edge/streamguard/go.mod
           cache-dependency-path: images/edge/streamguard/go.sum
@@ -187,7 +193,7 @@ jobs:
       matrix:
         runtime: ${{ fromJSON(needs.changed-images.outputs.runtimes) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: docker build -t servera-function-test images/functions/${{ matrix.runtime }}
       - run: scripts/function-image-test.sh ${{ matrix.runtime }} servera-function-test
 
@@ -197,8 +203,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -213,8 +219,8 @@ jobs:
   images:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - name: Build server image
         run: docker build -f deploy/docker/Dockerfile --target server -t servera/server:ci .
       - name: Build agent image

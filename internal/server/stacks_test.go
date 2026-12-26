@@ -233,6 +233,7 @@ func TestTemplatesKeepTheirWiring(t *testing.T) {
 		"gitea":     {"GITEA__database__PASSWD": "${{postgres.POSTGRES_PASSWORD}}"},
 		"ghost":     {"database__connection__password": "${{mysql.MYSQL_ROOT_PASSWORD}}"},
 		"directus":  {"DB_CONNECTION_STRING": "postgresql://directus:${{postgres.POSTGRES_PASSWORD}}@postgres:5432/directus"},
+		"budibase":  {"LANG": "C.UTF-8"},
 		"glitchtip": {"VALKEY_URL": "redis://default:${{redis.REDIS_PASSWORD}}@redis:6379/0"},
 	}
 	for key, vars := range want {

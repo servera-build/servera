@@ -1,0 +1,36 @@
+# Budibase starts Redis unconditionally and uses several buckets in MinIO. Keep both
+# alongside CouchDB in the single image, with their data on the same volume.
+x-servera:
+  name: Budibase
+  description: A low-code builder for internal tools, forms and workflows on your own data. Needs about 4 GB of memory.
+  category: Productivity
+  website: https://budibase.com
+  license: GPL-3.0
+  signIn: { userVariable: BB_ADMIN_USER_EMAIL, passwordVariable: BB_ADMIN_USER_PASSWORD }
+  icon: { color: "var(--fg)" }
+
+services:
+  budibase:
+    image: budibase/budibase:v4.6.0
+    x-servera: { name: Budibase }
+    ports: ["80:80"]
+    environment:
+      LANG: C.UTF-8
+      BB_ADMIN_USER_EMAIL: ${BB_ADMIN_USER_EMAIL:-admin@example.com}
+      BB_ADMIN_USER_PASSWORD: ${BB_ADMIN_USER_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      API_ENCRYPTION_KEY: ${API_ENCRYPTION_KEY}
+      COUCHDB_USER: ${COUCHDB_USER_KEY}
+      COUCHDB_PASSWORD: ${COUCHDB_PASSWORD}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY}
+      LITELLM_DB_PASSWORD: ${LITELLM_DB_PASSWORD}
+    volumes:
+      - data:/data
+
+volumes:
+  data:

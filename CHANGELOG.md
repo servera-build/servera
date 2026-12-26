@@ -611,6 +611,8 @@ Ugur Celik (@ucsurf). Thank you!
   password.
 - **Cap template.** A CAPTCHA of your own that checks visitors with a proof of work instead of
   pictures, in one step: Cap with its Valkey, and its dashboard behind a generated key.
+- **Budibase template.** Build internal tools, forms and workflows on your own data in one step,
+  with a generated password for the first admin.
 
 ### Changed
 

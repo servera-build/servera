@@ -222,6 +222,7 @@ belong to their owners and only name the app a template deploys.
 | LiteLLM | its bullet-train mark, vectorized by [selfh.st/icons](https://github.com/selfhst/icons/blob/main/svg/litellm.svg) (CC-BY-4.0), drawn as one shape so it shows as a one-color mark; the mark itself is LiteLLM's |
 | Phoenix | its mark from [Arize-ai/phoenix](https://github.com/Arize-ai/phoenix/blob/main/plugins/claude/arize-phoenix/assets/logo.svg) (Elastic-2.0), drawn as one shape so it shows as a one-color mark |
 | Cap | its logo from [tiagozip/cap](https://github.com/tiagozip/cap/blob/main/docs/public/logo.png) (Apache-2.0), redrawn as a one-color mark |
+| Budibase | Simple Icons 16.40.0 |
 | Crawl4AI | its mark from [unclecode/crawl4ai](https://github.com/unclecode/crawl4ai/blob/main/deploy/docker/static/assets/logo.png) (Apache-2.0), redrawn as a one-color mark |
 | LightRAG | its logo from [HKUDS/LightRAG](https://github.com/HKUDS/LightRAG/blob/main/lightrag_webui/src/assets/logo.svg) (MIT), drawn as it is |
 | LocalAI | a generic processor mark, Lucide's [cpu](https://lucide.dev/icons/cpu) (ISC): LocalAI's own mark is not licensed for use as an app icon |

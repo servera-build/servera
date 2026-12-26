@@ -31,6 +31,7 @@ const (
 
 type logShipper struct {
 	docker  *client.Client
+	list    *containerList
 	log     *slog.Logger
 	cursors string // file of the last shipped timestamp per container
 
@@ -41,8 +42,8 @@ type logShipper struct {
 	wake      chan struct{}
 }
 
-func newLogShipper(docker *client.Client, dataDir string, log *slog.Logger) *logShipper {
-	s := &logShipper{docker: docker, log: log, cursors: filepath.Join(dataDir, "log-cursors.json"),
+func newLogShipper(docker *client.Client, list *containerList, dataDir string, log *slog.Logger) *logShipper {
+	s := &logShipper{docker: docker, list: list, log: log, cursors: filepath.Join(dataDir, "log-cursors.json"),
 		following: map[string]bool{}, last: map[string]time.Time{}, wake: make(chan struct{}, 1)}
 	if raw, err := os.ReadFile(s.cursors); err == nil {
 		_ = json.Unmarshal(raw, &s.last)
@@ -70,14 +71,15 @@ func (s *logShipper) Run(ctx context.Context) {
 }
 
 func (s *logShipper) discover(ctx context.Context) {
-	res, err := s.docker.ContainerList(ctx, client.ContainerListOptions{
-		Filters: client.Filters{}.Add("label", LabelManaged+"=true").Add("label", LabelKind+"=workload"),
-	})
+	running, err := s.list.running(ctx)
 	if err != nil {
 		return
 	}
 	alive := map[string]bool{}
-	for _, c := range res.Items {
+	for _, c := range running {
+		if !isWorkload(c) {
+			continue
+		}
 		alive[c.ID] = true
 		s.mu.Lock()
 		busy := s.following[c.ID]

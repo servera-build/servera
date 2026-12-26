@@ -39,7 +39,7 @@ func TestWhatEndedWithItsServerStartsAgain(t *testing.T) {
 			var all []string
 			for n, b := range boxes {
 				if b.state == "exited" {
-					all = append(all, fmt.Sprintf(`{"Id":%q,"Names":["/%s"],"State":"exited","Labels":{"dev.servera.config-hash":"h"}}`, n, n))
+					all = append(all, fmt.Sprintf(`{"Id":%q,"Names":["/%s"],"State":"exited","Labels":{"dev.servera.managed":"true","dev.servera.kind":"workload","dev.servera.config-hash":"h"}}`, n, n))
 				}
 			}
 			_, _ = io.WriteString(w, "["+strings.Join(all, ",")+"]")

@@ -26,6 +26,10 @@ How to write an entry:
 
 ### Fixed
 
+- **An idle server is idle.** Servera asked Docker for the list of containers more than once a second, and with many
+  services Docker spent much of its time on the answer. It now asks when something has changed. On a test server with
+  117 containers, Docker used a third of the processor time it did before. Thanks to @omersrnone, who found and measured
+  it.
 - **An update of an extension is announced.** It was only seen by whoever opened Settings → Extensions. Now it is a
   suggestion in the list behind **All fine**, as a new version of Servera is, and a small dot marks **Settings** and
   the word in it, **Extensions** or **Updates**, that leads to an update. **Not Now** in the list takes the dot away too.

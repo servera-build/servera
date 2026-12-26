@@ -46,6 +46,8 @@ const (
 type Runtime struct {
 	docker *client.Client
 	log    *slog.Logger
+	// containers is what those read who look every few seconds.
+	containers *containerList
 	// systemContainers are joined to every environment network (edge proxy, agent itself)
 	// so they can route to and health-check workloads.
 	systemContainers []string
@@ -127,7 +129,7 @@ type healthState struct {
 func (r *Runtime) SetAgentImage(image string) { r.agentImage = image }
 
 func NewRuntime(docker *client.Client, log *slog.Logger, systemContainers []string) *Runtime {
-	r := &Runtime{docker: docker, log: log, systemContainers: systemContainers, health: map[string]*healthState{}, addrs: map[string]keptAddr{}, rules: map[string]appliedRules{}}
+	r := &Runtime{docker: docker, log: log, containers: newContainerList(docker, log), systemContainers: systemContainers, health: map[string]*healthState{}, addrs: map[string]keptAddr{}, rules: map[string]appliedRules{}}
 	r.gw = newGateway(r, log)
 	r.statusKick = make(chan struct{}, 1)
 	r.measureKick = make(chan struct{}, 1)
@@ -136,6 +138,7 @@ func NewRuntime(docker *client.Client, log *slog.Logger, systemContainers []stri
 
 // kickStatus asks the agent to report its status now rather than at the next tick.
 func (r *Runtime) kickStatus() {
+	r.containers.changed() // it is about something that has just happened
 	select {
 	case r.statusKick <- struct{}{}:
 	default:
@@ -1295,9 +1298,15 @@ const statusConcurrency = 16
 
 // Status reports every managed workload with its health and resource usage.
 func (r *Runtime) Status(ctx context.Context) ([]protocol.WorkloadStatus, error) {
-	existing, err := r.listWorkloads(ctx)
+	all, err := r.containers.all(ctx)
 	if err != nil {
 		return nil, err
+	}
+	existing := map[string]container.Summary{}
+	for _, c := range all {
+		if isWorkload(c) && len(c.Names) > 0 {
+			existing[strings.TrimPrefix(c.Names[0], "/")] = c
+		}
 	}
 	type item struct {
 		name string

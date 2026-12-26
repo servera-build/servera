@@ -233,7 +233,7 @@ func agentFor(t *testing.T, dir, url string) *Agent {
 	t.Helper()
 	docker, log := (&fakeDocker{}).client(t), slog.New(slog.DiscardHandler)
 	return &Agent{cfg: Config{DataDir: dir, Token: "node-token"}, log: log, docker: docker, runtime: NewRuntime(docker, log, nil),
-		urls: loadServerURLs(dir, url), cp: newControlPlane(docker, dir, "node-token", log), shipper: newLogShipper(docker, dir, log),
+		urls: loadServerURLs(dir, url), cp: newControlPlane(docker, dir, "node-token", log), shipper: newLogShipper(docker, newContainerList(docker, log), dir, log),
 		access: NewAccessLog("", log), kick: make(chan struct{}, 1), requests: map[string]context.CancelFunc{}, finished: map[string]keptResult{}}
 }
 

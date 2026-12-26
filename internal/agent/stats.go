@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -116,7 +115,7 @@ func (r *Runtime) RunContainerMeter(ctx context.Context) {
 func (r *Runtime) measureOthers(ctx context.Context) {
 	lctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	res, err := r.docker.ContainerList(lctx, client.ContainerListOptions{})
+	list, alive, err := r.containers.others(lctx)
 	if err != nil {
 		return
 	}
@@ -124,15 +123,7 @@ func (r *Runtime) measureOthers(ctx context.Context) {
 	for _, o := range r.OtherContainers() {
 		known[o.Name] = o
 	}
-	alive := make(map[string]bool, len(res.Items))
-	for _, c := range res.Items {
-		alive[c.ID] = true
-	}
 	pruneCPUSamples(alive)
-	list := slices.DeleteFunc(res.Items, func(c container.Summary) bool {
-		// An address holder uses next to nothing, and every service has one: they would hide the rest.
-		return c.Labels[LabelKind] == "workload" || c.Labels[LabelKind] == kindAddress || len(c.Names) == 0
-	})
 	out := make([]protocol.OtherContainer, len(list))
 	sem := make(chan struct{}, statusConcurrency)
 	var wg sync.WaitGroup

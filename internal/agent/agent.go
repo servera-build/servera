@@ -151,7 +151,7 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 		log:         log,
 		docker:      docker,
 		runtime:     rt,
-		shipper:     newLogShipper(docker, cfg.DataDir, log),
+		shipper:     newLogShipper(docker, rt.containers, cfg.DataDir, log),
 		edge:        NewEdge(cfg.EdgeAdmin, cfg.ACMEEmail, cfg.AskURL),
 		access:      NewAccessLog("", log),
 		builder: &Builder{BuildKitAddr: cfg.BuildKitAddr, WorkDir: cfg.DataDir + "/builds", Docker: docker,
@@ -191,6 +191,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	go a.watchSystemRestarts(ctx)
 	go a.syncGuardLoop(ctx)
 	go a.takeover.Start(ctx)
+	go a.runtime.containers.watch(ctx)
 	go a.runtime.RunVolumeMeter(ctx)
 	go a.runtime.RunContainerMeter(ctx)
 	go a.shipper.Run(ctx)

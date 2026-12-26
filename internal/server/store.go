@@ -330,6 +330,9 @@ type DeploymentSource struct {
 	UploadSHA256 string `json:"uploadSha256,omitempty"`
 	// Folder is where the archive came from, when Servera planned it (ADR 0106).
 	Folder *FolderSource `json:"folder,omitempty" description:"The folder it is a version of, when Servera worked out how to run it."`
+	// Release is the release: line of the Procfile it was built from. It belongs to the version, so a
+	// deployment that runs the same image again runs it too.
+	Release string `json:"release,omitempty" description:"The release: line of its Procfile. Runs before the version starts, when the service has no pre-deploy command of its own."`
 	// ReuseOf is the deployment whose built image this one runs unchanged (a move, ADR 0031; one
 	// deployed anyway, ADR 0105): nothing is built when the image can be copied to the node.
 	ReuseOf string `json:"reuseOf,omitempty"`

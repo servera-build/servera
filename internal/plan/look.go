@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/servera-build/servera/internal/model"
 )
 
 // look reads one folder as an app; nil when nothing in it says that it is one. The order is the
@@ -248,11 +250,11 @@ func extra(t *Tree, dir string, main *App) (out []App) {
 		return out
 	}
 	for _, l := range procfile(t, dir) {
-		if l[0] == "web" || l[0] == "release" || main.Builder != "railpack" || main.static() {
+		if l.Name == "web" || l.Name == "release" || main.Builder != "railpack" || main.static() {
 			continue
 		}
 		a := *main
-		a.Name, a.Answers, a.Start, a.PreDeploy, a.Port, a.AskStart = l[0], false, l[1], "", 0, false
+		a.Name, a.Answers, a.Start, a.PreDeploy, a.Port, a.AskStart = l.Name, false, l.Command, "", 0, false
 		out = append(out, a)
 	}
 	return out
@@ -260,15 +262,8 @@ func extra(t *Tree, dir string, main *App) (out []App) {
 
 // Procfile.
 
-func procfile(t *Tree, dir string) (out [][2]string) {
-	for _, line := range strings.Split(t.Text(join(dir, "Procfile")), "\n") {
-		name, command, ok := strings.Cut(line, ":")
-		name, command = strings.TrimSpace(name), strings.TrimSpace(command)
-		if ok && name != "" && command != "" && !strings.HasPrefix(name, "#") {
-			out = append(out, [2]string{name, command})
-		}
-	}
-	return out
+func procfile(t *Tree, dir string) []model.ProcfileLine {
+	return model.ReadProcfile(t.Text(join(dir, "Procfile")))
 }
 
 // procfile takes the commands of a Procfile: web starts the app, release runs before a deployment.
@@ -278,15 +273,15 @@ func (a *App) procfile(t *Tree, dir string) {
 		return
 	}
 	for _, l := range lines {
-		switch l[0] {
+		switch l.Name {
 		case "web":
-			a.Start, a.AskStart, a.Answers = l[1], false, true
+			a.Start, a.AskStart, a.Answers = l.Command, false, true
 		case "release":
-			a.PreDeploy = l[1]
+			a.PreDeploy = l.Command
 		}
 	}
-	if len(lines) == 1 && lines[0][0] != "web" && lines[0][0] != "release" {
-		a.Start, a.AskStart, a.Answers = lines[0][1], false, false
+	if len(lines) == 1 && lines[0].Name != "web" && lines[0].Name != "release" {
+		a.Start, a.AskStart, a.Answers = lines[0].Command, false, false
 	}
 }
 

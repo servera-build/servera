@@ -6628,6 +6628,8 @@ export interface components {
             message?: string;
             /** @description The older deployment this one puts back. */
             putBack?: string;
+            /** @description The release: line of its Procfile. Runs before the version starts, when the service has no pre-deploy command of its own. */
+            release?: string;
             repo?: string;
             reuseOf?: string;
             runtime?: string;

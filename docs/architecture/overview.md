@@ -85,7 +85,7 @@ and ends as `skipped` when one fails or a newer push replaces it (guides/github.
    them, encrypted, into the deployment. Changing a variable affects the next deploy only.
 4. **Build** on the node: shallow clone of the exact commit, Railpack or Dockerfile via BuildKit,
    image loaded into the node's Docker. Prebuilt images are pulled instead.
-5. **Pre-deploy command** (migrations) in a one-off container on the environment network.
+5. **Pre-deploy command** (migrations), or else the `release:` line of the `Procfile` that Railpack built the version from, in a one-off container on the environment network.
 6. **Deploy**: new containers start next to the old ones (zero downtime). Services with a
    volume stop the old container first, so two database processes never share a data directory.
    A database image is checked against the data before that (ADR 0027): one that cannot open it

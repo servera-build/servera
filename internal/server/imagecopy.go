@@ -297,6 +297,7 @@ func sameImageSource(prev Deployment) DeploymentSource {
 	if builtImage(prev.Image) {
 		src.ReuseOf = prev.ID.String()
 		src.Repo, src.Branch = prev.Source.Repo, prev.Source.Branch
+		src.Release = prev.Source.Release
 	}
 	return src
 }

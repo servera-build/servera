@@ -16,7 +16,7 @@ Press a row to open it:
   printed last and a button to the setting that mends it, such as **Raise Memory** or **Edit
   Variables**. [When a deploy does not go live](troubleshooting.md) goes through the usual ones.
 - **Its steps** and how long each took: Build (Pull for an image), Pre-Deploy when the service has
-  such a command, Start until the containers run, Check until they pass their
+  such a command or its `Procfile` a [`release:` line](languages.md#a-release-line-in-the-procfile), Start until the containers run, Check until they pass their
   [health check](health-checks.md) and the service's addresses lead to them. A press on a step goes to its part of the log.
 - **Its log**, from the clone or pull to the last line, with a red bar beside errors. It follows new
   lines and stops while you read further up. `/` searches it; the ⋯ menu downloads it.

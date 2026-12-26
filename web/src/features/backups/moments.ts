@@ -107,7 +107,7 @@ export interface Happening {
  * command runs at the end of the build, its containers after it. Null when none of it ran.
  */
 export function ranAt(d: Deployment): string | null {
-  if (d.config.deploy?.preDeployCommand || /pre-deploy command/i.test(d.statusDetail)) return d.buildStartedAt
+  if (d.config.deploy?.preDeployCommand || d.source?.release || /pre-deploy command/i.test(d.statusDetail)) return d.buildStartedAt
   return d.startedAt
 }
 

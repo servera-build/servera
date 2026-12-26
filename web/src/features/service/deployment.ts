@@ -405,7 +405,7 @@ export function stepsOf(d: Deployment, lines: DeploymentLogLine[]): Step[] {
 
   // The build ends at the deploy's first words; the lines a deployment ends with are not among them.
   const next = first(began, (l) => l.stream === 'deploy' && !/^(✖|Cancelled|Superseded)/.test(l.line))
-  const prepare = first(began, (l) => l.line.startsWith('Running pre-deploy command'))
+  const prepare = first(began, (l) => /^(Running pre-deploy command|Pre-deploy command from the Procfile): /.test(l.line))
   const check = first(started, (l) => l.line.startsWith('Checking '))
   const start = prepare ? first(at(prepare), (l) => l.stream === 'deploy' && l.line.startsWith('Starting ')) : next
   const built = at(next) ?? (started !== undefined || live !== undefined ? time(d.buildFinishedAt) : undefined)
@@ -414,7 +414,7 @@ export function stepsOf(d: Deployment, lines: DeploymentLogLine[]): Step[] {
   const steps: Array<Omit<Step, 'state' | 'took'> & { from?: number; to?: number }> = [
     ...(d.trigger === 'move' && d.status === 'moving' ? [{ id: 'move' as const, label: 'Move', from: time(d.createdAt) }] : []),
     { id: 'build', label: isFetched(d) ? 'Pull' : 'Build', from: began, to: built, seq: lines[0]?.seq },
-    ...(d.config.deploy.preDeployCommand && !(over !== undefined && !prepare) ? [{ id: 'prepare' as const, label: 'Pre-Deploy', from: at(prepare), to: at(start) ?? started, seq: prepare?.seq }] : []),
+    ...((d.config.deploy.preDeployCommand || d.source.release || prepare) && !(over !== undefined && !prepare) ? [{ id: 'prepare' as const, label: 'Pre-Deploy', from: at(prepare), to: at(start) ?? started, seq: prepare?.seq }] : []),
     ...(job
       ? []
       : [

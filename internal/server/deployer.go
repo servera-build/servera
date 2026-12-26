@@ -275,6 +275,29 @@ func (d *deployer) applyCodeConfig(ctx context.Context, dep *Deployment, cfg *mo
 	return true
 }
 
+// takeRelease keeps the release: line of the Procfile a version was built from, to run before it starts.
+// It counts where web: counts. A service with a start command of its own is often the worker beside the
+// site, from the same source: both would migrate the same database at the same time.
+func (d *deployer) takeRelease(dep *Deployment, cfg model.ServiceConfig, built protocol.BuildResult) {
+	dep.Source.Release = ""
+	switch {
+	case built.Release == "":
+	case !built.OwnStart:
+		dep.Source.Release = built.Release
+	case cfg.Deploy.PreDeployCommand == "":
+		d.logf(dep.ID, "build", "The release: line of the Procfile is not run, as this service has a start command of its own. To run it here, set it as the pre-deploy command")
+	}
+}
+
+// beforeStart is what runs before a deployment starts: the service's own command, or else the release: line
+// of the Procfile it was built from.
+func beforeStart(dep Deployment, cfg model.ServiceConfig) (command string, ofProcfile bool) {
+	if cfg.Deploy.PreDeployCommand != "" || dep.Source.Release == "" {
+		return cfg.Deploy.PreDeployCommand, false
+	}
+	return dep.Source.Release, true
+}
+
 // placeWaiting picks the node for a deployment. When no node can take it because the servers are
 // offline (an agent reconnecting, a server rebooting), it waits for one to come back instead of
 // failing at once: a few seconds without a connection should not fail a deploy. Others build
@@ -701,6 +724,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		if !d.applyCodeConfig(ctx, &dep, &cfg, res.CodeConfig) {
 			return
 		}
+		d.takeRelease(&dep, cfg, res)
 	case model.SourceRepo:
 		repoURL, _ := model.NormalizeRepoURL(cfg.Source.Repo)
 		image := fmt.Sprintf("servera/%s:%s", dep.ServiceID, dep.ID)
@@ -743,6 +767,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		if !d.applyCodeConfig(ctx, &dep, &cfg, res.CodeConfig) {
 			return
 		}
+		d.takeRelease(&dep, cfg, res)
 	case model.SourceImage, model.SourceHTTP:
 		image := cfg.Source.Image
 		if sourceType == model.SourceHTTP {
@@ -883,14 +908,18 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		return
 	}
 
-	if cfg.Deploy.PreDeployCommand != "" {
-		d.logf(dep.ID, "deploy", "Running pre-deploy command: %s", cfg.Deploy.PreDeployCommand)
+	if command, ofProcfile := beforeStart(dep, cfg); command != "" {
+		if ofProcfile {
+			d.logf(dep.ID, "deploy", "Pre-deploy command from the Procfile: %s", command)
+		} else {
+			d.logf(dep.ID, "deploy", "Running pre-deploy command: %s", command)
+		}
 		var res protocol.ExecResult
 		printed := newTailBuffer(cronOutputMax)
 		defer d.srv.bringEnvironment(ctx, nodeID, dep.EnvironmentID)() // until its own containers are there
 		auth, _ := d.srv.pullAuthFor(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), dep.Image)
 		err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestExec, protocol.ExecRequest{
-			Name: d.srv.oneOffName("srv-predeploy-", nodeID, dep), Image: dep.Image, ServiceID: dep.ServiceID.String(), PullAuth: auth, Command: []string{cfg.Deploy.PreDeployCommand},
+			Name: d.srv.oneOffName("srv-predeploy-", nodeID, dep), Image: dep.Image, ServiceID: dep.ServiceID.String(), PullAuth: auth, Command: []string{command},
 			Env: env, Network: networkName(dep.EnvironmentID), Subnet: d.srv.envSubnet(ctx, nodeID, dep.EnvironmentID), Timeout: 1800, MemoryMB: cfg.Deploy.Resources.MemoryMB, CPUs: cfg.Deploy.Resources.CPUs,
 			User: cfg.Deploy.User, WorkingDir: cfg.Deploy.WorkingDir, ShmSizeMB: cfg.Deploy.ShmSizeMB,
 		}, func(lines []protocol.LogLine) {

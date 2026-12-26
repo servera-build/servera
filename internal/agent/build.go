@@ -232,9 +232,12 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 		close(progressDone)
 	}()
 
+	var procfile appProcfile
+	var ownStart bool
 	switch builder {
 	case model.BuilderDockerfile:
 		logf("system", "Building with Dockerfile "+dockerfile)
+		readAppProcfile(appDir).leftOut("when a Dockerfile builds the app", logf)
 		dfDir, err := b.prepareDockerfile(appDir, dockerfile, logf)
 		if err != nil {
 			close(statusCh)
@@ -283,7 +286,17 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 			close(statusCh)
 			return nil, err
 		}
+		procfile = readAppProcfile(appDir)
+		restore, err := procfile.hideRelease()
+		if err != nil {
+			close(statusCh)
+			return nil, err
+		}
 		result, err := core.GenerateBuildPlan(app, rpapp.NewEnvironment(&env), opts)
+		if err := restore(); err != nil {
+			close(statusCh)
+			return nil, err
+		}
 		if result != nil {
 			for _, l := range result.Logs {
 				if builder == model.BuilderStatic && staticNoise(l.Msg) {
@@ -303,6 +316,21 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 		if !result.Success || result.Plan == nil {
 			close(statusCh)
 			return nil, errors.New("railpack could not determine how to build this app; add a Dockerfile or set build/start commands")
+		}
+		if builder == model.BuilderStatic || servesFiles(result) {
+			procfile.leftOut("for a static site", logf)
+			procfile.release = ""
+		}
+		if procfile.release != "" {
+			set, err := startSet(app, rpapp.NewEnvironment(&env), opts)
+			if err != nil {
+				close(statusCh)
+				return nil, fmt.Errorf("railpack: %w", err)
+			}
+			ownStart = procfile.ownStart(set)
+			if strings.HasPrefix(set, procfile.release+" && ") {
+				procfile.release = "" // the start command runs it, as that of a dropped folder with a volume does
+			}
 		}
 		if builder == model.BuilderStatic && req.SPAFallback {
 			if err := withSPAFallback(result.Plan); err != nil {
@@ -348,7 +376,7 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 		return nil, fmt.Errorf("load image into docker: %w", err)
 	}
 	logf("system", "Image built: "+req.Image)
-	return &protocol.BuildResult{Image: req.Image, Commit: commit, Message: message, AuthorName: author.name, AuthorEmail: author.email, CodeConfig: codeCfg}, nil
+	return &protocol.BuildResult{Image: req.Image, Commit: commit, Message: message, AuthorName: author.name, AuthorEmail: author.email, CodeConfig: codeCfg, Release: procfile.release, OwnStart: ownStart}, nil
 }
 
 // errNotTaken is what a build is told that writes on after Docker has the image, or stopped reading it.

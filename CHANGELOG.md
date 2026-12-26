@@ -24,6 +24,12 @@ How to write an entry:
 - **The release workflow uses its building blocks at exact commits,** so a version tag that somebody moves cannot change
   what builds and signs Servera. Also from ucsurf's review.
 
+### Changed
+
+- **The `release:` line of a `Procfile` runs before a new version starts**, for apps from a repository or `servera up` too.
+  Until now only a dropped folder got it, as its pre-deploy command. A pre-deploy command of your own still wins
+  ([guide](docs/guides/languages.md#a-release-line-in-the-procfile)). Thanks to @merttopuz.
+
 ### Fixed
 
 - **An idle server is idle.** Servera asked Docker for the list of containers more than once a second, and with many
@@ -33,6 +39,14 @@ How to write an entry:
 - **An update of an extension is announced.** It was only seen by whoever opened Settings → Extensions. Now it is a
   suggestion in the list behind **All fine**, as a new version of Servera is, and a small dot marks **Settings** and
   the word in it, **Extensions** or **Updates**, that leads to an update. **Not Now** in the list takes the dot away too.
+
+### Upgrade notes
+
+- If the `Procfile` of an app that Railpack builds has a `release:` line, its next deployment runs that command before the
+  new version starts, and fails when the command fails. It does not where the service has a pre-deploy
+  command of its own, or a start command other than the `web:` line. If you do not want it, set the pre-deploy command to
+  `true`. The command does not see the service's volume: a database that is a file there is migrated in the start command.
+  It begins once the server's agent is updated.
 
 ## v0.1.0-rc.57 (2026-12-25)
 

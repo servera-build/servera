@@ -1122,6 +1122,11 @@ type BuildResult struct {
 	// CodeConfig is the source's railway.json/railway.toml, if any; its deploy settings
 	// override the service's for this deployment.
 	CodeConfig *model.CodeConfig `json:"codeConfig,omitempty"`
+	// Release is the release: line of the source's Procfile, where the Procfile counts: Railpack built it,
+	// and not as a static site.
+	Release string `json:"release,omitempty"`
+	// OwnStart is set beside it when the app starts with another command than the Procfile's.
+	OwnStart bool `json:"ownStart,omitempty"`
 }
 
 // LogsRequest streams runtime logs of a deployment's containers.

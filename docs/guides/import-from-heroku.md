@@ -12,7 +12,7 @@ data until the DNS record has changed.
 | An app | A project. Its process types are services in it |
 | `web:` in the `Procfile` | A service. It uses the line as it is, with `$PORT` |
 | `worker:`, `clock:` and others | One more service each, from the same repository, with the line as its **Start command** |
-| `release:` | The **Pre-deploy command** of the web service |
+| `release:` | It runs before each new version of the web service starts, as its pre-deploy command |
 | Buildpacks | [Railpack](languages.md), which finds the language by itself, or your `Dockerfile` |
 | Config vars | [Variables](variables.md); those that several services need are shared variables |
 | Heroku Postgres | A [Postgres](databases.md) in the project, with daily backups and point-in-time recovery |
@@ -110,8 +110,10 @@ release: python manage.py migrate
   For Go, where the line names the binary, the command is `./out`, for the worker too: `RAILPACK_GO_BIN` of each service says
   which folder in `cmd/` it is built from. A `Dockerfile` at the root comes first, though, and then the `Procfile` is not read. If yours is
   only for development, set Settings → Source → Advanced → **Builder** to **Railpack**.
-- **`release`** is not run by itself. Put its command into the web service's Settings → Running → **Pre-deploy command**.
-  As on Heroku, a new version does not start when it fails.
+- **`release`** needs nothing either: it runs before each new version of the web service starts. As on Heroku, the version
+  does not start when it fails. Its output is under **Pre-Deploy** in the log. If you gave the web service a
+  **Start command**, or a `Dockerfile` builds it, the line is not run: put its command into Settings → Running →
+  **Pre-deploy command** ([more](languages.md#a-release-line-in-the-procfile)).
 - **`worker`** becomes a service of its own: **+ → Empty Service**, then in its Settings **Use a Repository…** with the same
   repository, and `celery -A shop worker` as the **Start command**. Press **Deploy** only after that. **+ → Git Repository**
   deploys at once, and without a start command the service would run `web` and get a public address.

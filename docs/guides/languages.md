@@ -32,9 +32,30 @@ scripts.
 4. **Database migrations** go in the service's pre-deploy command (`npm run migrate`,
    `python manage.py migrate`, `php artisan migrate --force`, `bundle exec rails db:migrate`): it
    runs inside the environment, with the database reachable, before the new version takes traffic.
-   Build steps cannot reach your databases.
+   Build steps cannot reach your databases. A `release:` line in a `Procfile` does the same without
+   the setting, see [below](#a-release-line-in-the-procfile).
 5. **Variables** are available while building (Railpack passes them as secrets, a Dockerfile as
    build arguments) and at runtime.
+
+### A release line in the Procfile
+
+When Railpack builds the app and its `Procfile` has a line such as `release: python manage.py migrate`,
+that command runs before each new version starts, as the pre-deploy command does. The version does not
+start when it fails. The deployment's log says `Pre-deploy command from the Procfile:` and the command.
+
+- The line belongs to the version: a redeploy or a rollback runs the one of the version it brings back.
+- A **Pre-deploy command** in the settings, `servera.ts` or `railway.json` wins. To run nothing, set it to `true`.
+- It counts where `web:` does. A service that starts with another command, such as a worker from the same
+  repository with a **Start command** of its own, leaves the line out, so that two services do not migrate one
+  database at the same time. So does one with `RAILPACK_START_CMD` or a start command in `railpack.json`. Its log
+  says so. Set the pre-deploy command where you want it.
+- With a Dockerfile and for a static site the line is not run, and the log says so.
+- Like the pre-deploy command, it does not see the service's volume. When the database is a file there, such as SQLite,
+  put the migration in front of the **Start command**: `python manage.py migrate && gunicorn …`.
+- A [dropped folder](drop-a-folder.md) gets the line as its **Pre-deploy command** when the service is made, or in
+  front of its **Start command** when it has a volume. Change it there afterwards; when you empty it, the line of the `Procfile` counts.
+- The agent of the server that builds has to be [up to date](upgrading.md). An older one does not send the line, and
+  nothing is run.
 
 ## Node.js
 

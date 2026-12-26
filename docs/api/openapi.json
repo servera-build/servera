@@ -22717,6 +22717,10 @@
             "description": "The older deployment this one puts back.",
             "type": "string"
           },
+          "release": {
+            "description": "The release: line of its Procfile. Runs before the version starts, when the service has no pre-deploy command of its own.",
+            "type": "string"
+          },
           "repo": {
             "type": "string"
           },

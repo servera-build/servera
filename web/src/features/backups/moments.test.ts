@@ -86,6 +86,11 @@ describe('what happened', () => {
     expect(list[4].failed).toBe(true)
   })
 
+  it('counts the release line of a Procfile from the end of the build', () => {
+    const d = deployment('releases', { startedAt: iso(t(21, 9)), buildStartedAt: iso(t(21, 8, 58)), source: { release: 'migrate' } as Deployment['source'] })
+    expect(happenings([{ name: 'api', deployments: [d] }], [], span).map((h) => h.at)).toEqual([iso(t(21, 8, 58))])
+  })
+
   it('lets one backup stand for those of a day with nothing between them', () => {
     const hourly = [13, 12, 11, 2, 1].map((h) => backup(`h${h}`, t(22, h)))
     const deploys = [{ name: 'api', deployments: [deployment('d', { startedAt: iso(t(22, 11, 30)) })] }]

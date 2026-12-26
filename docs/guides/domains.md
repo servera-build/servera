@@ -51,7 +51,7 @@ right away.
 | **Waiting for certificate** | DNS points here; the certificate is requested on the first HTTPS visit. | Open the domain once. |
 | **Points to Railway** (or another host) | DNS still points at another platform, which keeps serving it. Normal right after an import. | Switch the record when you are ready (below). |
 | **Points elsewhere** | DNS points at an address that is not this installation. | Check the record. |
-| **Behind Cloudflare proxy** | The record is proxied (orange cloud): Servera sees Cloudflare's addresses and cannot tell where the requests go, and Cloudflare's HTTPS settings can block the first certificate. | Set the record to DNS only until the domain is live. |
+| **Behind Cloudflare proxy** | The record is proxied (orange cloud), and none of your servers answers through it: it leads elsewhere, Cloudflare's HTTPS settings stop it, or there is no certificate yet. One that leads here is **Live**, with the proxy on. | Check the record, and that the SSL/TLS mode is **Full (strict)**. If no certificate is issued, set the record to DNS only until it is. |
 | **No DNS record** | The name does not resolve. | Create the record. |
 | **Check failed** | The resolvers did not answer. | Nothing: Servera asks again by itself. **Check Again** asks now. |
 | **Local** | Served on your own network, without a public certificate: a `*.localhost` address, or a name that leads to this network. | Nothing. |

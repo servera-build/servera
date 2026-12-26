@@ -117,6 +117,18 @@ func TestDomainCheckStates(t *testing.T) {
 	if got := c.check(context.Background(), "api.example.com"); len(got.Found) != 2 || got.Found[0] != "CNAME abc123.up.railway.app." {
 		t.Errorf("found records = %v", got.Found)
 	}
+	// Proxied by somebody else: live when one of our servers answers through Cloudflare.
+	c.here = func(context.Context, string) bool { return true }
+	if got := c.check(context.Background(), "cf.example.com"); got.State != DNSLive || got.Provider != "Cloudflare" {
+		t.Errorf("proxied record that leads here: %s/%s", got.State, got.Provider)
+	}
+	if got := c.check(context.Background(), "api.example.com"); got.State != DNSElsewhere {
+		t.Errorf("not behind Cloudflare: %s", got.State)
+	}
+	c.here = func(context.Context, string) bool { return false }
+	if got := c.check(context.Background(), "cf.example.com"); got.State != DNSProxied || !strings.Contains(got.Detail, "does not answer through it") {
+		t.Errorf("proxied record that leads elsewhere: %s (%s)", got.State, got.Detail)
+	}
 	// Records Servera set up and then proxied: live when Cloudflare reaches this server over HTTPS.
 	c.ownProxy = func(host string) bool { return host == "cf.example.com" }
 	c.through = func(context.Context, string) error { return nil }

@@ -331,6 +331,15 @@ func TestNamesThatLeadToAServer(t *testing.T) {
 	s.lookupDNS = dns
 	mark := small.ID
 	s.askMark = func(context.Context, string) (string, error) { return edgeMark(mark), nil }
+	// The domain check asks the same: one of our servers behind the proxy, not anybody's.
+	if !s.answersHere(ctx, "proxied.example.net") {
+		t.Error("a proxied name that one of our servers answers is not known as ours")
+	}
+	mark = uuid.New()
+	if s.answersHere(ctx, "proxied.example.net") {
+		t.Error("a proxied name that another installation answers is taken for ours")
+	}
+	mark = small.ID
 	list := func() string {
 		t.Helper()
 		got, err := s.namesLeadingTo(ctx, small)

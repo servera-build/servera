@@ -208,9 +208,9 @@ dig +short app.example.com @1.1.1.1
 
 - **Waiting for certificate**: open the address once with `https://`. The certificate is requested by that
   visit and needs ports 80 and 443 of the server open to the internet.
-- **Behind Cloudflare proxy**: set the record to **DNS only** until the domain is live, and Cloudflare's SSL/TLS
-  mode to **Full (strict)** before you turn the proxy on again. Too many redirects in the browser is that mode
-  on Flexible.
+- **Behind Cloudflare proxy**: your server does not answer through Cloudflare. Check that the record leads to it, and
+  set Cloudflare's SSL/TLS mode to **Full (strict)**. Too many redirects in the browser is that mode on Flexible. If no
+  certificate is issued, set the record to **DNS only** until the domain is live.
 - **The page says Not Answering**: the domain is fine, and the app does not accept requests or its server is
   offline. See [the port](#nothing-answers-on-the-port), the log, and **Servers**.
 - **The page says Nothing Is Here Yet**: no service is deployed at that address. The domain is on another

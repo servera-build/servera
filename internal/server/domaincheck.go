@@ -30,7 +30,7 @@ const (
 	DNSLocal     = "local"     // served without a public certificate (.localhost, internal TLS)
 	DNSMissing   = "missing"   // no A/AAAA record at all
 	DNSElsewhere = "elsewhere" // resolves to addresses that are not this installation's
-	DNSProxied   = "proxied"   // behind Cloudflare's proxy: the origin cannot be seen from outside
+	DNSProxied   = "proxied"   // behind Cloudflare's proxy, and no server of ours answers through it
 	DNSReady     = "ready"     // points here; no valid certificate answered yet
 	DNSLive      = "live"      // points here and a valid certificate answered
 	DNSError     = "error"     // the lookup itself failed (resolver unreachable)
@@ -139,7 +139,9 @@ type domainChecker struct {
 	// ownProxy marks the hosts whose proxied records Servera itself set up (ADR 0023): for those,
 	// Cloudflare's addresses mean "here, through the proxy", not "somewhere unknown".
 	ownProxy func(host string) bool
-	local    func(host string) bool
+	// here says whether one of our servers answers for the host through a proxy somebody else set up.
+	here  func(ctx context.Context, host string) bool
+	local func(host string) bool
 	// ownCA: certificates are the edge's own, for a private network. Without it and without public
 	// certificates, something in front of the edge ends TLS, and its address may be any.
 	ownCA bool
@@ -230,8 +232,14 @@ func (c domainChecker) check(ctx context.Context, host string) DomainDNS {
 			return res
 		}
 		if slices.ContainsFunc(ips, inCloudflare) {
-			res.State, res.Provider = DNSProxied, "Cloudflare"
-			res.Detail = "Proxied by Cloudflare, so where it leads cannot be seen from outside. Set the record to DNS only until the certificate is issued."
+			res.Provider = "Cloudflare"
+			if c.here != nil && c.here(ctx, host) {
+				res.State = DNSLive
+				res.Detail = "Served through Cloudflare's proxy, which reaches this server."
+				return res
+			}
+			res.State = DNSProxied
+			res.Detail = "Proxied by Cloudflare, and this server does not answer through it. Check that the record leads here and that the zone's SSL/TLS mode is Full (strict). If no certificate is issued, set the record to DNS only until it is."
 			return res
 		}
 		res.State = DNSElsewhere
@@ -419,6 +427,7 @@ func (s *Server) newDomainChecker(ctx context.Context) domainChecker {
 		ours:       s.publicAddrs(ctx),
 		probe:      tlsProbe,
 		through:    httpsThroughProxy,
+		here:       s.answersHere,
 		local:      func(host string) bool { return s.tlsMode(host) != "acme" },
 		ownCA:      s.cfg.TLSMode == "internal" && !s.cfg.DisableTLS,
 		now:        time.Now,

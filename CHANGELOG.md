@@ -39,6 +39,9 @@ How to write an entry:
 - **An update of an extension is announced.** It was only seen by whoever opened Settings → Extensions. Now it is a
   suggestion in the list behind **All fine**, as a new version of Servera is, and a small dot marks **Settings** and
   the word in it, **Extensions** or **Updates**, that leads to an update. **Not Now** in the list takes the dot away too.
+- **A domain behind Cloudflare's proxy is Live when it leads here.** It said "Behind Cloudflare proxy" and asked for the
+  record to be DNS only, even when it worked. Servera now asks through Cloudflare whether one of your servers answers, so
+  the proxy can stay on ([guide](docs/guides/domains.md#what-the-states-mean)). Thanks to @omersrnone.
 
 ### Upgrade notes
 

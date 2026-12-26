@@ -198,7 +198,7 @@ func domainNextStep(d Domain, in attentionInput) string {
 	case d.DNS.DNSHost == "Cloudflare" && !in.cloudflareConnected:
 		return "Its DNS is on Cloudflare: connect Cloudflare in Settings and Servera sets the record up for you, or create it yourself."
 	case d.DNS.State == DNSProxied:
-		return "Where it leads cannot be seen from outside. If it still goes to the old host, point the record here and turn the proxy off until the certificate is issued."
+		return d.DNS.Detail
 	default:
 		return "Create the DNS record shown in its domain settings."
 	}

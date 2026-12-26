@@ -186,11 +186,7 @@ func (s *Server) leadsTo(ctx context.Context, v servedName, n Node, from, to str
 		proxied = proxied && inCloudflare(ip)
 	}
 	if proxied {
-		mark := s.askMark
-		if mark == nil {
-			mark = askEdgeMark
-		}
-		if m, err := mark(ctx, v.probe); err != nil {
+		if m, err := s.edgeAnswering(ctx, v.probe); err != nil {
 			return nil, true
 		} else if m == edgeMark(n.ID) {
 			found = append(found, NodeName{Record: v.record, Kind: v.kind, Type: "A"})
@@ -221,6 +217,25 @@ func (s *Server) leadsTo(ctx context.Context, v servedName, n Node, from, to str
 func isNotFound(err error) bool {
 	d, ok := err.(*net.DNSError)
 	return ok && d.IsNotFound
+}
+
+// edgeAnswering is askEdgeMark, unless a test says how.
+func (s *Server) edgeAnswering(ctx context.Context, host string) (string, error) {
+	if s.askMark != nil {
+		return s.askMark(ctx, host)
+	}
+	return askEdgeMark(ctx, host)
+}
+
+// answersHere says whether a host leads to one of this installation's servers through whatever stands
+// before it: the edge that answers says whose it is.
+func (s *Server) answersHere(ctx context.Context, host string) bool {
+	m, err := s.edgeAnswering(ctx, host)
+	if err != nil || m == "" {
+		return false
+	}
+	nodes, err := s.store.ListNodes(ctx)
+	return err == nil && slices.ContainsFunc(nodes, func(n Node) bool { return edgeMark(n.ID) == m })
 }
 
 // askEdgeMark asks which server's edge answers for a host through whatever stands before it.

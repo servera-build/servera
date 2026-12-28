@@ -14,7 +14,7 @@ import (
 
 // keepImageData gives a service the volumes its image asks for: what the image declares as its data
 // (VOLUME) would otherwise be gone with the next deployment, and nobody is told. Only for a service that
-// never had a volume here: one somebody chose, or deleted, stays their choice. With several replicas
+// never had a volume here, of its own or shared: one somebody chose, or deleted, stays their choice. With several replicas
 // there is none either, since a volume belongs to one container.
 func (d *deployer) keepImageData(ctx context.Context, dep Deployment, sv Service, cfg model.ServiceConfig, nodeID uuid.UUID, declared []string) error {
 	paths := dataPaths(declared)
@@ -22,7 +22,8 @@ func (d *deployer) keepImageData(ctx context.Context, dep Deployment, sv Service
 		return nil
 	}
 	var had bool
-	if err := d.srv.store.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM volumes WHERE service_id=$1 AND environment_id=$2)`,
+	if err := d.srv.store.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM volumes WHERE service_id=$1 AND environment_id=$2)
+		OR EXISTS(SELECT 1 FROM volume_mounts m JOIN volumes v ON v.id=m.volume_id WHERE m.service_id=$1 AND v.environment_id=$2)`,
 		sv.ID, dep.EnvironmentID).Scan(&had); err != nil || had {
 		return err
 	}

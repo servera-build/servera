@@ -104,7 +104,7 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
 
   const view = useMemo((): View => {
     const all = services ?? []
-    const owner = new Map(all.flatMap((s) => s.volumes.map((v) => [v.id, s.service.id])))
+    const owner = new Map(all.flatMap((s) => s.volumes.map((v) => [v.id, v.serviceId ?? s.service.id])))
     const slots = slotsOf(
       all.map((s) => s.service.id),
       chosen,

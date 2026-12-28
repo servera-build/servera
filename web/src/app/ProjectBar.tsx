@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn'
 import { openPlace, PROJECT_PANE_NAMES, projectPane, servicePlaces, volumePlaces } from '@/lib/places'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { environmentAt, openingEnvironment, useCanvas, useProject } from '@/lib/queries'
+import { findVolume } from '@/lib/volumes'
 import { useCanDeploy } from '@/lib/workspace'
 import type { ProjectSearch } from './router'
 import { Bar, PathStep } from './Bar'
@@ -35,11 +36,12 @@ export function ProjectBar({ projectId }: { projectId: string }) {
   const name = project.data?.project.name ?? ''
   const place = placeOf(shown.pathname)
 
-  const node = place === 'map' ? services.find((s) => (search.volume ? s.volumes.some((v) => v.id === search.volume) : s.service.id === search.service)) : undefined
+  const held = place === 'map' ? findVolume(services, search.volume) : undefined
+  const node = place !== 'map' ? undefined : search.volume ? held?.node : services.find((s) => s.service.id === search.service)
   // The address names a service before it is known which: its places are not the project's.
   const coming = !node && place === 'map' && !!(search.service || search.volume) && !canvas.data && !canvas.isError
   const inside = !!node || coming
-  const volume = node?.volumes.find((v) => v.id === search.volume)
+  const volume = held?.volume
   const open = volume?.name ?? node?.service.name
   const deploys = useCanDeploy(projectId)
   const places = volume ? volumePlaces(node!.service.kind === 'database') : node ? servicePlaces(node.service, node.config.source.type === 'code', deploys) : []

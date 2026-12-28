@@ -60,6 +60,8 @@ const SAYS: Record<string, Says> = {
   'tcp_proxy.delete': (d) => `closed port ${number(d.publicPort)}`,
 
   'volume.create': (d) => (text(d.mountPath) ? `added a volume at ${text(d.mountPath)}` : 'added a volume'),
+  'volume.attach': (d) => `gave ${text(d.serviceName) || 'a service'} ${volume(d)}${text(d.mountPath) ? ` at ${text(d.mountPath)}` : ''}`,
+  'volume.detach': (d) => `removed ${volume(d)} from ${text(d.serviceName) || 'a service'}`,
   'volume.delete': 'deleted {volume}',
   'volume.restore': 'put back {volume}',
   'volume.purge': 'deleted {volume} for good',
@@ -270,6 +272,9 @@ const DATABASE_ACTIONS: Record<string, string> = {
 }
 const CHANNELS: Record<string, string> = { slack: 'Slack', discord: 'Discord', telegram: 'Telegram', email: 'email', webhook: 'webhook' }
 const GIT: Record<string, string> = { gitlab: 'GitLab', gitea: 'Gitea' }
+
+/** A shared volume, by the name it had then. */
+const volume = (d: Data) => (text(d.name) ? `the volume ${text(d.name)}` : '{volume}')
 
 /** One variable by its name, several by how many. */
 function variables(d: Data, kind = '') {

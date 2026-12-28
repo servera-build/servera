@@ -264,6 +264,7 @@ type dkService struct {
 	Mounts   []struct {
 		Type      string `json:"type"` // volume | bind | file
 		HostPath  string `json:"hostPath"`
+		Volume    string `json:"volumeName"`
 		MountPath string `json:"mountPath"`
 	} `json:"mounts"`
 	Backups []struct{} `json:"backups"`
@@ -459,6 +460,7 @@ type dkPlanner struct {
 	c       *dokployClient
 	project map[string]string // its variables
 	slugs   map[string]bool   // the names given so far, in every environment
+	mounted map[string]string // who mounts a volume or a folder of a server first
 }
 
 // dokployPlan reads the chosen environments of a project (all of them when none is named).
@@ -602,8 +604,27 @@ func (p *dkPlanner) begin(id, kind string, d dkService, envName string, env map[
 	}
 	sp.global = d.global
 	for _, m := range d.Mounts {
-		if m.Type == "file" {
+		source := m.Volume
+		switch {
+		case m.Type == "file":
 			sp.warn("The file " + m.MountPath + " was written in Dokploy: add it to the repository or the image")
+			continue
+		case m.Type == "bind" && (compose.OfTheHost(m.HostPath) || compose.LooksLikeFile(m.HostPath)):
+			continue
+		case m.Type == "bind":
+			source = path.Clean(m.HostPath)
+		}
+		if source == "" {
+			continue
+		}
+		on := d.ServerID + " " + source
+		if first, ok := p.mounted[on]; !ok {
+			if p.mounted == nil {
+				p.mounted = map[string]string{}
+			}
+			p.mounted[on] = sp.Name
+		} else if first != sp.Name {
+			sp.warn(sharedOnDokploy(source, first, m.MountPath))
 		}
 	}
 	return sp
@@ -767,6 +788,13 @@ func (p *dkPlanner) application(id string, d dkService, envName string, env map[
 		p.public(&sp, int(port.Published), int(port.Target))
 	}
 	return sp
+}
+
+// sharedOnDokploy says what becomes of a volume or a folder that two services have there.
+func sharedOnDokploy(source, with, at string) string {
+	return source + " is shared with " + with + " on Dokploy. Here each has a volume of its own, this one at " + at +
+		", and does not see what the other writes. Two apps of one environment can share a volume again after the import: " +
+		"delete this one, and add the other's in its place"
 }
 
 // volume adds an empty volume where the service had one.
@@ -1158,6 +1186,14 @@ func (p *dkPlanner) composeServices(id string, d dkService, plan compose.Plan) (
 	for _, cs := range plan.Services {
 		// Its card says its name in the file, or the one that was free.
 		cs.Title = ""
+		var apart []string // each keeps its data in a volume of its own here: a copy brings it one by one
+		cs.Volumes = slices.Clone(cs.Volumes)
+		for i, v := range cs.Volumes {
+			if v.SharedWith != "" {
+				apart = append(apart, sharedOnDokploy(v.Source, v.SharedWith, v.Path))
+				cs.Volumes[i].SharedWith = ""
+			}
+		}
 		ns, err := p.s.composeService(uuid.Nil, cs)
 		if err != nil {
 			notes = append(notes, fmt.Sprintf("%s: %s does not come over: %v", d.Name, cs.Name, err))
@@ -1178,7 +1214,11 @@ func (p *dkPlanner) composeServices(id string, d dkService, plan compose.Plan) (
 		case cs.Build != nil:
 			sp.warn("It is built from a folder on Dokploy's server: connect a repository after the import")
 		}
+		sp.Warnings = append(sp.Warnings, apart...)
 		for _, n := range cs.NotCarried {
+			if strings.HasPrefix(n.What, compose.ReadOnlyVolume("")) {
+				continue // it is not shared here
+			}
 			// The build is connected above, and Dokploy itself writes labels for the domains.
 			if inRepo && (cs.Build != nil && strings.HasPrefix(n.What, "build: ") || len(d.domainsOf(cs.Name)) > 0 && n.What == "routing labels") {
 				continue

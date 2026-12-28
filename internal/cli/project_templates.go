@@ -24,7 +24,8 @@ type savedTemplate struct {
 		Name string `json:"name"`
 		Kind string `json:"kind"`
 	} `json:"services"`
-	Asks []templateAsk `json:"asks"`
+	Asks  []templateAsk `json:"asks"`
+	Notes []string      `json:"notes,omitempty"` // what of the project it cannot carry
 
 	WorkspaceID string `json:"workspaceId,omitempty"`
 	workspace   string // its name, when the person has several
@@ -190,6 +191,7 @@ func addSaved(ctx context.Context, tg *target, t savedTemplate, given map[string
 	if len(missing) > 0 && !asking {
 		return nil, fmt.Errorf("%s asks for %s: pass each with -v %s=VALUE (-v %s= sets it later)", t.Name, asked(missing), missing[0].ID, missing[0].ID)
 	}
+	sayNotes(t.Notes)
 	if len(missing) > 0 {
 		ui()
 	}
@@ -203,6 +205,13 @@ func addSaved(ctx context.Context, tg *target, t savedTemplate, given map[string
 		}
 	}
 	return t.use(ctx, tg, answers, server)
+}
+
+// sayNotes prints what a template cannot carry.
+func sayNotes(notes []string) {
+	for _, n := range notes {
+		fmt.Fprintln(os.Stderr, yell(n))
+	}
 }
 
 // ---- saving ------------------------------------------------------------------------------------------
@@ -230,8 +239,8 @@ type decision struct {
 }
 
 // decisions reads the values of the target's environment, each with what was chosen for it (by VARIABLE
-// or service.VARIABLE), or else what the server suggests.
-func decisions(ctx context.Context, tg *target, chosen map[string]string) ([]decision, error) {
+// or service.VARIABLE), or else what the server suggests, and what a template cannot carry.
+func decisions(ctx context.Context, tg *target, chosen map[string]string) (out []decision, notes []string, err error) {
 	var draft struct {
 		Values []struct {
 			Places    []templatePlace `json:"places"`
@@ -239,11 +248,13 @@ func decisions(ctx context.Context, tg *target, chosen map[string]string) ([]dec
 			Secret    bool            `json:"secret"`
 			Suggested string          `json:"suggested"`
 		} `json:"values"`
+		Notes []string `json:"notes"`
 	}
 	if err := tg.client.Do(ctx, http.MethodGet, "/projects/"+tg.project.ID+"/template"+tg.envQ(), nil, &draft); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out, used := []decision{}, map[string]bool{}
+	out = []decision{}
+	used := map[string]bool{}
 	for _, v := range draft.Values {
 		d := decision{Value: v.Value, Secret: v.Secret, Use: v.Suggested, places: v.Places}
 		by, exact := "", false
@@ -257,7 +268,7 @@ func decisions(ctx context.Context, tg *target, chosen map[string]string) ([]dec
 				used[name] = true
 				own := name == p.String()
 				if by != "" && own == exact && use != d.Use {
-					return nil, fmt.Errorf("%s and %s hold the same secret: %s and %s cannot both be done with it", by, name, d.Use, use)
+					return nil, nil, fmt.Errorf("%s and %s hold the same secret: %s and %s cannot both be done with it", by, name, d.Use, use)
 				}
 				if by == "" || own && !exact {
 					d.Use, by, exact = use, name, own
@@ -266,16 +277,16 @@ func decisions(ctx context.Context, tg *target, chosen map[string]string) ([]dec
 			}
 		}
 		if !slices.Contains([]string{"keep", "generate", "ask"}, d.Use) {
-			return nil, fmt.Errorf("%s: %q is not keep, generate or ask", d.Variables[0], d.Use)
+			return nil, nil, fmt.Errorf("%s: %q is not keep, generate or ask", d.Variables[0], d.Use)
 		}
 		out = append(out, d)
 	}
 	for name := range chosen {
 		if !used[name] {
-			return nil, fmt.Errorf("there is nothing to decide about %s in %s / %s", name, tg.project.Name, tg.env.Name)
+			return nil, nil, fmt.Errorf("there is nothing to decide about %s in %s / %s", name, tg.project.Name, tg.env.Name)
 		}
 	}
-	return out, nil
+	return out, draft.Notes, nil
 }
 
 func saveTemplate(ctx context.Context, tg *target, name, description string, ds []decision) (savedTemplate, error) {
@@ -317,10 +328,11 @@ func saveTemplateCmd() *cobra.Command {
 					chosen[n] = use
 				}
 			}
-			ds, err := decisions(cmd.Context(), tg, chosen)
+			ds, notes, err := decisions(cmd.Context(), tg, chosen)
 			if err != nil {
 				return err
 			}
+			sayNotes(notes)
 			name := firstNonEmpty(strings.Join(args, ""), tg.project.Name)
 			if !yes && len(ds) > 0 {
 				rows := [][]string{{dim("VARIABLE"), dim("VALUE"), dim("IN THE TEMPLATE")}}

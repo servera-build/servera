@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ComposeService } from '@/lib/types'
-import { becomes, cardLine, nameOf } from './composeText'
+import { becomes, cardLine, nameOf, sharedBy, volumeNote } from './composeText'
 
 const service = (more: Partial<ComposeService>): ComposeService => ({ name: 'web', slug: 'web', image: 'nginx:1.27', managed: false, public: '', variables: {}, ...more })
 const without = (...what: Array<[string, string?]>) => service({ notCarried: what.map(([w, why]) => ({ what: w, why: why ?? '' })) })
@@ -24,6 +24,35 @@ describe('becomes', () => {
     expect(becomes(service({ database: 'bucket', managed: true }))).toBe('Bucket')
     // Switched off, a database is the file's own image again.
     expect(becomes(service({ image: 'postgres:17', database: 'postgres', version: '17' }))).toBe('postgres:17')
+  })
+})
+
+describe('sharedBy', () => {
+  const uploads = { path: '/uploads', source: 'uploads' }
+  const web = service({ volumes: [uploads, { path: '/cache', source: 'cache' }] })
+  const worker = service({ name: 'worker', volumes: [{ path: '/in', source: 'uploads', sharedWith: 'web' }] })
+  const mailer = service({ name: 'mailer', title: 'Mailer', volumes: [{ path: '/in', source: 'uploads', sharedWith: 'web' }] })
+  // It could not share, and gets an empty one of the same name.
+  const db = service({ name: 'db', volumes: [{ path: '/uploads', source: 'uploads' }] })
+  const all = [db, mailer, web, worker]
+
+  it('names the others, the owner first', () => {
+    expect(sharedBy(all, web, web.volumes![0])).toEqual(['Mailer', 'worker'])
+    expect(sharedBy(all, worker, worker.volumes![0])).toEqual(['web', 'Mailer'])
+  })
+  it('names nobody where a volume is one service’s', () => {
+    expect(sharedBy(all, web, web.volumes![1])).toEqual([])
+    expect(sharedBy(all, db, db.volumes![0])).toEqual([])
+  })
+  it('is no loss on the card', () => {
+    expect(cardLine(worker)).toEqual({ text: 'nginx:1.27' })
+  })
+  it('is said with the volume, and so is that it is read-only no longer', () => {
+    const reader = service({ name: 'reader', volumes: worker.volumes, notCarried: [{ what: 'read-only volume uploads', why: '' }] })
+    expect(volumeNote(all, worker, worker.volumes![0])).toBe('uploads, shared with web and Mailer')
+    expect(volumeNote([web, reader], reader, reader.volumes![0])).toBe('uploads, shared with web. The file has it read-only; here the service can write to it too')
+    expect(volumeNote(all, web, web.volumes![1])).toBeUndefined()
+    expect(volumeNote(all, web, { path: '/etc/app', source: './conf', bind: true })).toBe('Starts empty: ./conf stays behind')
   })
 })
 

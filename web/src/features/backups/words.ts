@@ -1,7 +1,7 @@
 // What a page of backups says first: from when the data can be brought back, or what stands in the way.
 import type { Tone } from '@/components/Pane'
 import { ahead, nextRun } from '@/lib/cron'
-import { clockTime, count, dayInWords, dayLabel, pluralize, relativeTime } from '@/lib/format'
+import { clockTime, count, dayInWords, dayLabel, listed, pluralize, relativeTime } from '@/lib/format'
 import type { Backup, BackupConfig, DatabaseEngine, ImportDBResult, RecoveryInfo, RestoreDrill, Service } from '@/lib/types'
 import { storageProblem, storageReason } from '../settings/backups/problems'
 import { reasonOf, restoreFailure } from './reasons'
@@ -51,8 +51,8 @@ const TRIGGERS: Record<string, string> = {
 export const whyNot = ({ away, running, name }: { away?: Away; running: boolean; name: string }): string | undefined => (away ? `${away.server} does not answer` : running ? undefined : `${name} does not run`)
 
 /** What putting a backup back does to what is there now. */
-export function consequence({ service, isVolume }: { service: Service; isVolume: boolean }): string {
-  if (isVolume) return `Its files become what they were then, and ${service.name} stops meanwhile. What it holds now is backed up first.`
+export function consequence({ service, isVolume, users = [service.name] }: { service: Service; isVolume: boolean; users?: string[] }): string {
+  if (isVolume) return `Its files become what they were then, and ${listed(users)} ${users.length > 1 ? 'stop' : 'stops'} meanwhile. What it holds now is backed up first.`
   return `Its ${thingsOf(service)} become what they were then. ${outlives(service)}`
 }
 

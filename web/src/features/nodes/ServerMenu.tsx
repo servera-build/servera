@@ -222,7 +222,8 @@ function moved(r: DrainResult): string {
 
 /** The services that keep data here, each leading to where it is moved. */
 function Staying({ names, volumes }: { names: string[]; volumes: NodeVolume[] }) {
-  const rows = names.flatMap((name) => volumes.filter((v) => v.serviceId && v.serviceName === name))
+  const kept = volumes.flatMap((v) => (v.users ?? [v]).map(({ serviceId, serviceName }) => ({ ...v, serviceId, serviceName })))
+  const rows = names.flatMap((name) => kept.filter((v) => v.serviceId && v.serviceName === name))
   const once = rows.filter((v, i) => rows.findIndex((o) => o.serviceId === v.serviceId && o.environmentId === v.environmentId) === i)
   const unknown = names.filter((name) => !once.some((v) => v.serviceName === name))
   if (names.length === 0) return null

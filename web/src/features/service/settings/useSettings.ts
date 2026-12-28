@@ -6,6 +6,7 @@ import { settingValues } from '@/lib/changes'
 import { keys } from '@/lib/queries'
 import { saving } from '@/lib/saving'
 import type { Canvas, CanvasService, ServiceConfig } from '@/lib/types'
+import { volumeWaits } from '@/lib/volumes'
 import { normalize } from '../normalize'
 import type { ServiceContext } from '../ServicePage'
 import { anyWaiting, deployedConfig, isWaiting, putBack, valueAt, type Edit, type SettingPath } from './config'
@@ -44,7 +45,7 @@ function withConfig(node: CanvasService, config: ServiceConfig): CanvasService {
   const deployed = deployedConfig(node)
   if (!deployed) return { ...node, config }
   // A database's extensions can wait too, for reasons only the server knows, and so can a new volume.
-  const others = node.settingsChanged && (JSON.stringify(config.database) !== JSON.stringify(deployed.database) || node.volumes.some((v) => !v.nodeId))
+  const others = node.settingsChanged && (JSON.stringify(config.database) !== JSON.stringify(deployed.database) || node.volumes.some((v) => volumeWaits(node, v)))
   return { ...node, config, settingsChanged: others || anyWaiting(config, deployed) }
 }
 

@@ -50,7 +50,7 @@ need an API token of yours that is not limited to one project, and deleting wait
 | Saved | Left out |
 |---|---|
 | Services, databases and buckets with their settings | Their data and files |
-| Volumes, empty | Backups |
+| Volumes, empty | Backups, and that services [share a volume](volumes.md#sharing-a-volume): share it again in the new project |
 | Variables, references and shared variables | Secrets |
 | Whether a service had a domain, and sign-in before it | Custom domains and TCP proxies |
 | Repository, branch and folder, or image | The server it ran on |

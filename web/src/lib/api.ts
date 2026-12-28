@@ -748,13 +748,15 @@ export const api = {
     }),
   updateTCPProxy: (proxyId: UUID, body: Schemas['UpdateTCPProxyRequest']) => request<TCPProxy>('PATCH', `/tcp-proxies/${proxyId}`, { body }),
   deleteTCPProxy: (proxyId: UUID) => request<void>('DELETE', `/tcp-proxies/${proxyId}`),
-  createVolume: (id: UUID, environmentId: UUID, mountPath: string) =>
+  /** A new volume, or with `volumeId` one that another service of the environment has (ADR 0138). */
+  createVolume: (id: UUID, environmentId: UUID, mountPath: string, volumeId?: UUID) =>
     saving(
       request<Volume>('POST', `/services/${id}/volumes`, {
         query: env(environmentId),
-        body: { mountPath } satisfies Schemas['CreateVolumeRequest'],
+        body: { mountPath, volumeId } satisfies Schemas['CreateVolumeRequest'],
       }),
     ),
+  /** Deletes a service's own volume, and takes a shared one away from it, which deletes nothing. */
   deleteVolume: (id: UUID, environmentId: UUID, volumeId: UUID) =>
     request<void>('DELETE', `/services/${id}/volumes/${volumeId}`, { query: env(environmentId) }),
   backups: (id: UUID, environmentId: UUID) =>

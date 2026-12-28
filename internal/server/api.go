@@ -1058,7 +1058,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	vols, err := s.store.ListVolumes(ctx, envID)
+	vols, err := s.store.EnvironmentsVolumes(ctx, []uuid.UUID{envID})
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -1178,11 +1178,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 				n.Domains = append(n.Domains, d)
 			}
 		}
-		for _, v := range vols {
-			if v.ServiceID != nil && *v.ServiceID == sv.ID {
-				n.Volumes = append(n.Volumes, v)
-			}
-		}
+		n.Volumes = append(n.Volumes, vols[[2]uuid.UUID{sv.ID, envID}]...)
 		n.countAddedVolumes()
 		in := attentionInput{service: sv, config: inst.Config, domains: n.Domains, replicas: n.Replicas, cloudflareConnected: cf != nil, noRecords: s.tlsMode("") != "acme", now: time.Now()}
 		// Deployed from an upload (servera up, a folder dropped on the Mac): it has a source.
@@ -1518,6 +1514,10 @@ func (s *Server) deleteService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = unhurried(r)
+	if err := s.store.usedByOthers(r.Context(), `v.service_id=$1`, sv.ID); err != nil {
+		s.fail(w, err) // before anything of it is backed up or deleted; SoftDeleteService looks again
+		return
+	}
 	audit := map[string]string{"name": sv.Name}
 	if engineOf(sv.Template) != "" && sv.StandbyOf == nil { // a standby is a copy: no final backup
 		envs, _ := s.store.ListEnvironments(r.Context(), sv.ProjectID)
@@ -2469,7 +2469,8 @@ func (s *Server) listVolumes(w http.ResponseWriter, r *http.Request) {
 
 type createVolumeRequest struct {
 	serviceEnvParams
-	MountPath string `json:"mountPath" description:"An absolute path within the container."`
+	MountPath string     `json:"mountPath" description:"An absolute path within the container."`
+	VolumeID  *uuid.UUID `json:"volumeId,omitempty" description:"A volume of another app in the environment, to use it together with that app. Without it the service gets a new volume."`
 }
 
 func (s *Server) createVolume(w http.ResponseWriter, r *http.Request) {
@@ -2483,13 +2484,25 @@ func (s *Server) createVolume(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if !strings.HasPrefix(in.MountPath, "/") || strings.Contains(in.MountPath, "..") || in.MountPath == "/" {
-		writeError(w, http.StatusUnprocessableEntity, "the folder starts with a slash: /data")
+	if err := mountable(in.MountPath); err != nil {
+		s.fail(w, err)
 		return
 	}
-	existing, _ := s.store.ServiceVolumes(r.Context(), sv.ID, env.ID)
-	if len(existing) > 0 {
+	if in.VolumeID != nil {
+		s.attachVolume(w, r, sv, env.ID, *in.VolumeID, in.MountPath)
+		return
+	}
+	existing, err := s.store.ServiceVolumes(r.Context(), sv.ID, env.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if slices.ContainsFunc(existing, func(v Volume) bool { return v.ownedBy(sv.ID) }) {
 		writeError(w, http.StatusConflict, "the service already has a volume")
+		return
+	}
+	if err := freeFolder(in.MountPath, sv, existing); err != nil {
+		s.fail(w, err)
 		return
 	}
 	v, err := s.store.CreateVolume(r.Context(), sv.ProjectID, env.ID, sv.ID, sv.Slug+"-volume", in.MountPath)
@@ -2500,6 +2513,38 @@ func (s *Server) createVolume(w http.ResponseWriter, r *http.Request) {
 	s.enableVolumeBackups(r.Context(), sv, env.ID)
 	s.audit(r, &sv.ProjectID, "volume.create", "volume", &v.ID, in)
 	writeJSON(w, http.StatusCreated, v)
+}
+
+// attachVolume gives a service a volume that another one has (ADR 0138). It mounts it from its next deployment
+// on, as it does a new one.
+func (s *Server) attachVolume(w http.ResponseWriter, r *http.Request, sv Service, envID, volume uuid.UUID, at string) {
+	vols, err := s.store.ListVolumes(r.Context(), envID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	i := slices.IndexFunc(vols, func(v Volume) bool { return v.ID == volume })
+	if i < 0 {
+		s.fail(w, ErrNotFound)
+		return
+	}
+	v := vols[i]
+	v.MountPath = at
+	if err := s.mayShare(r.Context(), v, sv, envID); err != nil {
+		s.fail(w, err)
+		return
+	}
+	if v, err = s.store.AttachVolume(r.Context(), v.ID, sv.ID, at); err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.audit(r, &sv.ProjectID, "volume.attach", "volume", &v.ID, sharedWith(v, sv))
+	writeJSON(w, http.StatusCreated, v)
+}
+
+// sharedWith is what the activity says of a volume that was shared with a service, or taken away from it.
+func sharedWith(v Volume, sv Service) map[string]string {
+	return map[string]string{"name": v.Name, "mountPath": v.MountPath, "service": sv.ID.String(), "serviceName": sv.Name, "environment": v.EnvironmentID.String()}
 }
 
 func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) {

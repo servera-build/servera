@@ -162,9 +162,10 @@ var serviceRoutes = []route{
 	{Method: http.MethodGet, Path: "/services/{serviceID}/volumes", Access: accessViewer,
 		Request: serviceEnvParams{}, Response: []Volume{}, Handler: (*Server).listVolumes},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/volumes", Access: accessMember, NoAsk: onlyAdds,
-		Request: createVolumeRequest{}, Response: Volume{}, Status: http.StatusCreated, Handler: (*Server).createVolume},
+		Description: "Adds a new volume, or with volumeId one that another app of the environment already has. The service mounts it from its next deployment on.",
+		Request:     createVolumeRequest{}, Response: Volume{}, Status: http.StatusCreated, Handler: (*Server).createVolume},
 	{Method: http.MethodDelete, Path: "/services/{serviceID}/volumes/{volumeID}", Access: accessAdmin, Ask: askDeleteVolume,
-		Description: "Stops exposing the volume to the service. 409 while the service runs with it.",
+		Description: "Deletes the service's volume, or takes a volume of another service away from it, which keeps the data. 409 while the service runs with it, and while other services use a volume that belongs to this one.",
 		Request:     deleteVolumeRequest{}, Status: http.StatusNoContent, Handler: (*Server).deleteVolume},
 
 	// Backups and data import.

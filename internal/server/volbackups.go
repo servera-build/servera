@@ -45,7 +45,7 @@ func (s *Server) enableVolumeBackups(ctx context.Context, sv Service, envID uuid
 }
 
 // volumesToBackUp are the volumes of a service in an environment that exist on a server; only the one
-// asked for, when one is.
+// asked for, when one is. A volume that several services use is backed up with the one it belongs to.
 func (s *Server) volumesToBackUp(ctx context.Context, serviceID, envID uuid.UUID, only *uuid.UUID) ([]Volume, error) {
 	vols, err := s.store.ServiceVolumes(ctx, serviceID, envID)
 	if err != nil {
@@ -56,6 +56,16 @@ func (s *Server) volumesToBackUp(ctx context.Context, serviceID, envID uuid.UUID
 	}
 	if len(vols) == 0 {
 		return nil, errors.New("this service has no volume")
+	}
+	if v := vols[len(vols)-1]; !v.ownedBy(serviceID) { // its own come first
+		vols = slices.DeleteFunc(vols, func(v Volume) bool { return !v.ownedBy(serviceID) })
+		if len(vols) == 0 {
+			owner, err := s.store.GetService(ctx, *v.ServiceID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, conflictError{fmt.Errorf("%s is backed up with %s", v.Name, owner.Name)}
+		}
 	}
 	vols = slices.DeleteFunc(vols, func(v Volume) bool { return v.NodeID == nil })
 	if len(vols) == 0 {
@@ -209,7 +219,7 @@ func (s *Store) withVolumes(ctx context.Context, serviceID, envID uuid.UUID, lis
 	if !slices.ContainsFunc(list, func(b Backup) bool { return b.Kind == "volume" }) {
 		return nil
 	}
-	vols, err := s.ServiceVolumes(ctx, serviceID, envID)
+	vols, err := s.OwnVolumes(ctx, serviceID, envID)
 	if err != nil {
 		return err
 	}

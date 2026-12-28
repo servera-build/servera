@@ -306,7 +306,7 @@ func (d *deployer) placeWaiting(ctx context.Context, dep Deployment, slot *build
 	deadline := time.Now().Add(placementWait)
 	logged := false
 	for {
-		node, err := d.srv.placeService(ctx, dep.ServiceID, dep.EnvironmentID)
+		node, err := d.srv.placeService(ctx, dep.ServiceID, dep.EnvironmentID, dep.CreatedAt)
 		if err == nil || !errors.Is(err, errNoNodeOnline) || time.Now().After(deadline) && !bringsBack(dep) {
 			if logged {
 				_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusBuilding, "")
@@ -845,6 +845,8 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 	// The image must open the database's data (ADR 0027). A deployment cancelled or superseded
 	// meanwhile keeps that status: the check failing for it is not the image's fault.
 	for _, check := range []func() error{
+		// The settings are checked where they are saved; a railway.json or an older version brings its own.
+		func() error { return d.srv.store.staysShared(ctx, sv, dep.EnvironmentID, cfg) },
 		func() error { return d.checkPostgresImage(ctx, &dep, &cfg, sv, env, nodeID) },
 		func() error { return d.checkRedisImage(ctx, &dep, &cfg, sv, nodeID) },
 		func() error { return d.checkMySQLImage(ctx, &dep, &cfg, sv, nodeID) },
@@ -979,7 +981,18 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 	// The old deployment of a service with a volume must stop before the new one starts: two
 	// database processes must never open the same data directory. The new deployment is not
 	// "deploying" (and so not in any node's desired state) until the old one is gone.
-	if vols, _ := d.srv.store.ServiceVolumes(ctx, dep.ServiceID, dep.EnvironmentID); len(vols) > 0 {
+	vols, err := d.srv.store.ServiceVolumes(ctx, dep.ServiceID, dep.EnvironmentID)
+	if err != nil {
+		d.fail(dep, err)
+		return
+	}
+	// One that was shared with the service in the moment this deployment was placed: without its folder it would
+	// run and write beside it.
+	if i := slices.IndexFunc(vols, func(v Volume) bool { return !v.mountedBy(dep) && !v.since.After(dep.CreatedAt) }); i >= 0 {
+		d.fail(dep, fmt.Errorf("the volume %s was added while this deployment began, and is on another server: deploy again", vols[i].Name))
+		return
+	}
+	if len(mounted(vols, dep)) > 0 {
 		if err := d.stopPrevious(ctx, dep, overtaken); err != nil {
 			d.fail(dep, err)
 			return
@@ -1009,7 +1022,7 @@ func (d *deployer) restorePrevious(ctx context.Context, failed Deployment) {
 	if failed.Trigger == "restore" || failed.Trigger == "rebuild" {
 		return
 	}
-	if vols, _ := d.srv.store.ServiceVolumes(ctx, failed.ServiceID, failed.EnvironmentID); len(vols) == 0 {
+	if vols, _ := d.srv.store.MountedVolumes(ctx, failed); len(vols) == 0 {
 		return // without a volume the previous deployment kept running
 	}
 	prev, err := d.srv.store.RestorableDeployment(ctx, failed)
@@ -1229,7 +1242,7 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 	timeout := time.Duration(cfg.Deploy.HealthcheckTimeout+60) * time.Second
 	deadline := time.Now().Add(timeout)
 	want := max(cfg.Deploy.Replicas, 1)
-	if vols, _ := d.srv.store.ServiceVolumes(ctx, dep.ServiceID, dep.EnvironmentID); len(vols) > 0 {
+	if vols, _ := d.srv.store.MountedVolumes(ctx, dep); len(vols) > 0 {
 		want = 1
 	}
 	lastDetail, checking := "", false
@@ -1461,8 +1474,9 @@ var errNoNodeOnline = errors.New("server offline")
 
 // placeService returns the node a service instance runs on. Stateful services stay on
 // the node that holds their volume; others keep their node, or go to the least-loaded
-// online node.
-func (s *Server) placeService(ctx context.Context, serviceID, envID uuid.UUID) (uuid.UUID, error) {
+// online node. Services that share a volume all go to its node, from the first deployment that mounts it on:
+// made is when the one to place was made.
+func (s *Server) placeService(ctx context.Context, serviceID, envID uuid.UUID, made time.Time) (uuid.UUID, error) {
 	inst, err := s.store.GetInstance(ctx, serviceID, envID)
 	if err != nil {
 		return uuid.Nil, err
@@ -1471,12 +1485,20 @@ func (s *Server) placeService(ctx context.Context, serviceID, envID uuid.UUID) (
 	if err != nil {
 		return uuid.Nil, err
 	}
+	vols = slices.DeleteFunc(vols, func(v Volume) bool { return v.since.After(made) })
+	claim := func(node uuid.UUID) (uuid.UUID, error) {
+		node, err := s.store.claimVolumes(ctx, serviceID, envID, node, made, s.hub.OnlineNodes())
+		if err == nil && !s.hub.Online(node) {
+			err = fmt.Errorf("%w: the server holding this service's volume is offline", errNoNodeOnline)
+		}
+		if err != nil {
+			return uuid.Nil, err
+		}
+		return node, nil
+	}
 	for _, v := range vols {
 		if v.NodeID != nil {
-			if !s.hub.Online(*v.NodeID) {
-				return uuid.Nil, fmt.Errorf("%w: the server holding this service's volume is offline", errNoNodeOnline)
-			}
-			return *v.NodeID, nil
+			return claim(*v.NodeID)
 		}
 	}
 	// A function runs only where the agent knows functions (ADR 0067); other servers are its last
@@ -1510,13 +1532,11 @@ func (s *Server) placeService(ctx context.Context, serviceID, envID uuid.UUID) (
 			return uuid.Nil, fmt.Errorf("%w: no server that takes new services is online to run this deployment", errNoNodeOnline)
 		}
 	}
+	if len(vols) > 0 {
+		return claim(node)
+	}
 	if err := s.store.SetInstanceNode(ctx, serviceID, envID, node); err != nil {
 		return uuid.Nil, err
-	}
-	for _, v := range vols {
-		if err := s.store.SetVolumeNode(ctx, v.ID, node); err != nil {
-			return uuid.Nil, err
-		}
 	}
 	return node, nil
 }
@@ -1696,7 +1716,7 @@ func (s *Server) runCron(ctx context.Context, serviceID, envID uuid.UUID, trigge
 		cmd = []string{send}
 	}
 	var mounts []protocol.Mount
-	if vols, err := s.store.ServiceVolumes(ctx, serviceID, envID); err == nil {
+	if vols, err := s.store.MountedVolumes(ctx, dep); err == nil {
 		for _, v := range vols {
 			mounts = append(mounts, protocol.Mount{Volume: v.DockerName(), Path: v.MountPath})
 		}

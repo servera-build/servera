@@ -255,6 +255,10 @@ func (s *Server) putFunctionCode(w http.ResponseWriter, r *http.Request) {
 	if rt, ok := functionRuntime(cfg.Source.Runtime); ok && cfg.Source.RuntimeVersion == "" {
 		cfg.Source.RuntimeVersion = rt.Version
 	}
+	if err := s.store.staysShared(r.Context(), sv, env.ID, cfg); err != nil {
+		s.fail(w, err)
+		return
+	}
 	hash, err := s.saveFunctionFiles(r.Context(), in.Files)
 	if err != nil {
 		s.fail(w, err)
@@ -630,13 +634,13 @@ const gatewayPortBase = 20000
 
 // planServerless finds the deployments that run serverless: a function that answers requests, with
 // a scale, on a server whose agent has a gateway, without a volume.
-func (s *Server) planServerless(plan []planDeployment, volumes map[[2]uuid.UUID][]Volume) map[uuid.UUID]*serverlessPlan {
+func (s *Server) planServerless(plan []planDeployment, snap *clusterSnapshot) map[uuid.UUID]*serverlessPlan {
 	out := map[uuid.UUID]*serverlessPlan{}
 	byEnv := map[uuid.UUID][]planDeployment{}
 	for _, d := range plan {
 		cfg := d.Config.Defaults()
 		if d.Source.Bundle == "" || cfg.Deploy.Scale == nil || functionMode(cfg) != protocol.FunctionServe || d.NodeID == nil ||
-			len(volumes[[2]uuid.UUID{d.ServiceID, d.EnvironmentID}]) > 0 || !s.hub.hasFeature(*d.NodeID, protocol.FeatureGateway) {
+			len(snap.volumesOf(d.Deployment)) > 0 || !s.hub.hasFeature(*d.NodeID, protocol.FeatureGateway) {
 			continue
 		}
 		byEnv[d.EnvironmentID] = append(byEnv[d.EnvironmentID], d)

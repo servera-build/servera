@@ -151,8 +151,11 @@ func TestParseApp(t *testing.T) {
 	if worker.StartCommand != `exec /bin/worker --queue 'default jobs'` {
 		t.Errorf("worker: entrypoint and command: %q", worker.StartCommand)
 	}
-	if !hasNote(worker, "env_file") || !hasNote(worker, "privileged") || !hasNote(worker, "shared with web") {
+	if !hasNote(worker, "env_file") || !hasNote(worker, "privileged") {
 		t.Errorf("worker notes: %v", worker.NotCarried)
+	}
+	if len(worker.Volumes) != 1 || worker.Volumes[0].SharedWith != "web" || hasNote(worker, "volume") {
+		t.Errorf("worker shares web's volume: %+v %v", worker.Volumes, worker.NotCarried)
 	}
 
 	db := service(t, p, "db")
@@ -187,6 +190,145 @@ func TestParseApp(t *testing.T) {
 	}
 	if len(p.Notes) != 1 || !strings.Contains(p.Notes[0], "network") {
 		t.Errorf("notes: %v", p.Notes)
+	}
+}
+
+// A volume that several services mount is one volume, of the first that writes to it.
+func TestParseSharedVolumes(t *testing.T) {
+	const web = "  web: {image: a, volumes: [\"up:/srv\"]}\n"
+	for name, tc := range map[string]struct {
+		services string
+		volumes  string // of each service: path, and whose it is when it is shared
+		notes    string // what is said about volumes
+	}{
+		"web and worker": {web + "  worker: {image: a, volumes: [\"up:/data\"]}", "web /srv; worker /data=web", ""},
+		"three": {web + "  api: {image: a, volumes: [\"up:/up\"]}\n  worker: {image: a, volumes: [\"up:/data\", \"cache:/cache\"]}",
+			"api /up; web /srv=api; worker /data=api /cache", ""},
+		"the first only reads": {web + "  backup: {image: a, volumes: [\"up:/up:ro\"]}", "backup /up=web; web /srv", "backup: read-only volume up"},
+		"all only read": {"  a: {image: a, volumes: [\"up:/a:ro\"]}\n  b: {image: a, volumes: [\"up:/b:ro\"]}", "a /a; b /b=a",
+			"a: read-only volume up; b: read-only volume up"},
+		"one alone that reads": {"  a: {image: a, volumes: [\"up:/a:ro\"]}", "a /a", ""},
+		"a managed database":   {"  backup: {image: a, volumes: [\"up:/pg:ro\"]}\n  db: {image: \"postgres:17\", volumes: [\"up:/var/lib/postgresql/data\"]}", "backup /pg; db", "backup: volume up shared with db"},
+		"a plain database":     {"  backup: {image: a, volumes: [\"up:/pg:ro\"]}\n  plain: {image: \"postgres:17\", volumes: [\"up:/var/lib/postgresql/data\"]}", "backup /pg; plain /var/lib/postgresql/data", "backup: volume up shared with plain"},
+		"two databases":        {"  db: {image: \"mysql:8\", volumes: [\"up:/a\"]}\n  plain: {image: \"postgres:17\", volumes: [\"up:/b\"]}", "db; plain /b", "plain: volume up shared with db"},
+		"a storage server":     {web + "  s3: {image: minio/minio, volumes: [\"up:/data\"]}", "s3 /data; web /srv", "web: volume up shared with s3"},
+		"two paths of one":     {web + "  worker: {image: a, volumes: [\"up:/a\", \"up:/b\"]}", "web /srv; worker /a=web /b", "worker: volume up shared with web"},
+		"inside another":       {web + "  worker: {image: a, volumes: [\"own:/data\", \"up:/data/up\"]}", "web /srv; worker /data /data/up", "worker: volume up shared with web"},
+		"a similar path":       {web + "  worker: {image: a, volumes: [\"own:/data\", \"up:/data-up\"]}", "web /srv; worker /data /data-up=web", ""},
+		"a folder of it": {web + "  worker: {image: a, volumes: [{type: volume, source: up, target: /data, volume: {subpath: in}}]}",
+			"web /srv; worker /data", "worker: volume up shared with web"},
+		"a directory of the host": {"  a: {image: a, volumes: [\"./up:/a\"]}\n  b: {image: a, volumes: [\"./up:/b\"]}", "a /a; b /b", ""},
+	} {
+		o := opts()
+		o.Unmanaged = map[string]bool{"plain": true}
+		p, err := Parse(t.Context(), []byte("services:\n"+tc.services+"\nvolumes: {up: , own: , cache: }\n"), nil, o)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if got := volumesOf(p); got != tc.volumes {
+			t.Errorf("%s: volumes\n got %s\nwant %s", name, got, tc.volumes)
+		}
+		var notes []string
+		for _, s := range p.Services {
+			for _, n := range s.NotCarried {
+				if strings.Contains(n.What, "volume ") {
+					notes = append(notes, s.Name+": "+n.What)
+				}
+			}
+		}
+		if got := strings.Join(notes, "; "); got != tc.notes {
+			t.Errorf("%s: notes\n got %s\nwant %s", name, got, tc.notes)
+		}
+	}
+}
+
+func TestVolumesFromSaysHowToShare(t *testing.T) {
+	p, err := Parse(t.Context(), []byte("services:\n  web: {image: a, volumes: [\"up:/srv\"]}\n  worker: {image: a, volumes_from: [web]}\nvolumes: {up: }\n"), nil, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker := service(t, p, "worker")
+	if !slices.ContainsFunc(worker.NotCarried, func(n Note) bool {
+		return n.What == "volumes_from" && strings.Contains(n.Why, "name the volume in both services to share it")
+	}) {
+		t.Errorf("notes: %v", worker.NotCarried)
+	}
+}
+
+// volumesOf lists each service's volumes, with whose they are when they are shared.
+func volumesOf(p *Plan) string {
+	var out []string
+	for _, s := range p.Services {
+		line := s.Name
+		for _, v := range s.Volumes {
+			line += " " + v.Path
+			if v.SharedWith != "" {
+				line += "=" + v.SharedWith
+			}
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "; ")
+}
+
+// Without the service it belongs to, a shared volume is the next one's.
+func TestSharedVolumeKeepsAnOwner(t *testing.T) {
+	const file = `
+services:
+  api: {image: a, x-servera: {name: Shop}, volumes: ["up:/up", "logs:/logs"]}
+  web: {image: a, volumes: ["up:/srv"]}
+  worker: {image: a, volumes: ["up:/data", "logs:/var/log"]}
+volumes: {up: , logs: }
+`
+	o := opts()
+	o.Slug = func(name string) string { return name + "-2" }
+	p, err := Parse(t.Context(), []byte(file), nil, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := volumesOf(p), "api /up /logs; web /srv=api; worker /data=api /var/log=api"; got != want {
+		t.Fatalf("under other names here:\n got %s\nwant %s", got, want)
+	}
+	if at := p.Services[1].Volumes[0].OwnerPath; at != "/up" {
+		t.Errorf("api has it at %q", at)
+	}
+	p.Services = p.Services[1:]
+	p.KeepOwners()
+	if got, want := volumesOf(p), "web /srv; worker /data=web /var/log"; got != want {
+		t.Errorf("without api:\n got %s\nwant %s", got, want)
+	}
+	if at := p.Services[1].Volumes[0].OwnerPath; at != "/srv" {
+		t.Errorf("web has it at %q", at)
+	}
+
+	// A path that a variable is part of is the owner's path with its value, too.
+	p, err = Parse(t.Context(), []byte("services:\n  web: {image: a, volumes: [\"up:/srv/${DIR}\"]}\n  worker: {image: a, volumes: [\"up:/data\"]}\nvolumes: {up: }\n"), nil, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Replace(Placeholder("DIR"), "files")
+	p.KeepOwners()
+	if got, want := volumesOf(p), "web /srv/files; worker /data=web"; got != want || p.Services[1].Volumes[0].OwnerPath != "/srv/files" {
+		t.Errorf("with a value: %s, want %s: %+v", got, want, p.Services[1].Volumes)
+	}
+
+	// The client that creates a bucket is left out, and what it shared stays with the others.
+	o = opts()
+	o.Buckets = true
+	p, err = Parse(t.Context(), []byte(`
+services:
+  a-client: {image: minio/mc, depends_on: [s3], volumes: ["up:/up"]}
+  s3: {image: minio/minio}
+  web: {image: a, depends_on: [s3], environment: {S3_BUCKET: files}, volumes: ["up:/srv"]}
+  worker: {image: a, volumes: ["up:/data"]}
+volumes: {up: }
+`), nil, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := volumesOf(p), "s3; web /srv; worker /data=web"; got != want {
+		t.Errorf("without the client:\n got %s\nwant %s", got, want)
 	}
 }
 

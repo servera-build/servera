@@ -135,7 +135,8 @@ func (s *Server) sampleVolumes(ctx context.Context, ts time.Time, batch *pgx.Bat
 	for id := range sizes {
 		ids = append(ids, id)
 	}
-	rows, err := s.store.db.Query(ctx, `SELECT id, environment_id FROM volumes WHERE id = ANY($1) AND deleted_at IS NULL`, ids)
+	// In the order in which claimVolumes holds them: two that wait for each other would end one of the two.
+	rows, err := s.store.db.Query(ctx, `SELECT id, environment_id FROM volumes WHERE id = ANY($1) AND deleted_at IS NULL ORDER BY id`, ids)
 	if err != nil {
 		return
 	}

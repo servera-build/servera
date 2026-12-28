@@ -139,7 +139,8 @@ func notInTS(s iacService) string {
 	return ""
 }
 
-func generateServeraTS(doc iacDoc) string {
+// generateServeraTS writes doc as TypeScript, with notes on what it leaves out as comments.
+func generateServeraTS(doc iacDoc, notes []string) string {
 	names := make([]string, 0, len(doc.Services))
 	var left []string
 	for n, s := range doc.Services {
@@ -150,6 +151,14 @@ func generateServeraTS(doc iacDoc) string {
 		names = append(names, n)
 	}
 	sort.Strings(left)
+	for _, note := range notes {
+		left = append(left, "  // "+strings.Map(func(r rune) rune { // a name may have a line break, which would end the comment
+			if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+				return ' '
+			}
+			return r
+		}, note)+"\n")
+	}
 	sort.Slice(names, func(i, j int) bool {
 		ti, tj := doc.Services[names[i]].Template != "", doc.Services[names[j]].Template != ""
 		if ti != tj {

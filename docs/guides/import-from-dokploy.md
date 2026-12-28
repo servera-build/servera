@@ -162,13 +162,17 @@ These need your eye:
 | No domain | None: the service stays inside the project |
 | Published port, external port of a database | A [TCP proxy](tcp-proxy.md) with a new address: update what connects from outside |
 | Port that a Compose file binds to `127.0.0.1` or a private address | None: it stays private |
-| Volume, bind mount | A [volume](volumes.md) at the same path, backed up daily |
+| Volume, bind mount | A [volume](volumes.md) at the same path, backed up daily. One that several services use becomes one each, and the import names them: see below |
 | Replicas, CPU and memory limits, command | The same |
 
 - **A service exists only in its own environment**, as on Dokploy. When two environments have a service
   of the same name, the second gets its environment's name: `web-staging`. A long name is cut to make room for it.
 - **Private names keep working.** Dokploy's apps reach each other by names such as `shop-postgres-a1b2c3`.
   The services here answer to them too, so a `DATABASE_URL` stays as it is.
+- **A volume that several services use is not shared here at first.** Each gets its own, with a copy of the data,
+  and does not see what the others write from then on. Two apps of one environment can
+  [share one again](volumes.md#sharing-a-volume): once the data is here, delete the second app's volume and add
+  the first one's in its place.
 - **`${{project.X}}` and `${{environment.X}}` are filled in** with their values. Changing one later means
   changing it in each service.
 - **Build arguments and build secrets become variables**, as a build here gets every variable of its service

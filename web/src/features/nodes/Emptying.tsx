@@ -8,6 +8,7 @@ import { ErrorState } from '@/components/ui/EmptyState'
 import { api, errorMessage } from '@/lib/api'
 import { keys } from '@/lib/queries'
 import type { ClusterNode, NodeEmptying, NodeVolume } from '@/lib/types'
+import { mounts } from '@/lib/volumes'
 import { publicAddress, takesWork } from './node'
 
 /** Where everything on a server goes, asked only when there is a choice. */
@@ -57,7 +58,7 @@ export function EmptyingRows({ node: n, emptying: e, volumes }: { node: ClusterN
   const stop = useMutation({ mutationFn: () => api.stopEmptying(n.id), onSettled: () => void qc.invalidateQueries({ queryKey: keys.nodeContents(n.id) }) })
   const running = e.state === 'running'
   // What was moved by hand since is no longer worth a word.
-  const left = e.left.filter((l) => volumes.some((v) => v.serviceId === l.serviceId && v.environmentId === l.environmentId))
+  const left = e.left.filter((l) => volumes.some((v) => mounts(l.serviceId, v) && v.environmentId === l.environmentId))
   if (!running && left.length === 0) return null
   const at = Math.min(e.total, e.moved + e.left.length + 1)
   return (
@@ -70,7 +71,7 @@ export function EmptyingRows({ node: n, emptying: e, volumes }: { node: ClusterN
         </Row>
       )}
       {left.map((l) => {
-        const v = volumes.find((v) => v.serviceId === l.serviceId && v.environmentId === l.environmentId)!
+        const v = volumes.find((v) => mounts(l.serviceId, v) && v.environmentId === l.environmentId)!
         return (
           <Row
             key={l.serviceId + l.environmentId}

@@ -1,3 +1,4 @@
+import { listed } from '@/lib/format'
 import type { ComposeService, SourceConfig } from '@/lib/types'
 
 /** Where a file dropped on a project's map waits for the import page. */
@@ -35,6 +36,17 @@ export function becomes(s: ComposeService): string {
   return s.image
 }
 
+type PlannedVolume = NonNullable<ComposeService['volumes']>[number]
+
+/** The other services that will use the same volume, the one it belongs to first; none for a volume of its own. */
+export function sharedBy(services: readonly ComposeService[], s: ComposeService, v: PlannedVolume): string[] {
+  const owner = v.sharedWith || s.name
+  return services
+    .filter((o) => o.name !== s.name && o.volumes?.some((x) => x.source === v.source && (x.sharedWith || o.name) === owner))
+    .sort((a, b) => Number(b.name === owner) - Number(a.name === owner))
+    .map(nameOf)
+}
+
 type Note = NonNullable<ComposeService['notCarried']>[number]
 
 /**
@@ -48,6 +60,18 @@ export const isMissed = (n: Note) =>
 
 /** The host's directory is said with the volume that takes its place. */
 export const isVolume = (n: Note) => n.what.startsWith('host directory ') && n.why.endsWith(' gets a volume instead')
+
+/** That a shared volume was read-only in the file is said with the volume. */
+export const isReadOnly = (n: Note) => n.what.startsWith('read-only volume ')
+
+/** What a planned volume's row says beside its path: what stays behind, or who shares it and that all can write to it. */
+export function volumeNote(services: readonly ComposeService[], s: ComposeService, v: PlannedVolume): string | undefined {
+  if (v.bind) return `Starts empty: ${v.source} stays behind`
+  const others = sharedBy(services, s, v)
+  if (others.length === 0) return undefined
+  const readOnly = s.notCarried?.some((n) => n.what === `read-only volume ${v.source}`)
+  return `${v.source}, shared with ${listed(others)}${readOnly ? '. The file has it read-only; here the service can write to it too' : ''}`
+}
 
 /** One thing that is missed, short enough for a card. */
 function missing({ what }: Note): string {

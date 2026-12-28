@@ -188,6 +188,14 @@ func (r *Runtime) VolumeRestore(ctx context.Context, backupDir, image string, re
 	if err := r.resumeVolumeWork(ctx, req.Volume); err != nil { // as in VolumeBackup
 		return err
 	}
+	// Before the look at what runs on it: another service of a shared volume may be deployed right now.
+	r.restoring.Store(req.Volume, true)
+	begun := false
+	defer func() {
+		if !begun { // from then on done says when it is over
+			r.restoring.Delete(req.Volume)
+		}
+	}()
 	users, err := r.volumeUsers(ctx, req.Volume)
 	if err != nil {
 		return err
@@ -208,6 +216,7 @@ func (r *Runtime) VolumeRestore(ctx context.Context, backupDir, image string, re
 	if err != nil {
 		return err
 	}
+	begun = true
 	defer done() // the app starts again however the restore ends: one that fails leaves what was there
 	var room, stderr strings.Builder
 	if code, err := r.execIn(ctx, helper, []string{"sh", "-c", "rm -rf /data/" + restoreDir + "/new; df -Pk /data"}, nil, &room, &stderr); err != nil {
@@ -216,7 +225,6 @@ func (r *Runtime) VolumeRestore(ctx context.Context, backupDir, image string, re
 		return fmt.Errorf("the backup needs %s and the server's disk has %s free: what the volume holds stays until the backup is whole. Free up space on the server, then restore again",
 			words.Bytes(float64(need)), words.Bytes(float64(free)))
 	}
-	r.restoring.Store(req.Volume, true)
 	timeout := 30
 	for id := range work.Stopped {
 		// Without its restart policy: after a power cut Docker would start it before the agent is there,
@@ -225,6 +233,15 @@ func (r *Runtime) VolumeRestore(ctx context.Context, backupDir, image string, re
 			return fmt.Errorf("stop the app for the restore: %w", err)
 		}
 		if _, err := r.docker.ContainerStop(ctx, id, client.ContainerStopOptions{Timeout: &timeout}); err != nil {
+			return fmt.Errorf("stop the app for the restore: %w", err)
+		}
+	}
+	// One whose start was under way already is made anew after the restore, as any that is missing.
+	if users, err = r.volumeUsers(ctx, req.Volume); err != nil {
+		return err
+	}
+	for _, c := range users {
+		if err := r.removeContainer(ctx, c.ID, timeout); err != nil {
 			return fmt.Errorf("stop the app for the restore: %w", err)
 		}
 	}

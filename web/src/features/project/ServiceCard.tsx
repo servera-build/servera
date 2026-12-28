@@ -1,5 +1,5 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import { HardDrive } from 'lucide-react'
+import { HardDrive, Link2 } from 'lucide-react'
 import { memo, useContext, useEffect, useState, type MouseEvent, type PointerEvent } from 'react'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { DrawnCheck } from '@/components/ui/DoneButton'
@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn'
 import { stopwatch } from '@/lib/format'
 import { serves, serviceWord, toneBg } from '@/lib/status'
 import type { CanvasService } from '@/lib/types'
+import { isOwn } from '@/lib/volumes'
 import { NODE_WIDTH } from './canvasLayout'
 import { cardLine, liveLine, type CardLine } from './cardLine'
 import { useDeployMoment } from './deployMoment'
@@ -49,7 +50,8 @@ export const ServiceCard = memo(function ServiceCard({ data: { item } }: NodePro
   if (line && (line.text !== shown?.text || line.tone !== shown.tone || line.since !== shown.since)) setShown(line)
   const trouble = line?.tone === 'danger' || line?.tone === 'warning' ? line.tone : undefined
   const off = !word.busy && (!item.state || item.state.is === 'none' || item.state.is === 'stopped')
-  const volume = volumes[0]
+  // One that is shared hangs under every service that uses it, beside the first one of its own.
+  const strips = volumes.filter((v, i) => i === 0 || v.users)
   return (
     <div className="map-card group/card" style={{ width: NODE_WIDTH }}>
       {/* Connections are drawn between the cards' sides (ConnectionEdge); React Flow only needs a
@@ -95,18 +97,25 @@ export const ServiceCard = memo(function ServiceCard({ data: { item } }: NodePro
         {serves(item.state) && <ServicePulse id={service.id} />}
         {moment && <DeployRing phase={moment.phase} />}
       </a>
-      {volume && (
-        <button
-          type="button"
-          data-approach={`volume:${volume.id}`}
-          onClick={() => map.openVolume(volume.id)}
-          aria-label={`Volume ${volume.name}`}
-          title={volume.mountPath}
-          className="map-volume"
-        >
-          <HardDrive className="size-3.5 shrink-0" />
-          <span className="truncate">{volume.name}</span>
-        </button>
+      {strips.length > 0 && (
+        <div className="map-volumes">
+          {strips.map((volume) => (
+            <button
+              key={volume.id}
+              type="button"
+              // Its page grows out of its owner's card, whichever strip was pressed.
+              data-approach={isOwn(item, volume) ? `volume:${volume.id}` : undefined}
+              onClick={() => map.openVolume(volume.id)}
+              aria-label={`${volume.users ? 'Shared volume' : 'Volume'} ${volume.name}`}
+              title={volume.users ? `Shared · ${volume.mountPath}` : volume.mountPath}
+              className="map-volume"
+            >
+              <HardDrive className="size-3.5 shrink-0" />
+              <span className="truncate">{volume.name}</span>
+              {volume.users && <Link2 className="ml-auto size-3.5 shrink-0" />}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   )

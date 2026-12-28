@@ -322,7 +322,11 @@ func (s *Server) moveWithoutData(ctx context.Context, n Node, to, by *uuid.UUID)
 		if err != nil {
 			continue
 		}
-		if vols, _ := s.store.ServiceVolumes(ctx, d.ServiceID, d.EnvironmentID); len(vols) > 0 {
+		vols, err := s.store.MountedVolumes(ctx, d)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(vols) > 0 {
 			stateful = append(stateful, sv.Name)
 			continue
 		}
@@ -516,6 +520,9 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 	if err != nil {
 		return nil, err
 	}
+	if err := s.store.mayMove(ctx, sv.ID, envID); err != nil {
+		return nil, err
+	}
 	// Its data would go there first, and it would not start.
 	if e, err := s.store.ownExtension(ctx, sv.ID); err != nil {
 		return nil, err
@@ -531,13 +538,27 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 		return nil, errors.New("services with more than one volume cannot be moved yet")
 	}
 	vol := vols[0]
+	// The volume is not shared with another service from here until the move is on record (AttachVolume).
+	alone := func(do func(ctx context.Context) error) error {
+		return s.store.atomically(ctx, func(ctx context.Context) error {
+			if err := s.store.holdVolumes(ctx, `v.id=$1`, vol.ID); err != nil {
+				return err
+			}
+			if err := s.store.mayMove(ctx, sv.ID, envID); err != nil {
+				return err
+			}
+			return do(ctx)
+		})
+	}
 	if vol.NodeID == nil {
 		// Never deployed: nothing to copy.
-		if err := s.store.SetInstanceNode(ctx, sv.ID, envID, target.ID); err != nil {
-			return nil, err
-		}
-		_, err := s.store.db.Exec(ctx, `UPDATE volumes SET node_id=$2 WHERE id=$1`, vol.ID, target.ID)
-		return nil, err
+		return nil, alone(func(ctx context.Context) error {
+			if err := s.store.SetInstanceNode(ctx, sv.ID, envID, target.ID); err != nil {
+				return err
+			}
+			_, err := s.store.db.Exec(ctx, `UPDATE volumes SET node_id=$2 WHERE id=$1`, vol.ID, target.ID)
+			return err
+		})
 	}
 	source := *vol.NodeID
 	if source == target.ID {
@@ -581,7 +602,7 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 	}
 	dep.TriggeredBy, dep.NodeID = by, &target.ID
 	dep.StatusDetail = "Checking that " + target.Name + " can run it"
-	if err := s.store.CreateDeployment(ctx, &dep); err != nil {
+	if err := alone(func(ctx context.Context) error { return s.store.CreateDeployment(ctx, &dep) }); err != nil {
 		return nil, err
 	}
 	if err := s.store.SetDeploymentSettings(ctx, dep.ID, settings); err != nil {

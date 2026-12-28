@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -874,6 +875,71 @@ func domainCmd() *cobra.Command {
 	return c
 }
 
+// environmentVolumes are the volumes of the target's environment, each once, and its services' names by ID.
+func environmentVolumes(ctx context.Context, tg *target) (vols []map[string]any, names map[string]string, err error) {
+	var canvas struct {
+		Services []struct {
+			Service Service          `json:"service"`
+			Volumes []map[string]any `json:"volumes"`
+		} `json:"services"`
+	}
+	if err := tg.client.Do(ctx, http.MethodGet, "/projects/"+tg.project.ID+"/canvas"+tg.envQ(), nil, &canvas); err != nil {
+		return nil, nil, err
+	}
+	names = map[string]string{}
+	for _, s := range canvas.Services {
+		names[s.Service.ID] = s.Service.Name
+		for _, v := range s.Volumes {
+			if !isShared(v, s.Service.ID) { // the service it belongs to lists it too
+				vols = append(vols, v)
+			}
+		}
+	}
+	return vols, names, nil
+}
+
+// isShared says whether a volume in a service's list belongs to another service (ADR 0138).
+func isShared(v map[string]any, serviceID string) bool {
+	owner, _ := v["serviceId"].(string)
+	return owner != "" && owner != serviceID
+}
+
+// volumeUsers names the services that share a volume, the one it belongs to first.
+func volumeUsers(v map[string]any, names map[string]string) (out []string) {
+	users, _ := v["users"].([]any)
+	for _, u := range users {
+		u, _ := u.(map[string]any)
+		out = append(out, names[fmt.Sprint(u["serviceId"])])
+	}
+	return out
+}
+
+// addVolume gives the service a new volume, or with ref (an ID or a name) one that another service has. owner
+// is that service's name.
+func addVolume(ctx context.Context, tg *target, mount, ref string) (v map[string]any, owner string, err error) {
+	body := map[string]string{"mountPath": mount}
+	if ref != "" {
+		vols, names, err := environmentVolumes(ctx, tg)
+		if err != nil {
+			return nil, "", err
+		}
+		found := slices.DeleteFunc(slices.Clone(vols), func(v map[string]any) bool { return v["id"] != ref })
+		if len(found) == 0 {
+			found = slices.DeleteFunc(vols, func(v map[string]any) bool { return v["name"] != ref })
+		}
+		switch len(found) {
+		case 0:
+			return nil, "", fmt.Errorf("no volume %s in %s: servera volume list -s SERVICE shows a service's", ref, tg.env.Name)
+		case 1:
+		default:
+			return nil, "", fmt.Errorf("%d volumes are called %s: give the ID, which servera volume list -s SERVICE shows", len(found), ref)
+		}
+		body["volumeId"], owner = fmt.Sprint(found[0]["id"]), names[fmt.Sprint(found[0]["serviceId"])]
+	}
+	err = tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/volumes"+tg.envQ(), body, &v)
+	return v, owner, err
+}
+
 func volumeCmd() *cobra.Command {
 	var t targetFlags
 	var asJSON, yes bool
@@ -894,12 +960,22 @@ func volumeCmd() *cobra.Command {
 		if len(vs) == 0 {
 			fmt.Println("No volumes. Add one with: servera volume add --mount-path /data")
 		}
+		var names map[string]string
+		if slices.ContainsFunc(vs, func(v map[string]any) bool { return v["users"] != nil }) {
+			if _, names, err = environmentVolumes(cmd.Context(), tg); err != nil {
+				return err
+			}
+		}
 		for _, v := range vs {
-			fmt.Printf("%s  %s  %s\n", v["name"], v["mountPath"], dim(fmt.Sprint(v["id"])))
+			line := fmt.Sprintf("%s  %s  %s", v["name"], v["mountPath"], dim(fmt.Sprint(v["id"])))
+			if users := volumeUsers(v, names); len(users) > 0 {
+				line += "  belongs to " + users[0] + ", shared with " + strings.Join(users[1:], ", ")
+			}
+			fmt.Println(line)
 		}
 		return nil
 	}}
-	add := &cobra.Command{Use: "add", Aliases: []string{"create", "new"}, Short: "Add a volume to the service", RunE: func(cmd *cobra.Command, _ []string) error {
+	add := &cobra.Command{Use: "add", Aliases: []string{"create", "new"}, Short: "Add a new volume to the service, or with --volume one that another service has", RunE: func(cmd *cobra.Command, _ []string) error {
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
 			return err
@@ -907,19 +983,24 @@ func volumeCmd() *cobra.Command {
 		if !strings.HasPrefix(mount, "/") {
 			return errors.New("--mount-path starts with a slash: /data")
 		}
-		var v map[string]any
-		if err := tg.client.Do(cmd.Context(), http.MethodPost, "/services/"+tg.service.Service.ID+"/volumes"+tg.envQ(), map[string]string{"mountPath": mount}, &v); err != nil {
+		v, owner, err := addVolume(cmd.Context(), tg, mount, volume)
+		if err != nil {
 			return err
 		}
 		if asJSON {
 			return printJSON(v)
 		}
+		if volume != "" {
+			fmt.Printf("%s now shares %s's volume %s, at %s; it is mounted on the next deploy\n", tg.service.Service.Name, owner, v["name"], mount)
+			return nil
+		}
 		fmt.Printf("Added volume at %s; it is mounted on the next deploy\n", mount)
 		return nil
 	}}
 	add.Flags().StringVarP(&mount, "mount-path", "m", "", "Mount path inside the container")
+	add.Flags().StringVarP(&volume, "volume", "v", "", "Share this volume of another service in the environment, by ID or name, instead of making a new one")
 	_ = add.MarkFlagRequired("mount-path")
-	del := &cobra.Command{Use: "delete [VOLUME]", Aliases: []string{"remove", "rm"}, Short: "Delete a volume (stop the service that runs with it first)", Args: takes(0, 1, ""), RunE: func(cmd *cobra.Command, args []string) error {
+	del := &cobra.Command{Use: "delete [VOLUME]", Aliases: []string{"remove", "rm"}, Short: "Delete a volume, or take one that belongs to another service away (stop the service that runs with it first)", Args: takes(0, 1, ""), RunE: func(cmd *cobra.Command, args []string) error {
 		if err := named(&volume, args); err != nil {
 			return err
 		}
@@ -936,11 +1017,25 @@ func volumeCmd() *cobra.Command {
 		}
 		for _, v := range vs {
 			if volume == "" || v["id"] == volume || v["name"] == volume || v["mountPath"] == volume {
-				if err := confirm(fmt.Sprintf("Delete volume %s (%s)?", v["name"], v["mountPath"]), yes); err != nil {
+				question, owner := fmt.Sprintf("Delete volume %s (%s)?", v["name"], v["mountPath"]), ""
+				shared := isShared(v, tg.service.Service.ID)
+				if shared {
+					_, names, err := environmentVolumes(cmd.Context(), tg)
+					if err != nil {
+						return err
+					}
+					owner = names[fmt.Sprint(v["serviceId"])]
+					question = fmt.Sprintf("Take volume %s (%s) away from %s? It stays with %s, with its data.", v["name"], v["mountPath"], tg.service.Service.Name, owner)
+				}
+				if err := confirm(question, yes); err != nil {
 					return err
 				}
 				if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/services/"+tg.service.Service.ID+"/volumes/"+fmt.Sprint(v["id"])+tg.envQ(), nil, nil); err != nil {
 					return err
+				}
+				if shared {
+					fmt.Printf("Took volume %s away from %s; it stays with %s, with its data\n", v["name"], tg.service.Service.Name, owner)
+					return nil
 				}
 				fmt.Println("Deleted volume", fmt.Sprint(v["name"])+putBackHint(cmd.Context(), tg.client, fmt.Sprint(v["id"]), fmt.Sprint(v["name"])))
 				return nil

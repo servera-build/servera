@@ -426,7 +426,8 @@ func (s *Server) movable(ctx context.Context, m *Migration, env *MigrationEnv) (
 		if ms.Engine != "" {
 			out = append(out, &moveItem{ms: ms})
 		}
-		vols, err := s.store.ServiceVolumes(ctx, ms.ServiceID, env.EnvironmentID)
+		// Only its own: what it had there would be written over the files of the service it shares one with.
+		vols, err := s.store.OwnVolumes(ctx, ms.ServiceID, env.EnvironmentID)
 		if err != nil {
 			return nil, err
 		}
@@ -858,7 +859,7 @@ func (s *Server) lendUpload(id string, node uuid.UUID) (back func(), err error) 
 // loadMovedVolume fills a volume. One of an app that never ran is put on the server the app will run on,
 // so that the app finds its files the first time it starts.
 func (s *Server) loadMovedVolume(ctx context.Context, sv Service, env uuid.UUID, at string, up *protocol.Upload) error {
-	vols, err := s.store.ServiceVolumes(ctx, sv.ID, env)
+	vols, err := s.store.OwnVolumes(ctx, sv.ID, env)
 	if err != nil {
 		return err
 	}
@@ -866,7 +867,7 @@ func (s *Server) loadMovedVolume(ctx context.Context, sv Service, env uuid.UUID,
 	if v == nil {
 		return errors.New("it has no volume at " + at + " any more")
 	}
-	node, err := s.placeService(ctx, sv.ID, env)
+	node, err := s.placeService(ctx, sv.ID, env, time.Now())
 	if err != nil {
 		return err
 	}

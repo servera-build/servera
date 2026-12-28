@@ -57,7 +57,8 @@ without `--no-public-address` (join it again with the flag).
 
 - New services go to the online server with the most free memory.
 - A service stays on its server across deployments.
-- A service with a volume (databases) always runs on the server that holds the volume.
+- A service with a volume (databases) always runs on the server that holds the volume, and so do all
+  services that [share](volumes.md#sharing-a-volume) one.
 - A server that **takes no new services** keeps the ones it has (**Stop Taking New Services** in its
   menu).
 - A **build server** builds for the others and takes no new services

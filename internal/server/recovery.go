@@ -155,7 +155,7 @@ func (s *Server) recoverNode(ctx context.Context, rc *recovery, lost Node) {
 			continue
 		}
 		label := s.serviceLabel(ctx, sv, d.EnvironmentID)
-		if vols, _ := s.store.ServiceVolumes(ctx, d.ServiceID, d.EnvironmentID); len(vols) > 0 {
+		if vols, _ := s.store.MountedVolumes(ctx, d); len(vols) > 0 {
 			if *d.NodeID == lost.ID {
 				stuck = append(stuck, label)
 			}

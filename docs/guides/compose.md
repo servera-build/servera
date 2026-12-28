@@ -55,7 +55,7 @@ reaches.
 | `ports` | the first published HTTP port gets a generated domain; a database or other TCP port is offered a TCP proxy |
 | `ports` bound to `127.0.0.1` or a private address | the service's port, reached inside the project only |
 | `expose`, or the image's own exposed port | the service's port; without `ports` it is reached inside the project only |
-| named and anonymous `volumes` | volumes at the same paths |
+| named and anonymous `volumes` | volumes at the same paths; a named one that several services mount is [one shared volume](#shared-volumes) |
 | a bind-mounted directory | a volume at the same path, starting empty |
 | `command`, `entrypoint` | the start command (`command` runs with the image's own entrypoint, read from its registry, unless `entrypoint: []` takes that away); written as lists, they run without a shell, see below |
 | a `healthcheck` that calls `http://localhost…/path` | the health check path |
@@ -106,8 +106,7 @@ contents in a variable), the server's own directories (`/sys`, `/var/run`), the 
 the file is listed below the file). An import is the one file you give: no other file is opened. A
 service that `extends` one of another file, itself or through another service here, keeps what this
 file says of it; one that has its image only there cannot be imported until you put that service into
-this file. A volume two services mount
-is one each on Servera: the card of the second says that it is not shared. `/etc/localtime` and
+this file. `/etc/localtime` and
 `/etc/timezone` are not needed: set `TZ` to give a service a time zone. Every service joins the
 project's one private network. `user`, `working_dir` and `shm_size` are carried, as the service's
 **User**, **Working directory** and **Shared memory** settings; a `user` that is not a name or ID
@@ -117,6 +116,19 @@ Every image is looked up in its registry while the preview is drawn. One the reg
 have, or has only behind a login, is flagged on its service before anything is created: its
 deployment would fail. For a private image, add its registry under
 [Settings → Sources](images.md#private-registries).
+
+<a id="shared-volumes"></a>
+**Shared volumes.** A named volume that several services mount, such as the uploads of a `web` and its
+`worker`, becomes one [shared volume](volumes.md#sharing-a-volume), at each service's own path. It belongs
+to the first service, by name, that mounts it without `:ro`, and is backed up with that one.
+
+- **`:ro` is not kept.** Every service that uses a shared volume can write to it; the preview says so.
+- **A database or an S3 server shares nothing.** A backup container beside a database does not see its files:
+  a managed database has [backups](backups.md) of its own.
+- **Some services get a volume of their own instead,** and say that theirs is not shared: one that mounts only
+  a folder of the volume (`subpath`), mounts it a second time, or has it inside or around another of its volumes.
+- **A folder of the server** (`./uploads:/data`) is not shared: each service gets a volume of its own, which
+  starts empty. Give it a name under `volumes:` to share it.
 
 **S3 servers.** MinIO and the like become a Servera bucket when the services that use them name one
 bucket (`AWS_S3_BUCKET_NAME`, `S3_BUCKET`…): those services get the bucket's endpoint, key, name

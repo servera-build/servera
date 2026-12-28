@@ -13877,7 +13877,7 @@
         "x-servera-access": "viewer"
       },
       "post": {
-        "description": "",
+        "description": "Adds a new volume, or with volumeId one that another app of the environment already has. The service mounts it from its next deployment on.",
         "operationId": "createVolume",
         "parameters": [
           {
@@ -13936,7 +13936,7 @@
     },
     "/services/{serviceID}/volumes/{volumeID}": {
       "delete": {
-        "description": "Stops exposing the volume to the service. 409 while the service runs with it.",
+        "description": "Deletes the service's volume, or takes a volume of another service away from it, which keeps the data. 409 while the service runs with it, and while other services use a volume that belongs to this one.",
         "operationId": "deleteVolume",
         "parameters": [
           {
@@ -20520,6 +20520,9 @@
           "path": {
             "type": "string"
           },
+          "sharedWith": {
+            "type": "string"
+          },
           "source": {
             "type": "string"
           }
@@ -21163,6 +21166,11 @@
         "properties": {
           "mountPath": {
             "description": "An absolute path within the container.",
+            "type": "string"
+          },
+          "volumeId": {
+            "description": "A volume of another app in the environment, to use it together with that app. Without it the service gets a new volume.",
+            "format": "uuid",
             "type": "string"
           }
         },
@@ -29007,6 +29015,13 @@
           "usedBytes": {
             "format": "int64",
             "type": "integer"
+          },
+          "users": {
+            "description": "Every service that mounts the volume, the one it belongs to first. Only for a volume that more than one service uses.",
+            "items": {
+              "$ref": "#/components/schemas/NodeVolumeUser"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -29024,6 +29039,22 @@
           "serviceTemplate",
           "serviceIcon",
           "sourceType"
+        ],
+        "type": "object"
+      },
+      "NodeVolumeUser": {
+        "properties": {
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "serviceId",
+          "serviceName"
         ],
         "type": "object"
       },
@@ -31006,6 +31037,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "notes": {
+            "description": "What of the project it cannot carry, one sentence each.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "services": {
             "items": {
@@ -33859,7 +33897,7 @@
             "type": "boolean"
           },
           "volumes": {
-            "description": "Its volumes in every environment, so that Search finds them by name.",
+            "description": "The volumes that belong to it in every environment, so that Search finds them by name.",
             "items": {
               "$ref": "#/components/schemas/VolumePreview"
             },
@@ -35078,6 +35116,13 @@
       },
       "TemplateDraft": {
         "properties": {
+          "notes": {
+            "description": "What of the project a template cannot carry, one sentence each.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "services": {
             "items": {
               "$ref": "#/components/schemas/ProjectTemplateService"
@@ -36039,6 +36084,13 @@
           "usedBytes": {
             "format": "int64",
             "type": "integer"
+          },
+          "users": {
+            "description": "Every service that mounts the volume, the one it belongs to first. Only for a volume that more than one service uses.",
+            "items": {
+              "$ref": "#/components/schemas/VolumeUser"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -36102,6 +36154,28 @@
           "id",
           "name",
           "environmentId"
+        ],
+        "type": "object"
+      },
+      "VolumeUser": {
+        "properties": {
+          "mountPath": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "since": {
+            "description": "When the service was given the volume. Its deployments after that mount it.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "serviceId",
+          "mountPath",
+          "since"
         ],
         "type": "object"
       },

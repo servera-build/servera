@@ -165,7 +165,7 @@ func (s *Server) leftUnknown(ctx context.Context, m *Migration, env *MigrationEn
 		if ms.Container != "" || !slices.ContainsFunc(services, func(sv Service) bool { return sv.ID == ms.ServiceID }) {
 			continue
 		}
-		vols, err := s.store.ServiceVolumes(ctx, ms.ServiceID, env.EnvironmentID)
+		vols, err := s.store.OwnVolumes(ctx, ms.ServiceID, env.EnvironmentID)
 		if err != nil || ms.Kind == "database" || len(vols) > 0 {
 			return err == nil, err
 		}

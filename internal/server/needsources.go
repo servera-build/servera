@@ -594,7 +594,10 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 		LEFT JOIN LATERAL (SELECT status, detail, started_at AS at, (SELECT node_id FROM backups b WHERE b.id = r.backup_id) AS node_id,
 			(SELECT max(finished_at) FROM restore_drills g WHERE g.service_id = i.service_id AND g.environment_id = i.environment_id AND g.status = 'succeeded') AS passed
 			FROM restore_drills r WHERE r.service_id = i.service_id AND r.environment_id = i.environment_id AND r.status <> 'running'
-			ORDER BY started_at DESC LIMIT 1) drill ON true`)
+			ORDER BY started_at DESC LIMIT 1) drill ON true
+		-- What an app without a volume of its own shares with another one is backed up there (ADR 0138).
+		WHERE v.id IS NOT NULL OR sv.kind = 'database' OR NOT EXISTS (SELECT 1 FROM volume_mounts m JOIN volumes o ON o.id = m.volume_id AND o.deleted_at IS NULL
+			WHERE m.service_id = i.service_id AND o.environment_id = i.environment_id)`)
 	if err != nil {
 		return err
 	}

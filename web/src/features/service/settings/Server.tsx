@@ -12,6 +12,7 @@ import { deploymentNodeNames } from '@/lib/replicas'
 import { moveProgress } from '@/lib/status'
 import type { ClusterNode, NodeSummary } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
+import { whyItStays } from '@/lib/volumes'
 import { useIsProjectAdmin } from '@/lib/workspace'
 import { ChoiceRow, SettingRow, type Option } from './fields'
 import { useSettings } from './useSettings'
@@ -66,9 +67,11 @@ export function ServerRow() {
 
   const before = next && next.nodeId !== deployment?.nodeId ? deploymentNodeNames(deployment, nodes.data).join(', ') : ''
   const problem = move.error ? errorMessage(move.error) : undefined
-  const note = before && `It runs on ${before} until the new deployment is live`
-  // With more than one volume it stays where it is.
-  const candidates = nodes.data.filter((n) => volumes.length < 2 && n.id !== latest?.nodeId && !about(n, admin).disabled)
+  const others = nodes.data.filter((n) => n.id !== latest?.nodeId && !about(n, admin).disabled)
+  const stays = whyItStays(ctx.allServices, ctx.node)
+  const note = before ? `It runs on ${before} until the new deployment is live` : may && others.length > 0 && stays
+  // With more than one volume it stays where it is, and so it does with a shared one.
+  const candidates = stays || volumes.length > 1 ? [] : others
   if (!may || candidates.length === 0) {
     return (
       <SettingRow

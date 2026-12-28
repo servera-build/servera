@@ -9,6 +9,7 @@ import { openingEnvironment } from '@/lib/queries'
 import { isInProgress } from '@/lib/status'
 import type { ThemePreference } from '@/lib/theme'
 import type { CanvasService, EnvironmentSummary, ProjectListItem, SourceConfig } from '@/lib/types'
+import { findVolume, isOwn } from '@/lib/volumes'
 import type { ServiceAction } from '../service/serviceActions'
 import { address, projectAddress, type Deed, type Glyph, type Line, type ServiceAt, type World } from './lines'
 import { CALLED, fit, hasWord, rank, typedWords } from './rank'
@@ -133,7 +134,8 @@ function things(w: World) {
         href: projectAddress(p.id, { env, service: s.id }),
         near: THING + (s.id === w.serviceId ? 0 : open ? 62 + last / 12 : last),
       })
-      for (const v of live?.volumes ?? s.volumes ?? []) {
+      // A shared one is found once, with the service it belongs to; another project's list has only those.
+      for (const v of live?.volumes.filter((v) => isOwn(live, v)) ?? s.volumes ?? []) {
         if (open && v.environmentId !== (w.env ?? first)) continue
         lines.push({
           id: `volume:${v.id}`,
@@ -200,8 +202,7 @@ function otherParts(these: ServiceHost[], all: ServiceHost[]): Line[] {
 }
 
 function volumeParts(w: World): Line[] {
-  const node = w.services.find((s) => s.volumes.some((v) => v.id === w.volumeId))
-  const volume = node?.volumes.find((v) => v.id === w.volumeId)
+  const { node, volume } = findVolume(w.services, w.volumeId) ?? {}
   if (!node || !volume || !w.projectId) return []
   const ofDatabase = node.service.kind === 'database'
   const of = { id: `volume:${volume.id}`, where: volume.name, of: [volume.name], near: HERE }

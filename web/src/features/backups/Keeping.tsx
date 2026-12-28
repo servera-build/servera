@@ -10,7 +10,7 @@ import { Form } from '@/components/ui/Form'
 import { Select } from '@/components/ui/Input'
 import { presetOf, SCHEDULE_PRESETS, scheduleWords } from '@/lib/backupSchedule'
 import { cn } from '@/lib/cn'
-import { bytes, pluralize } from '@/lib/format'
+import { bytes, listed, pluralize } from '@/lib/format'
 import { useBackupTarget, useDatabaseAction, useIsAdmin } from '@/lib/queries'
 import type { RecoveryInfo } from '@/lib/types'
 import { describeTarget } from '../settings/backups/providers'
@@ -23,7 +23,7 @@ const daysWith = (choices: number[], current: number) =>
 
 /** How it is backed up: each of it one line, saved as it changes. */
 export function Keeping({ subject, saving, recovery, recoveryError, member }: { subject: Subject; saving: Saving; recovery: RecoveryInfo | undefined; recoveryError: string | null; member: boolean }) {
-  const { service, isVolume } = subject
+  const { service, isVolume, users = [service.name] } = subject
   const { backup, save, saved } = saving
   const [writing, setWriting] = useState(false)
   const preset = presetOf(backup.schedule)
@@ -50,8 +50,8 @@ export function Keeping({ subject, saving, recovery, recoveryError, member }: { 
           title="While copying"
           value={backup.pause ? 'pause' : 'run'}
           options={[
-            ['run', `${service.name} keeps running`],
-            ['pause', `Pause ${service.name}`],
+            ['run', `${listed(users)} ${users.length > 1 ? 'keep' : 'keeps'} running`],
+            ['pause', `Pause ${listed(users)}`],
           ]}
           onChange={(v) => save('pause', { pause: v === 'pause' || undefined })}
           saved={saved('pause')}

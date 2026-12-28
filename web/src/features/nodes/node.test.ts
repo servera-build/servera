@@ -138,6 +138,9 @@ describe('what becomes of the services of a server that is away', () => {
     expect(meanwhile(away, on(['web']), true)).toBe('Its services start on your other servers.')
     expect(meanwhile(away, on(['web', 'db'], ['db']), true)).toBe('Its services with a volume wait for it. The others start on your other servers.')
     expect(meanwhile(away, on(['db'], ['db']), true)).toBe('Its services wait for it: their data is there.')
+    // One that only uses the volume of another service waits too.
+    const shared = { ...on(['web', 'worker']), volumes: [{ serviceId: 'web', environmentId: 'e', users: [{ serviceId: 'web' }, { serviceId: 'worker' }] }] } as unknown as NodeContents
+    expect(meanwhile(away, shared, true)).toBe('Its services wait for it: their data is there.')
   })
   it('lets nothing move off one behind a router, or where nothing can take it', () => {
     expect(meanwhile(server('a', { online: false, public: false }), on(['web']), true)).toBe('Its services start again when it is back.')

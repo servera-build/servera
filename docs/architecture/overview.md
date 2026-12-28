@@ -87,7 +87,8 @@ and ends as `skipped` when one fails or a newer push replaces it (guides/github.
    image loaded into the node's Docker. Prebuilt images are pulled instead.
 5. **Pre-deploy command** (migrations), or else the `release:` line of the `Procfile` that Railpack built the version from, in a one-off container on the environment network.
 6. **Deploy**: new containers start next to the old ones (zero downtime). Services with a
-   volume stop the old container first, so two database processes never share a data directory.
+   volume stop the old container first, so two database processes never share a data directory. Services that
+   share a volume (ADR 0138) each do that for themselves.
    A database image is checked against the data before that (ADR 0027): one that cannot open it
    fails the deployment while the old container still runs. If the new container still does not
    become healthy, the deployment that was live is restored (a new deployment with trigger

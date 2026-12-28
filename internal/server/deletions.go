@@ -246,7 +246,11 @@ func (s *Store) Restore(ctx context.Context, subject uuid.UUID) (restored, error
 				return err
 			}
 		}
-		if err := out.reviveVolumes(ctx, tx, id); err != nil {
+		volumes, err := out.reviveVolumes(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := out.reviveSharing(ctx, s, tx, id, subject, volumes); err != nil {
 			return err
 		}
 		held, err := heldElsewhere(ctx, tx, out.ProjectID)
@@ -342,6 +346,8 @@ func (o *restored) reviveSubject(ctx context.Context, tx pgx.Tx, id, subject uui
 		var ready, occupied bool
 		if err := tx.QueryRow(ctx, `SELECT v.service_id, v.environment_id, s.name, v.mount_path, s.deleted_at IS NULL AND e.deleted_at IS NULL,
 				EXISTS (SELECT 1 FROM volumes o WHERE o.service_id=v.service_id AND o.environment_id=v.environment_id AND o.mount_path=v.mount_path AND o.deleted_at IS NULL)
+				OR EXISTS (SELECT 1 FROM volume_mounts m JOIN volumes o ON o.id=m.volume_id AND o.environment_id=v.environment_id AND o.deleted_at IS NULL
+					WHERE m.service_id=v.service_id AND (starts_with(m.mount_path || '/', v.mount_path || '/') OR starts_with(v.mount_path || '/', m.mount_path || '/')))
 			FROM volumes v JOIN services s ON s.id=v.service_id JOIN environments e ON e.id=v.environment_id WHERE v.id=$1`, subject).
 			Scan(&service, &env, &name, &mount, &ready, &occupied); err != nil {
 			return mapErr(err)
@@ -358,26 +364,31 @@ func (o *restored) reviveSubject(ctx context.Context, tx pgx.Tx, id, subject uui
 	return nil
 }
 
-// reviveVolumes brings back the volumes. One whose server is gone has no data to come back with: its
-// service is not started, because it would start empty.
-func (o *restored) reviveVolumes(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+// reviveVolumes brings back the volumes, and returns them. One whose server is gone has no data to come back
+// with: its service is not started, because it would start empty.
+func (o *restored) reviveVolumes(ctx context.Context, tx pgx.Tx, id uuid.UUID) ([]uuid.UUID, error) {
 	// What belongs to a service or an environment that was deleted on its own waits for that one.
 	if _, err := tx.Exec(ctx, `UPDATE volumes v SET deletion_id=CASE WHEN s.deleted_at IS NOT NULL THEN s.deletion_id ELSE e.deletion_id END
 		FROM services s, environments e WHERE s.id=v.service_id AND e.id=v.environment_id AND v.deletion_id=$1
 		AND (s.deleted_at IS NOT NULL OR e.deleted_at IS NOT NULL)`, id); err != nil {
-		return err
+		return nil, err
 	}
 	// One added since the last deployment never had a server, and has nothing to lose.
-	if _, err := tx.Exec(ctx, `UPDATE volumes v SET deleted_at=NULL, deletion_id=NULL WHERE deletion_id=$1 AND purged_at IS NULL
+	rows, err := tx.Query(ctx, `UPDATE volumes v SET deleted_at=NULL, deletion_id=NULL WHERE deletion_id=$1 AND purged_at IS NULL
 		AND (node_id IS NOT NULL OR used_bytes=0 AND NOT EXISTS (SELECT 1 FROM deployments d
-			WHERE d.service_id=v.service_id AND d.environment_id=v.environment_id AND d.created_at >= v.created_at))`, id); err != nil {
-		return err
+			WHERE d.service_id=v.service_id AND d.environment_id=v.environment_id AND d.created_at >= v.created_at)) RETURNING id`, id)
+	if err != nil {
+		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT DISTINCT s.name, d.id FROM volumes v JOIN services s ON s.id=v.service_id
+	volumes, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
+	rows, err = tx.Query(ctx, `SELECT DISTINCT s.name, d.id FROM volumes v JOIN services s ON s.id=v.service_id
 		LEFT JOIN deployments d ON d.service_id=v.service_id AND d.environment_id=v.environment_id AND d.id=ANY($2)
 		WHERE v.deletion_id=$1 ORDER BY 1`, id, o.Live)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	type lost struct {
 		service    string
@@ -388,7 +399,7 @@ func (o *restored) reviveVolumes(ctx context.Context, tx pgx.Tx, id uuid.UUID) e
 		return l, r.Scan(&l.service, &l.deployment)
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, l := range empty {
 		note := "The data of " + l.service + " was on a server that has been removed: it is not running. Restore a backup into it."
@@ -399,7 +410,7 @@ func (o *restored) reviveVolumes(ctx context.Context, tx pgx.Tx, id uuid.UUID) e
 			o.Live = slices.DeleteFunc(o.Live, func(d uuid.UUID) bool { return d == *l.deployment })
 		}
 	}
-	return nil
+	return volumes, nil
 }
 
 // holder is the deletion that still holds a service or an environment; nil when it kept nothing.

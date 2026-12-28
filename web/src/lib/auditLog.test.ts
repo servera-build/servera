@@ -73,6 +73,12 @@ describe('auditSentence', () => {
     expect(says('system.secrets', undefined, { signedOut: true })).toBe("replaced this installation's own secrets and signed everyone out")
   })
 
+  it('says who was given a shared volume, and from whom it was taken', () => {
+    const d = { name: 'web-volume', mountPath: '/in', serviceName: 'worker' }
+    expect(says('volume.attach', 'web-volume', d)).toBe('gave worker the volume web-volume at /in')
+    expect(says('volume.detach', undefined, d)).toBe('removed the volume web-volume from worker')
+  })
+
   it('names one variable and counts several', () => {
     expect(says('variables.update', 'api', { set: ['API_KEY'], remove: null, seal: null })).toBe('set the variable API_KEY of api')
     expect(says('variables.update', 'api', { set: ['API_KEY'], seal: ['API_KEY'] })).toBe('set the variable API_KEY of api')

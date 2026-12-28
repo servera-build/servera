@@ -157,7 +157,7 @@ func (s *Server) holds(ctx context.Context, sv Service, env Environment) string 
 		}
 		return "How much is in it could not be read"
 	}
-	vols, err := s.store.ServiceVolumes(ctx, sv.ID, env.ID)
+	vols, err := s.store.OwnVolumes(ctx, sv.ID, env.ID) // another service's is that one's to tell of
 	if err != nil {
 		return "What it holds could not be read"
 	}
@@ -179,12 +179,24 @@ func (s *Server) holds(ctx context.Context, sv Service, env Environment) string 
 	return words.Bytes(float64(bytes)) + " at " + vols[0].MountPath
 }
 
-// usedBy names the services whose variables lead to a database or a bucket.
+// usedBy names the services whose variables lead to a database or a bucket, or that share an app's volume.
 func (s *Server) usedBy(ctx context.Context, sv Service, env Environment) string {
-	if sv.Kind != "database" && sv.Kind != "bucket" {
-		return ""
-	}
 	const unknown = "Which services use it could not be read"
+	if sv.Kind != "database" && sv.Kind != "bucket" {
+		shared, err := s.store.sharings(ctx, `v.service_id=$1 AND v.environment_id=$2`, sv.ID, env.ID)
+		if err != nil {
+			return unknown
+		}
+		users := make([]string, len(shared))
+		for i, sh := range shared {
+			use := " use "
+			if len(sh.others) == 1 {
+				use = " uses "
+			}
+			users[i] = listed(sh.others) + use + sh.volume + " too"
+		}
+		return strings.Join(users, "; ")
+	}
 	services, err := s.store.ListServices(ctx, sv.ProjectID)
 	if err != nil {
 		return unknown
@@ -213,7 +225,7 @@ func (s *Server) usedBy(ctx context.Context, sv Service, env Environment) string
 	case len(users) == 1:
 		return users[0] + " uses it"
 	case len(users) <= 3:
-		return strings.Join(users[:len(users)-1], ", ") + " and " + users[len(users)-1] + " use it"
+		return listed(users) + " use it"
 	}
 	return fmt.Sprintf("%d services use it", len(users))
 }
@@ -316,7 +328,7 @@ func (s *Server) keepsData(ctx context.Context, d dataAt) (bool, error) {
 		}
 		return err == nil, err
 	}
-	vols, err := s.store.ServiceVolumes(ctx, d.sv.ID, d.env.ID)
+	vols, err := s.store.OwnVolumes(ctx, d.sv.ID, d.env.ID)
 	return len(vols) > 0, err
 }
 
@@ -340,6 +352,8 @@ func (s *Server) dataIn(ctx context.Context, all []dataAt) []string {
 			out[i] = s.holds(ctx, d.sv, d.env)
 			if d.sv.Kind == "database" {
 				out[i] += "; " + lower(s.lastBackup(ctx, d.sv, d.env))
+			} else if users := s.usedBy(ctx, d.sv, d.env); d.sv.Kind == "app" && users != "" {
+				out[i] += "; " + users
 			}
 			if d.label != "" {
 				out[i] = d.label + ": " + lower(out[i])

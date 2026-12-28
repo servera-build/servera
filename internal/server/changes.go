@@ -269,6 +269,14 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	takesVolumes := wantSettings && (!targeted || slices.Contains(in.Paths, volumePath))
+	if takesVolumes { // before anything is put back; TakeBackVolumes looks again
+		if err := s.store.usedByOthers(r.Context(), addedVolumes, sv.ID, env.ID, dep.CreatedAt); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+
 	discarded := map[string]any{}
 	if wantSettings && len(changes.Settings) > 0 {
 		base, err := s.store.DeploymentSettings(r.Context(), dep.ID)
@@ -310,7 +318,7 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 			discarded["settings"] = changes.Settings
 		}
 	}
-	if wantSettings && (!targeted || slices.Contains(in.Paths, volumePath)) {
+	if takesVolumes {
 		if err := s.store.TakeBackVolumes(r.Context(), sv.ID, env.ID, dep.CreatedAt); err != nil {
 			s.fail(w, err)
 			return
@@ -440,8 +448,12 @@ func (s *Server) putBackDeployment(r *http.Request, sv Service, old Deployment) 
 // deploy mounts it.
 const volumePath = "volume"
 
-// waits says whether a volume was added after a deployment and is on no server yet.
+// waits says whether a volume was added after a deployment, so that the next one brings it. One of its own is
+// on no server yet; a shared one may be, with the service it belongs to.
 func (v Volume) waits(deployed time.Time) bool {
+	if !v.since.IsZero() {
+		return v.since.After(deployed)
+	}
 	return v.NodeID == nil && v.CreatedAt.After(deployed)
 }
 
@@ -476,10 +488,21 @@ func (n *canvasService) countAddedVolumes() {
 	n.SettingsChanged = n.SettingsChanged || added > 0
 }
 
+// addedVolumes picks the volumes v of a service that TakeBackVolumes removes.
+const addedVolumes = `v.service_id=$1 AND v.environment_id=$2 AND v.node_id IS NULL AND v.created_at > $3`
+
 // TakeBackVolumes removes the volumes a service was given after a deployment. No server holds them, so
-// nothing is lost with them.
+// nothing is lost with them. One of another service is only taken away from this one.
 func (s *Store) TakeBackVolumes(ctx context.Context, serviceID, envID uuid.UUID, deployed time.Time) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM volumes WHERE service_id=$1 AND environment_id=$2 AND deleted_at IS NULL AND node_id IS NULL AND created_at > $3`,
-		serviceID, envID, deployed)
-	return err
+	return s.atomically(ctx, func(ctx context.Context) error {
+		if err := s.holdUnshared(ctx, addedVolumes, serviceID, envID, deployed); err != nil {
+			return err
+		}
+		if _, err := s.db.Exec(ctx, `DELETE FROM volumes v WHERE v.deleted_at IS NULL AND `+addedVolumes, serviceID, envID, deployed); err != nil {
+			return err
+		}
+		_, err := s.db.Exec(ctx, `DELETE FROM volume_mounts m USING volumes v WHERE v.id=m.volume_id AND m.service_id=$1 AND v.environment_id=$2 AND m.created_at > $3`,
+			serviceID, envID, deployed)
+		return err
+	})
 }

@@ -78,7 +78,7 @@ way.` A client that gives up earlier can call the tool again after the yes.
 | TCP proxies | `list-tcp-proxies`, `create-tcp-proxy`, `update-tcp-proxy` (Require TLS), `delete-tcp-proxy` |
 | Buckets | `list-buckets`, `create-bucket`, `get-bucket-credentials`, `reset-bucket-credentials`, `delete-bucket` |
 | Functions | `create-function`, `get-function-source-code`, `update-function-source-code`, `invoke-function` ([functions](functions.md)) |
-| Volumes | `list-volumes`, `create-volume`, `delete-volume` |
+| Volumes | `list-volumes`, `create-volume` (with `volume` to [share](volumes.md#sharing-a-volume) one that another app has), `delete-volume` (one that belongs to another app is only taken away) |
 | Databases | `describe-database`, `list-service-backups`, `create-service-backup`, `restore-service-backup`, `update-service-backup-schedule`, `restore-database-to-time` |
 | Database passwords | `reset-database-password`, `get-database-password-rotation-progress` |
 | Postgres tuning | `get-database-stats`, `audit-database`, `list-database-indexes`, `create-database-index`, `drop-database-index`, `list-database-extensions`, `install-database-extension`, `update-database-extension`, `uninstall-database-extension` |

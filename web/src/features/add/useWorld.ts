@@ -55,7 +55,7 @@ export function useWorld({
   /** Takes note of what is asked, and tells later whether the person still waits for it. */
   still: () => () => boolean
   chooseFile: () => void
-  /** Asks for the values a saved template was saved without. */
+  /** Asks for the values a saved template was saved without, and says what it could not carry. */
   ask: (template: ProjectTemplate) => void
   nameProject: () => void
   done?: () => void
@@ -166,7 +166,7 @@ export function useWorld({
     setMethod,
 
     create,
-    template: (t) => (!t.saved ? create.template(t) : t.saved.asks.length ? ask(t.saved) : create.saved(t.saved, {})),
+    template: (t) => (!t.saved ? create.template(t) : t.saved.asks.length || t.saved.notes?.length ? ask(t.saved) : create.saved(t.saved, {})),
     nameProject,
     go,
     pick,

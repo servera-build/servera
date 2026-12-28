@@ -139,7 +139,7 @@ func TestGenerateServeraTSRoundTrip(t *testing.T) {
 				"deploy": map[string]any{"cronSchedule": "0 * * * *"}}},
 			"uploaded": {Config: map[string]any{"deploy": map[string]any{"replicas": float64(1)}}},
 		}}
-	src := generateServeraTS(doc)
+	src := generateServeraTS(doc, nil)
 	if out := os.Getenv("SERVERA_DUMP_TS"); out != "" { // for type-checking with tsc
 		_ = os.WriteFile(out, []byte(src), 0o644)
 	}
@@ -165,7 +165,7 @@ func TestGenerateServeraTSWritesOneSource(t *testing.T) {
 		return iacService{Config: map[string]any{"source": map[string]any{"type": kind, "autoDeploy": false, "image": "nginx:1.27", "repo": "acme/api", "branch": "main",
 			"waitForCI": true, "autoUpdate": map[string]any{"startHour": 2, "endHour": 5}, "request": map[string]any{"url": "https://example.com"}}}}
 	}
-	src := generateServeraTS(iacDoc{Project: "shop", Services: map[string]iacService{"http": left("http"), "image": left("image"), "repo": left("repo")}})
+	src := generateServeraTS(iacDoc{Project: "shop", Services: map[string]iacService{"http": left("http"), "image": left("image"), "repo": left("repo")}}, nil)
 	got, err := evalServeraTS(writeTS(t, map[string]string{"servera.ts": src}), "production")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, src)
@@ -188,8 +188,8 @@ func TestGenerateServeraTSLeavesOutWhatItCannotSay(t *testing.T) {
 		"Files\nx": {Template: "bucket", Config: map[string]any{}, Volumes: []string{"/data"}},
 		"web": {Config: map[string]any{"source": map[string]any{"type": "image", "image": "nginx:1.27"}},
 			Variables: map[string]string{"BUCKET": "${{fn.URL}}"}},
-	}})
-	for _, want := range []string{`// "fn": a function, not`, `// "written": a function, not`, `// "Files\nx": a bucket, not`, `"${{fn.URL}}"`, "services: [web]"} {
+	}}, []string{"web also uses a\nb's volume"})
+	for _, want := range []string{"  // web also uses a b's volume\n", `// "fn": a function, not`, `// "written": a function, not`, `// "Files\nx": a bucket, not`, `"${{fn.URL}}"`, "services: [web]"} {
 		if !strings.Contains(src, want) {
 			t.Errorf("the file lacks %s:\n%s", want, src)
 		}

@@ -56,8 +56,12 @@ type liveService struct {
 	sealed             map[string]bool   // sealed variables: neither pulled nor changed by a file (ADR 0051)
 	domains            []map[string]any
 	volumes            []string
+	shared             []sharedVolume // those of them that belong to another service
 	tcp                []tcpProxy
 }
+
+// sharedVolume is another service's volume that a service uses too (ADR 0138).
+type sharedVolume struct{ name, path, owner string }
 
 type liveEnv struct {
 	tg           *target
@@ -97,11 +101,19 @@ func loadLive(ctx context.Context, tg *target, withVars bool) (*liveEnv, error) 
 			live.shared[v.Key] = v.Value
 		}
 	}
+	names := map[string]string{}
+	for _, c := range canvas.Services {
+		names[c.Service.ID] = c.Service.Name
+	}
 	for _, c := range canvas.Services {
 		ls := &liveService{id: c.Service.ID, name: c.Service.Name, template: c.Service.Template, config: c.Config, domains: c.Domains,
 			variables: map[string]string{}, sealed: map[string]bool{}}
 		for _, v := range c.Volumes {
-			ls.volumes = append(ls.volumes, fmt.Sprint(v["mountPath"]))
+			at := fmt.Sprint(v["mountPath"])
+			ls.volumes = append(ls.volumes, at)
+			if owner, _ := v["serviceId"].(string); owner != "" && owner != c.Service.ID {
+				ls.shared = append(ls.shared, sharedVolume{fmt.Sprint(v["name"]), at, names[owner]})
+			}
 		}
 		if err := tg.client.Do(ctx, http.MethodGet, "/services/"+c.Service.ID+"/tcp-proxies"+tg.envQ(), nil, &ls.tcp); err != nil {
 			return nil, err
@@ -124,13 +136,30 @@ func loadLive(ctx context.Context, tg *target, withVars bool) (*liveEnv, error) 
 	return live, nil
 }
 
+// notShared says which volumes a file leaves out, because it cannot say that two services share one.
+// Listed as the service's own, it would get an empty one of its own elsewhere.
+func (l *liveEnv) notShared() []string {
+	var out []string
+	for _, s := range l.services {
+		for _, v := range s.shared {
+			out = append(out, fmt.Sprintf("%s also uses %s's volume %s, at %s. That is not in the file; apply keeps it as it is. In another environment, add it there: servera volume add -s %s --volume %s --mount-path %s",
+				s.name, v.owner, v.name, v.path, quoted(s.name), quoted(v.name), quoted(v.path)))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 func (l *liveEnv) toDoc(withVars bool) iacDoc {
 	doc := iacDoc{Project: l.tg.project.Name, Environment: l.tg.env.Name, Services: map[string]iacService{}}
 	if withVars && len(l.shared) > 0 {
 		doc.SharedVariables = l.shared
 	}
 	for _, s := range l.services {
-		is := iacService{Template: s.template, Config: s.config, Volumes: s.volumes}
+		own := slices.DeleteFunc(slices.Clone(s.volumes), func(at string) bool {
+			return slices.ContainsFunc(s.shared, func(v sharedVolume) bool { return v.path == at })
+		})
+		is := iacService{Template: s.template, Config: s.config, Volumes: own}
 		if s.template != "" {
 			is.Config = map[string]any{}
 			for _, k := range []string{"deploy", "backup"} { // the template manages source and build
@@ -688,12 +717,15 @@ func configCmd() *cobra.Command {
 		written := len(doc.Services)
 		raw, _ := json.MarshalIndent(doc, "", "  ")
 		if format == "ts" {
-			raw = []byte(strings.TrimSuffix(generateServeraTS(doc), "\n"))
+			raw = []byte(strings.TrimSuffix(generateServeraTS(doc, live.notShared()), "\n"))
 			for _, s := range doc.Services {
 				if notInTS(s) != "" {
 					written--
 				}
 			}
+		}
+		for _, note := range live.notShared() {
+			fmt.Fprintln(os.Stderr, yell(note))
 		}
 		if file == "-" {
 			fmt.Println(string(raw))
@@ -724,7 +756,7 @@ func configCmd() *cobra.Command {
 		src := starterServeraTS
 		if tg, err := configTarget(cmd.Context(), t, nil); err == nil {
 			if live, err := loadLive(cmd.Context(), tg, false); err == nil && len(live.services) > 0 {
-				src = generateServeraTS(live.toDoc(false))
+				src = generateServeraTS(live.toDoc(false), live.notShared())
 			}
 		}
 		if err := os.WriteFile("servera.ts", []byte(src), 0o644); err != nil {

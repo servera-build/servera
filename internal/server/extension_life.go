@@ -905,7 +905,7 @@ func (s *Server) runVersion(r *http.Request, e *extension, f *extfile.File, v ex
 		if err != nil {
 			return err
 		}
-		vols, err := s.store.ServiceVolumes(ctx, service, env)
+		vols, err := s.store.OwnVolumes(ctx, service, env)
 		if err != nil {
 			return err
 		}

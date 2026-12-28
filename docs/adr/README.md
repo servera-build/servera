@@ -142,6 +142,7 @@ record supersedes an earlier one.
 | [0135](0135-replica-autoscaling.md) | Replicas that follow the CPU | Accepted |
 | [0136](0136-visitors-over-ipv6.md) | Visitors over IPv6 come with their own address | Accepted |
 | [0137](0137-certificates-for-names-of-several-servers.md) | Certificates for a name that leads to several servers | Accepted |
+| [0138](0138-shared-volumes.md) | A volume that several services share | Proposed |
 
 ## Template
 

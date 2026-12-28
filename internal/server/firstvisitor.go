@@ -633,7 +633,7 @@ func (s *Server) planVisit(ctx context.Context, dep Deployment) (plan *visitPlan
 		return nil, "", err
 	}
 	alone := prev.ID == dep.ID
-	if vols, err := s.store.ServiceVolumes(ctx, dep.ServiceID, dep.EnvironmentID); err != nil || len(vols) > 0 && !alone {
+	if vols, err := s.store.MountedVolumes(ctx, dep); err != nil || len(vols) > 0 && !alone {
 		return nil, "", err // its old containers are gone already: two versions never share a volume
 	}
 	domains, err := s.store.ListDomains(ctx, dep.ServiceID, dep.EnvironmentID)

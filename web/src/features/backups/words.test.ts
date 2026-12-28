@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Backup, RecoveryInfo, RestoreDrill } from '@/lib/types'
-import { counted, firstStep, headline, imported, inSentence, reach, sinceThen, startOf, troubles, troubleTime, whyNot, type Protection } from './words'
+import type { Backup, RecoveryInfo, RestoreDrill, Service } from '@/lib/types'
+import { consequence, counted, firstStep, headline, imported, inSentence, reach, sinceThen, startOf, troubles, troubleTime, whyNot, type Protection } from './words'
 
 // Local times, so that the words are the same wherever this runs.
 const now = new Date(2026, 11, 22, 14, 20).getTime()
@@ -206,6 +206,12 @@ it('says what a test restore counted, as the engine calls it', () => {
   expect(counted({ tables: 2, rows: 301 }, 'mongo')).toBe('2 collections, 301 documents')
   expect(counted({ tables: 0, rows: 5 }, 'redis')).toBe('5 keys')
   expect(counted({ tables: 0, rows: 0 }, 'redis')).toBeUndefined()
+})
+
+it('names every service that stops while a volume is restored', () => {
+  const volume = { service: { name: 'web' } as Service, isVolume: true }
+  expect(consequence(volume)).toBe('Its files become what they were then, and web stops meanwhile. What it holds now is backed up first.')
+  expect(consequence({ ...volume, users: ['web', 'worker'] })).toBe('Its files become what they were then, and web and worker stop meanwhile. What it holds now is backed up first.')
 })
 
 describe('an import', () => {

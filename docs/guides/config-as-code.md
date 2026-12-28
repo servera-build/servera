@@ -184,7 +184,10 @@ The file looks like this:
 - **`variables`**, **`domains`**, **`tcpProxies`** are created or updated as listed.
 - **`volumes`** gives a service without a volume the one listed. A database from a template comes with its
   own, so listing that changes nothing. `apply` neither adds a second volume nor moves one to another
-  path: when the file asks for that, `plan` and `apply` say so and change nothing.
+  path: when the file asks for that, `plan` and `apply` say so and change nothing. A
+  [shared volume](volumes.md#sharing-a-volume) is listed only with the service it belongs to: the file cannot
+  say that others use it too. `pull` names them, in `servera.ts` as a comment, with the command that shares it
+  in another environment. `apply` leaves the sharing as it is.
 
 ### Keys the CLI does not know
 

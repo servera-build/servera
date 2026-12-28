@@ -122,6 +122,11 @@ type Volume struct {
 	Path   string `json:"path"`
 	Source string `json:"source,omitempty"` // the named volume or bind-mounted directory it was
 	Bind   bool   `json:"bind,omitempty"`   // it was a directory of the host: it starts empty
+	// SharedWith is the service, by its Compose name, whose volume this is: both mount one (ADR 0138).
+	SharedWith string `json:"sharedWith,omitempty"`
+	OwnerPath  string `json:"-"` // where that service mounts it
+
+	readOnly, folder bool // mounted with :ro; only a folder of the volume (subpath)
 }
 
 type Rewrite struct {
@@ -249,6 +254,7 @@ func Parse(ctx context.Context, content []byte, values map[string]string, opts O
 	shareVolumes(plan)
 	adaptToDatabases(plan)
 	adaptToBuckets(plan, opts)
+	plan.KeepOwners() // a client that only creates the bucket is gone
 	plan.Variables = variables(raw, vars)
 	plan.Notes = fileNotes(project)
 	if raw["include"] != nil {
@@ -293,7 +299,8 @@ func (p *Plan) replace(old, new string) {
 			sv.StartArgs[j] = r(sv.StartArgs[j])
 		}
 		for j := range sv.Volumes {
-			sv.Volumes[j].Path, sv.Volumes[j].Source = r(sv.Volumes[j].Path), r(sv.Volumes[j].Source)
+			v := &sv.Volumes[j]
+			v.Path, v.Source, v.OwnerPath = r(v.Path), r(v.Source), r(v.OwnerPath)
 		}
 		for j := range sv.NotCarried {
 			sv.NotCarried[j].What, sv.NotCarried[j].Why = r(sv.NotCarried[j].What), r(sv.NotCarried[j].Why)
@@ -425,7 +432,7 @@ func planService(name string, s types.ServiceConfig, left []Note, listed bool, o
 	for _, v := range s.Volumes {
 		switch v.Type {
 		case types.VolumeTypeVolume:
-			sv.Volumes = append(sv.Volumes, Volume{Path: v.Target, Source: v.Source})
+			sv.Volumes = append(sv.Volumes, Volume{Path: v.Target, Source: v.Source, readOnly: v.ReadOnly, folder: v.Volume != nil && v.Volume.Subpath != ""})
 		case types.VolumeTypeBind:
 			src := v.Source
 			switch {
@@ -596,7 +603,7 @@ func unsupported(sv *Service, s types.ServiceConfig, note func(what, why string)
 		}
 	}
 	if len(s.VolumesFrom) > 0 {
-		note("volumes_from", "each service has its own volumes")
+		note("volumes_from", "each service lists its own volumes: name the volume in both services to share it")
 	}
 }
 
@@ -1203,23 +1210,139 @@ func renameHosts(plan *Plan) {
 	}
 }
 
-// shareVolumes notes a named volume two services mount: on Servera a volume is one service's.
+// mount is one line of a service's volumes.
+type mount struct {
+	sv *Service
+	v  *Volume
+}
+
+// shareVolumes makes a named volume that several services mount one volume (ADR 0138). It belongs to the
+// first that writes to it. One that cannot share it gets a volume of its own, and a note that says so.
 func shareVolumes(plan *Plan) {
-	owner := map[string]string{}
+	var sources []string
+	mounts := map[string][]mount{}
 	for i := range plan.Services {
 		sv := &plan.Services[i]
-		for _, v := range sv.Volumes {
+		for j := range sv.Volumes {
+			v := &sv.Volumes[j]
 			if v.Bind || v.Source == "" {
 				continue
 			}
-			if o, ok := owner[v.Source]; ok {
-				sv.NotCarried = append(sv.NotCarried, Note{What: "volume " + v.Source + " shared with " + o,
-					Why: "a volume belongs to one service: this one gets its own at " + v.Path})
-				continue
+			if mounts[v.Source] == nil {
+				sources = append(sources, v.Source)
 			}
-			owner[v.Source] = sv.Name
+			mounts[v.Source] = append(mounts[v.Source], mount{sv, v})
 		}
 	}
+	for _, source := range sources {
+		if len(mounts[source]) > 1 {
+			share(source, mounts[source])
+		}
+	}
+}
+
+// share decides about one volume and all that mount it.
+func share(source string, all []mount) {
+	var owner, database *mount
+	for i := range all {
+		m := &all[i]
+		switch {
+		case keepsItsVolumes(m.sv):
+			if database == nil {
+				database = m
+			}
+		case !m.v.folder && (owner == nil || owner.v.readOnly && !m.v.readOnly):
+			owner = m
+		}
+	}
+	note := func(m mount, with, why string) {
+		m.sv.NotCarried = append(m.sv.NotCarried, Note{What: "volume " + source + " shared with " + with, Why: why})
+	}
+	first := &all[0]
+	if owner != nil {
+		first = owner
+	}
+	users := []*Service{first.sv}
+	for _, m := range all {
+		if database != nil && m.sv != database.sv {
+			note(m, database.sv.Name, database.sv.Name+" keeps its data in it, and that is not shared: nothing of it is at "+m.v.Path)
+		}
+		if m.v == first.v || keepsItsVolumes(m.sv) || owner == nil && database != nil {
+			continue
+		}
+		why := ""
+		switch {
+		case m.v.folder:
+			why = "a service gets the whole of a shared volume, not a folder of it"
+		case slices.Contains(users, m.sv):
+			why = "a service mounts a shared volume at one path"
+		case !m.sv.takesShared(m.v):
+			why = "a shared volume cannot be inside another volume of the service, or around one"
+		default:
+			m.v.SharedWith, m.v.OwnerPath = owner.sv.Name, owner.v.Path
+			users = append(users, m.sv)
+			continue
+		}
+		note(m, first.sv.Name, why+": this one gets its own at "+m.v.Path)
+	}
+	for _, m := range all {
+		if len(users) > 1 && m.v.readOnly && (m.v == owner.v || m.v.SharedWith != "") {
+			m.sv.NotCarried = append(m.sv.NotCarried, Note{What: ReadOnlyVolume(source), Why: "every service that uses a shared volume can write to it"})
+		}
+	}
+}
+
+// ReadOnlyVolume names a shared volume that was mounted with :ro, in what does not come over.
+func ReadOnlyVolume(source string) string { return "read-only volume " + source }
+
+// keepsItsVolumes says whether a service's volumes are never shared: those of a database and of an S3
+// server, also where it stays a plain container.
+func keepsItsVolumes(sv *Service) bool {
+	_, s3 := s3Images[repository(sv.Image)]
+	return sv.Database != "" || IsDatabaseImage(sv.Image) || s3
+}
+
+// takesShared says whether a shared volume can be mounted at v's path, beside the service's others.
+func (s *Service) takesShared(v *Volume) bool {
+	at := path.Clean(v.Path)
+	if !path.IsAbs(at) || at == "/" {
+		return false
+	}
+	for i := range s.Volumes {
+		other := path.Clean(s.Volumes[i].Path)
+		if &s.Volumes[i] != v && (other == at || strings.HasPrefix(at, other+"/") || strings.HasPrefix(other, at+"/")) {
+			return false
+		}
+	}
+	return true
+}
+
+// KeepOwners gives a shared volume whose service is not in the plan any more to the next one that uses it.
+func (p *Plan) KeepOwners() {
+	for i := range p.Services {
+		for j := range p.Services[i].Volumes {
+			v := &p.Services[i].Volumes[j]
+			if v.SharedWith == "" || p.has(v.SharedWith, v.OwnerPath) {
+				continue
+			}
+			gone := v.SharedWith
+			v.SharedWith, v.OwnerPath = "", ""
+			for k := range p.Services {
+				for l := range p.Services[k].Volumes {
+					if o := &p.Services[k].Volumes[l]; o.SharedWith == gone && o.Source == v.Source {
+						o.SharedWith, o.OwnerPath = p.Services[i].Name, v.Path
+					}
+				}
+			}
+		}
+	}
+}
+
+// has says whether a service of the plan has a volume of its own at a path.
+func (p *Plan) has(service, at string) bool {
+	return slices.ContainsFunc(p.Services, func(sv Service) bool {
+		return sv.Name == service && slices.ContainsFunc(sv.Volumes, func(v Volume) bool { return v.Path == at && v.SharedWith == "" })
+	})
 }
 
 // notKnown is why an x-servera key stays behind: x-servera is where a later Servera says more, and what it

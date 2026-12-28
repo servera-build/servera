@@ -282,6 +282,8 @@ in `servera-build/ios`.
 - ✅ One-click restore into the same or a new service; ✅ restore drills run automatically and alert on failure
 - ✅ Backups of app volumes, scheduled, off-site and restorable ([ADR 0035](adr/0035-volume-backups.md));
   ○ snapshots where the disk supports them; ○ incremental backups for large volumes
+- ✅ A volume that several services share ([ADR 0138](adr/0138-shared-volumes.md),
+  `scripts/shared-volume-test.sh`); ○ moving one to another server; ○ in project templates and `servera.ts`
 - ✅ Guard rails: what is deleted is kept for a week and can be put back, with its data
   ([ADR 0100](adr/0100-deleted-things-can-be-put-back.md), `scripts/put-back-test.sh`); automatic
   final backup before a database is deleted; only an admin can weaken a service's backups

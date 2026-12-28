@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -380,6 +381,7 @@ type plannedOptions struct {
 // TCP proxies, and deploys them in every environment (a service to build waits for its source).
 func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePreview, existing []Service, o plannedOptions) ([]Service, error) {
 	plan := pv.Plan
+	plan.KeepOwners()
 	offsetX := 0.0
 	for _, sv := range existing {
 		offsetX = max(offsetX, sv.CanvasX+layoutColumn)
@@ -402,39 +404,51 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 		ns.Private = cs.Public != "domain"
 		planned[i] = ns
 	}
-	for i, cs := range order {
-		pos, ns := pv.Positions[cs.Name], planned[i]
-		if !cs.Managed && o.Icon != "" {
-			ns.Icon = o.Icon
-		}
-		// A second "Postgres" says whose it is; a name still taken becomes the slug.
-		if names[strings.ToLower(ns.Name)] && o.Prefix != "" {
-			ns.Name = o.Prefix + " " + ns.Name
-		}
-		if names[strings.ToLower(ns.Name)] {
-			ns.Name = cs.Slug
-		}
-		names[strings.ToLower(ns.Name)] = true
-		ns.CanvasX, ns.CanvasY, ns.Placed = offsetX+pos[0], pos[1], true
-		if o.Whole != nil {
-			o.Whole.built(&ns, cs)
-		}
-		sv, err := s.store.CreateService(ctx, ns)
-		if err != nil {
-			return nil, err
-		}
-		if o.Whole != nil && sv.Slug != cs.Slug {
-			return nil, ErrConflict // the name was taken in this moment: the others name the planned one
-		}
-		if sv.Slug != cs.Slug {
-			s.log.Warn("compose import: slug differs from the plan", "service", cs.Name, "planned", cs.Slug, "got", sv.Slug)
-		}
-		if o.Node != nil && sv.Kind != "bucket" {
-			if err := s.placeOn(ctx, p.ID, sv.ID, o.Node.ID); err != nil {
-				return nil, err
+	var envs []Environment
+	// All of them with the volumes they share, or none.
+	if err := s.store.atomically(ctx, func(ctx context.Context) error {
+		for i, cs := range order {
+			pos, ns := pv.Positions[cs.Name], planned[i]
+			if !cs.Managed && o.Icon != "" {
+				ns.Icon = o.Icon
 			}
+			// A second "Postgres" says whose it is; a name still taken becomes the slug.
+			if names[strings.ToLower(ns.Name)] && o.Prefix != "" {
+				ns.Name = o.Prefix + " " + ns.Name
+			}
+			if names[strings.ToLower(ns.Name)] {
+				ns.Name = cs.Slug
+			}
+			names[strings.ToLower(ns.Name)] = true
+			ns.CanvasX, ns.CanvasY, ns.Placed = offsetX+pos[0], pos[1], true
+			if o.Whole != nil {
+				o.Whole.built(&ns, cs)
+			}
+			sv, err := s.store.CreateService(ctx, ns)
+			if err != nil {
+				return err
+			}
+			if o.Whole != nil && sv.Slug != cs.Slug {
+				return ErrConflict // the name was taken in this moment: the others name the planned one
+			}
+			if sv.Slug != cs.Slug {
+				s.log.Warn("compose import: slug differs from the plan", "service", cs.Name, "planned", cs.Slug, "got", sv.Slug)
+			}
+			if o.Node != nil && sv.Kind != "bucket" {
+				if err := s.placeOn(ctx, p.ID, sv.ID, o.Node.ID); err != nil {
+					return err
+				}
+			}
+			created[cs.Name] = sv
 		}
-		created[cs.Name] = sv
+		// Only now: one that was being made beside this has the services too, and none is made until this ends.
+		var err error
+		if envs, err = s.store.ListEnvironments(ctx, p.ID); err != nil {
+			return err
+		}
+		return s.sharePlanned(ctx, plan, created, envs)
+	}); err != nil {
+		return nil, err
 	}
 	// Every service of the stack exists: each node where the environment has a network gets their
 	// addresses now, before any is queued to deploy (see announceService). An app and its database
@@ -443,10 +457,6 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 		s.announceService(ctx)
 	}
 
-	envs, err := s.store.ListEnvironments(ctx, p.ID)
-	if err != nil {
-		return nil, err
-	}
 	// soft keeps going after what a person can mend later, unless all of it is to be made.
 	soft := func(what, service string, err error) error {
 		if err == nil || o.Whole != nil {
@@ -537,7 +547,39 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 	return out, nil
 }
 
-// composeService is the service a planned Compose service becomes.
+// sharePlanned gives a plan's services the volumes that they share with another of them, in every
+// environment. It runs before any is deployed: a deployment mounts only what its service had by then.
+func (s *Server) sharePlanned(ctx context.Context, plan compose.Plan, created map[string]Service, envs []Environment) error {
+	for _, cs := range plan.Services {
+		for _, v := range cs.Volumes {
+			if v.SharedWith == "" {
+				continue
+			}
+			for _, e := range envs {
+				vols, err := s.store.OwnVolumes(ctx, created[v.SharedWith].ID, e.ID)
+				if err != nil {
+					return err
+				}
+				i := slices.IndexFunc(vols, func(own Volume) bool { return own.MountPath == v.OwnerPath })
+				if i < 0 {
+					return fmt.Errorf("compose import: %s has no volume at %s to share with %s", v.SharedWith, v.OwnerPath, cs.Name)
+				}
+				shared := vols[i]
+				shared.MountPath = v.Path // where this service wants it
+				if err := s.mayShare(ctx, shared, created[cs.Name], e.ID); err != nil {
+					return err
+				}
+				if _, err := s.store.AttachVolume(ctx, shared.ID, created[cs.Name].ID, v.Path); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// composeService is the service a planned Compose service becomes, without the volumes that it shares with
+// another one (sharePlanned).
 func (s *Server) composeService(projectID uuid.UUID, cs compose.Service) (NewService, error) {
 	// The planned slug is its name on the private network, whatever the card is called.
 	ns := NewService{ProjectID: projectID, Name: cs.Name, Slug: cs.Slug, Kind: "app"}
@@ -588,10 +630,12 @@ func (s *Server) composeService(projectID uuid.UUID, cs compose.Service) (NewSer
 	if len(cs.StartArgs) > 0 {
 		cfg.Deploy.StartCommand, cfg.Deploy.StartArgs = "", cs.StartArgs
 	}
-	for i, v := range cs.Volumes {
-		if i == 0 {
+	for _, v := range cs.Volumes {
+		switch {
+		case v.SharedWith != "":
+		case ns.VolumeMount == "":
 			ns.VolumeMount = v.Path
-		} else {
+		default:
 			ns.MoreVolumes = append(ns.MoreVolumes, v.Path)
 		}
 	}

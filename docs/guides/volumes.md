@@ -56,6 +56,30 @@ Each backup is a full copy: a volume of 20 GB kept 7 days takes about 7 times it
 the server, and as much elsewhere. Volume backups need an agent of the same release: a server with an
 older one says so (Settings → Updates).
 
+## Sharing a volume
+
+Two services can use one volume, such as a `web` that takes uploads and a `worker` that reads them
+([ADR 0138](../adr/0138-shared-volumes.md)). In the second service: Settings → Scale → **Volume**, choose
+the volume of the first one and the path to mount it at. The paths may differ. It is there from the next
+deployment on.
+
+- **The volume stays the first service's.** Its backups, **Restore…** and **Delete Volume…** are there, and
+  a restore stops every service that uses it meanwhile. With *Pause*, a backup pauses them all.
+- **Apps share, databases do not.** Neither do buckets, functions and cron jobs.
+- **All of them run on the server that holds the volume,** one replica each.
+- **Taking it away** from a service that only uses it deletes nothing: stop the service, wait until it has
+  stopped, and **Remove** it in its Settings. As long as another service uses the volume, neither the volume
+  nor the service it belongs to can be deleted.
+- **It cannot move to another server yet.** Remove it from the other services, move the one it belongs to, and
+  add it to them again.
+
+Both write in the same folder at the same time, so the apps have to be made for that. Uploads are fine. A SQLite
+file works, as both are on one server; other single-file databases may not.
+
+A new app is better off with a [bucket](buckets.md): it is reached from every server and by any number of replicas.
+
+A Compose file whose services share a named volume brings it along ([Compose files](compose.md)).
+
 ## Size
 
 A volume has no size of its own to set: it is a directory on its server's disk and grows into that
@@ -67,8 +91,8 @@ more room, free space on that server or move the service to a server with more (
 
 A volume stays on the server it was created on. With more than one server, moving its service
 (Settings → Scale → Server) copies the volume to the new server over the encrypted mesh, checked
-before the service starts there ([Several servers](servers.md)). A service with more than one volume
-stays where it is. Before the first deploy there is nothing to copy, and the server is only chosen.
+before the service starts there ([Several servers](servers.md)). A service with more than one volume, or
+with a [shared one](#sharing-a-volume), stays where it is. Before the first deploy there is nothing to copy, and the server is only chosen.
 
 ## Permission denied after a move
 
@@ -95,7 +119,9 @@ docker run --rm --volumes-from CONTAINER alpine chown 1000 /data
 An app's volume can be deleted from its Settings once the app is stopped, and the next deploy starts
 without it. One that no deploy has mounted yet can go at any time. A database needs its volume; it
 goes when the database is deleted, and the database's backups stay where they are. Deleting a
-service, an environment or a project deletes its volumes.
+service, an environment or a project deletes its volumes. A volume that another service
+[uses too](#sharing-a-volume) is not deleted, and neither is the service it belongs to: remove it from the
+other one first.
 
 A deleted volume keeps its data for a week and [can be put back](deleted.md). After that the data is
 removed and the space comes back.

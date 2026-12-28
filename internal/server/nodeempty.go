@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // Emptying a server (ADR 0115, section 7): everything on it moves to another one. What has no data
@@ -199,7 +200,8 @@ func (s *Server) kickEmptying() {
 }
 
 // withData are the services that keep a volume on a server, each once, the smallest first: most of them
-// have moved by the time the large one stops for its copy.
+// have moved by the time the large one stops for its copy. Those that run there with the volume of another
+// service come last: they are named, with why they stay (mayMove).
 func (s *Server) withData(ctx context.Context, node uuid.UUID) ([]NodeVolume, error) {
 	vols, err := s.nodeVolumes(ctx, node)
 	if err != nil {
@@ -208,6 +210,24 @@ func (s *Server) withData(ctx context.Context, node uuid.UUID) ([]NodeVolume, er
 	var out []NodeVolume
 	for _, v := range slices.Backward(vols) { // they come largest first
 		if v.ServiceID != nil && !slices.ContainsFunc(out, func(o NodeVolume) bool { return *o.ServiceID == *v.ServiceID && o.EnvironmentID == v.EnvironmentID }) {
+			out = append(out, v)
+		}
+	}
+	rows, err := s.store.db.Query(ctx, `SELECT DISTINCT d.service_id, d.environment_id, sv.name FROM deployments d JOIN services sv ON sv.id=d.service_id AND sv.deleted_at IS NULL
+		JOIN volume_mounts m ON m.service_id=d.service_id JOIN volumes v ON v.id=m.volume_id AND v.environment_id=d.environment_id AND v.deleted_at IS NULL AND m.created_at <= d.created_at
+		WHERE (d.node_id=$1 OR $1 = ANY(d.replica_nodes)) AND d.status = ANY($2) ORDER BY sv.name`, node, currentStatuses())
+	if err != nil {
+		return nil, err
+	}
+	sharing, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (NodeVolume, error) {
+		var v NodeVolume
+		return v, r.Scan(&v.ServiceID, &v.EnvironmentID, &v.ServiceName)
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range sharing {
+		if !slices.ContainsFunc(out, func(o NodeVolume) bool { return *o.ServiceID == *v.ServiceID && o.EnvironmentID == v.EnvironmentID }) {
 			out = append(out, v)
 		}
 	}

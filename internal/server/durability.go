@@ -837,7 +837,7 @@ func (s *Server) recoverBeside(ctx context.Context, src Service, envID uuid.UUID
 	} else if inst.NodeID != nil {
 		_ = s.store.SetInstanceNode(ctx, nsv.ID, envID, *inst.NodeID)
 	}
-	node, err := s.placeService(ctx, nsv.ID, envID)
+	node, err := s.placeService(ctx, nsv.ID, envID, time.Now())
 	if err != nil {
 		return nsv, err
 	}

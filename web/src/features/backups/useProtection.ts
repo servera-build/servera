@@ -25,6 +25,8 @@ export interface Subject {
   isVolume: boolean
   /** Which volume it is; its service can have others. */
   volumeId?: UUID
+  /** Every service that mounts the volume: they all stop for a restore. */
+  users?: string[]
   /** Backups are only made of what runs. */
   running: boolean
   /** Its server does not answer. */

@@ -198,8 +198,9 @@ servera bucket list
 servera functions new hello --runtime bun  # a function, its files in ./hello, see the functions guide
 servera functions push --service hello --dir hello --watch
 servera volume add --mount-path /data
-servera volume list
-servera volume delete -v /data -y        # the service must be stopped first
+servera volume add -s worker --volume web-volume --mount-path /data  # share web's volume, by name or ID
+servera volume list                      # with the services that share one
+servera volume delete -v /data -y        # the service must be stopped first; another service's is only taken away
 ```
 
 A new service is deployed in every environment of the project. One with `--cron` is deployed only in the

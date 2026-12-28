@@ -67,6 +67,9 @@ func askDeleteService(s *Server, r *http.Request) (*question, error) {
 	if sv.StandbyOf != nil {
 		return nil, nil // a copy of its database
 	}
+	if err := s.store.usedByOthers(ctx, `v.service_id=$1`, sv.ID); err != nil {
+		return nil, err // a yes would not help
+	}
 	envs, err := s.lasting(ctx, sv.ProjectID)
 	if err != nil {
 		return nil, err
@@ -126,11 +129,11 @@ func serviceIDs(services []Service) []uuid.UUID {
 	return out
 }
 
-// withVolumes are the environments in which a service has a volume.
+// withVolumes are the environments in which a service has a volume of its own. Another one's stays with that one.
 func (s *Server) withVolumes(ctx context.Context, sv Service, envs []Environment) ([]Environment, error) {
 	var out []Environment
 	for _, e := range envs {
-		vols, err := s.store.ServiceVolumes(ctx, sv.ID, e.ID)
+		vols, err := s.store.OwnVolumes(ctx, sv.ID, e.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -158,6 +161,12 @@ func askDeleteVolume(s *Server, r *http.Request) (*question, error) {
 	i := slices.IndexFunc(vols, func(v Volume) bool { return v.ID == id })
 	if i < 0 {
 		return nil, ErrNotFound
+	}
+	if !vols[i].ownedBy(sv.ID) {
+		return nil, nil // it is taken away from this service, and stays with its own
+	}
+	if err := s.store.usedByOthers(ctx, `v.id=$1`, id); err != nil {
+		return nil, err
 	}
 	// One that no deploy has mounted yet holds nothing, and goes while its service runs.
 	if v := vols[i]; v.NodeID == nil && v.UsedBytes == 0 {
@@ -512,8 +521,8 @@ func (s *Server) copiesAgain(r *http.Request, m *Migration, envID uuid.UUID, onl
 		if len(ms.Volumes) == 0 {
 			continue
 		}
-		// A volume that never had a server holds nothing.
-		vols, err := s.store.ServiceVolumes(ctx, ms.ServiceID, envID)
+		// A volume that never had a server holds nothing, and another service's is not written over (movable).
+		vols, err := s.store.OwnVolumes(ctx, ms.ServiceID, envID)
 		if err != nil {
 			return nil, err
 		}

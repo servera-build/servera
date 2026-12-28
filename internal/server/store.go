@@ -366,10 +366,26 @@ type Volume struct {
 	UsedBytes     int64      `json:"usedBytes"`
 	CreatedAt     time.Time  `json:"createdAt"`
 	MovedFromNode *uuid.UUID `json:"movedFromNode"`
+	// Users are the services of a shared volume (ADR 0138), its owner first.
+	Users []VolumeUser `json:"users,omitempty" description:"Every service that mounts the volume, the one it belongs to first. Only for a volume that more than one service uses."`
+	// since is when the service it is listed for was given the volume of another one; zero for its own.
+	since time.Time
+}
+
+// VolumeUser is one of the services that mount a shared volume.
+type VolumeUser struct {
+	ServiceID uuid.UUID `json:"serviceId"`
+	MountPath string    `json:"mountPath"`
+	Since     time.Time `json:"since" description:"When the service was given the volume. Its deployments after that mount it."`
 }
 
 // DockerName is the name of the Docker volume backing this volume.
 func (v Volume) DockerName() string { return "servera-vol-" + v.ID.String() }
+
+// ownedBy says whether the volume belongs to a service, rather than being shared with it.
+func (v Volume) ownedBy(serviceID uuid.UUID) bool {
+	return v.ServiceID != nil && *v.ServiceID == serviceID
+}
 
 type Domain struct {
 	ID            uuid.UUID `json:"id"`
@@ -875,9 +891,9 @@ type ServicePreview struct {
 	// Where it stands on the project's canvas: the card draws the project as its canvas has it.
 	CanvasX float64 `json:"canvasX"`
 	CanvasY float64 `json:"canvasY"`
-	// Volume says that it keeps data on a volume, which hangs under its card.
+	// Volume says that it keeps data on a volume, its own or another service's, which hangs under its card.
 	Volume  bool            `json:"volume"`
-	Volumes []VolumePreview `json:"volumes,omitempty" description:"Its volumes in every environment, so that Search finds them by name."`
+	Volumes []VolumePreview `json:"volumes,omitempty" description:"The volumes that belong to it in every environment, so that Search finds them by name."`
 }
 
 // VolumePreview is a volume of a service in the projects list.
@@ -894,7 +910,8 @@ func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePrev
 		coalesce(src.type, ''), coalesce(src.repo, ''), coalesce(src.image, ''),
 		sv.canvas_x, sv.canvas_y,
 		coalesce((SELECT json_agg(json_build_object('id', v.id, 'name', v.name, 'environmentId', v.environment_id) ORDER BY v.created_at)
-			FROM volumes v WHERE v.service_id=sv.id AND v.deleted_at IS NULL), '[]')
+			FROM volumes v WHERE v.service_id=sv.id AND v.deleted_at IS NULL), '[]'),
+		EXISTS (SELECT 1 FROM volume_mounts m JOIN volumes v ON v.id=m.volume_id AND v.deleted_at IS NULL WHERE m.service_id=sv.id)
 		FROM services sv
 		LEFT JOIN LATERAL (SELECT si.config->'source'->>'type' AS type, si.config->'source'->>'repo' AS repo, si.config->'source'->>'image' AS image
 			FROM service_instances si JOIN environments e ON e.id=si.environment_id WHERE si.service_id=sv.id ORDER BY e.created_at LIMIT 1) src ON true
@@ -906,8 +923,8 @@ func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePrev
 	for rows.Next() {
 		var id uuid.UUID
 		var p ServicePreview
-		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.Image, &p.CanvasX, &p.CanvasY, &p.Volumes) == nil {
-			p.Volume = len(p.Volumes) > 0
+		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.Image, &p.CanvasX, &p.CanvasY, &p.Volumes, &p.Volume) == nil {
+			p.Volume = p.Volume || len(p.Volumes) > 0
 			out[id] = append(out[id], p)
 		}
 	}
@@ -1214,9 +1231,17 @@ func (s *Store) CreateEnvironment(ctx context.Context, projectID uuid.UUID, name
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO volumes (id,project_id,environment_id,service_id,name,mount_path)
-			SELECT gen_random_uuid(), project_id, $2, service_id, name, mount_path FROM volumes WHERE environment_id=$1 AND deleted_at IS NULL
-			AND (service_id IS NULL OR service_id NOT IN (SELECT id FROM services WHERE standby_of IS NOT NULL))`, *from, env.ID)
+		// A shared volume is shared in the copy too, by the same services.
+		_, err = tx.Exec(ctx, `WITH copied AS (
+				SELECT id, gen_random_uuid() AS new_id, project_id, service_id, name, mount_path FROM volumes WHERE environment_id=$1 AND deleted_at IS NULL
+				AND (service_id IS NULL OR service_id NOT IN (SELECT id FROM services WHERE standby_of IS NOT NULL))
+			), made AS (
+				INSERT INTO volumes (id,project_id,environment_id,service_id,name,mount_path)
+				SELECT new_id, project_id, $2, service_id, name, mount_path FROM copied
+			)
+			INSERT INTO volume_mounts (volume_id,service_id,mount_path,created_at)
+			SELECT c.new_id, m.service_id, m.mount_path, m.created_at FROM copied c JOIN volume_mounts m ON m.volume_id=c.id
+			JOIN services s ON s.id=m.service_id AND s.deleted_at IS NULL`, *from, env.ID) // a deleted one is not in the copy
 		return err
 	})
 	return env, mapErr(err)
@@ -1258,8 +1283,12 @@ func (s *Store) RemoveInstance(ctx context.Context, serviceID, envID uuid.UUID) 
 		if deployed {
 			return ErrConflict
 		}
+		if err := s.holdUnshared(within(ctx, tx), `v.service_id=$1 AND v.environment_id=$2`, serviceID, envID); err != nil {
+			return err
+		}
 		for _, q := range []string{
 			`DELETE FROM variables WHERE service_id=$1 AND environment_id=$2`,
+			`DELETE FROM volume_mounts m USING volumes v WHERE v.id=m.volume_id AND m.service_id=$1 AND v.environment_id=$2`,
 			`DELETE FROM volumes WHERE service_id=$1 AND environment_id=$2`,
 			`DELETE FROM domains WHERE service_id=$1 AND environment_id=$2`,
 			`DELETE FROM tcp_proxies WHERE service_id=$1 AND environment_id=$2`,
@@ -1523,7 +1552,8 @@ func (s *Store) UpdateService(ctx context.Context, id uuid.UUID, name string, ic
 }
 
 // SoftDeleteService marks the service deleted and stops its deployments. Volumes are kept
-// (soft-deleted) until the purge job removes them after the grace period.
+// (soft-deleted) until the purge job removes them after the grace period. While another service uses one of
+// them it is refused (conflictError). What it uses itself of others is kept in mind, for when it is put back.
 func (s *Store) SoftDeleteService(ctx context.Context, id uuid.UUID, d *deletion) error {
 	return s.tx(ctx, func(tx pgx.Tx) error {
 		// Before its deployments: whoever renames a service holds them in turn.
@@ -1536,6 +1566,9 @@ func (s *Store) SoftDeleteService(ctx context.Context, id uuid.UUID, d *deletion
 		}
 		if _, err := tx.Exec(ctx, `UPDATE deployments SET status='removed', finished_at=now(), updated_at=now()
 			WHERE service_id=$1 AND status = ANY($2)`, id, retiredOnDeleteStatuses()); err != nil {
+			return err
+		}
+		if err := s.holdUnshared(within(ctx, tx), `v.service_id=$1`, id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE volumes SET deleted_at=now(), deletion_id=$2 WHERE service_id=$1 AND deleted_at IS NULL`, id, by); err != nil {
@@ -1716,12 +1749,25 @@ func (s *Store) upsertVariables(ctx context.Context, tx pgx.Tx, projectID, envID
 
 // ---- volumes ------------------------------------------------------------------------
 
-const volumeCols = `id,project_id,environment_id,service_id,name,mount_path,node_id,used_bytes,created_at,moved_from_node`
+// volumeCols ends with the services that use the volume beside its owner; one that is deleted does not count.
+const volumeCols = `id,project_id,environment_id,service_id,name,mount_path,node_id,used_bytes,created_at,moved_from_node,
+	(SELECT json_agg(json_build_object('serviceId',m.service_id,'mountPath',m.mount_path,'since',m.created_at) ORDER BY m.created_at, m.service_id)
+		FROM volume_mounts m JOIN services s ON s.id=m.service_id WHERE m.volume_id=volumes.id AND s.deleted_at IS NULL)`
 
 func scanVolume(r pgx.Row) (Volume, error) {
 	var v Volume
-	err := r.Scan(&v.ID, &v.ProjectID, &v.EnvironmentID, &v.ServiceID, &v.Name, &v.MountPath, &v.NodeID, &v.UsedBytes, &v.CreatedAt, &v.MovedFromNode)
+	var others []VolumeUser
+	err := r.Scan(&v.ID, &v.ProjectID, &v.EnvironmentID, &v.ServiceID, &v.Name, &v.MountPath, &v.NodeID, &v.UsedBytes, &v.CreatedAt, &v.MovedFromNode, &others)
+	if len(others) > 0 && v.ServiceID != nil {
+		v.Users = append([]VolumeUser{{ServiceID: *v.ServiceID, MountPath: v.MountPath, Since: v.CreatedAt}}, others...)
+	}
 	return v, mapErr(err)
+}
+
+// usedBy is a volume as the service sees it that it is shared with.
+func (v Volume) usedBy(u VolumeUser) Volume {
+	v.MountPath, v.since = u.MountPath, u.Since
+	return v
 }
 
 func (s *Store) ListVolumes(ctx context.Context, envID uuid.UUID) ([]Volume, error) {
@@ -1732,15 +1778,26 @@ func (s *Store) ListVolumes(ctx context.Context, envID uuid.UUID) ([]Volume, err
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Volume, error) { return scanVolume(r) })
 }
 
-// ServiceVolumes lists a service's volumes, always in the same order.
+// ServiceVolumes lists the volumes a service mounts, always in the same order: its own, then those shared with it.
 func (s *Store) ServiceVolumes(ctx context.Context, serviceID, envID uuid.UUID) ([]Volume, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+volumeCols+` FROM volumes WHERE service_id=$1 AND environment_id=$2 AND deleted_at IS NULL ORDER BY created_at, name, id`, serviceID, envID)
+	all, err := s.EnvironmentsVolumes(ctx, []uuid.UUID{envID})
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Volume, error) { return scanVolume(r) })
+	if vols := all[[2]uuid.UUID{serviceID, envID}]; vols != nil {
+		return vols, nil
+	}
+	return []Volume{}, nil
 }
 
+// OwnVolumes lists the volumes that belong to a service. What happens to a volume itself, such as its
+// backups, is decided there and not by the services it is shared with.
+func (s *Store) OwnVolumes(ctx context.Context, serviceID, envID uuid.UUID) ([]Volume, error) {
+	vols, err := s.ServiceVolumes(ctx, serviceID, envID)
+	return slices.DeleteFunc(vols, func(v Volume) bool { return !v.ownedBy(serviceID) }), err
+}
+
+// EnvironmentsVolumes lists what each service mounts, in the order of ServiceVolumes.
 func (s *Store) EnvironmentsVolumes(ctx context.Context, envIDs []uuid.UUID) (map[[2]uuid.UUID][]Volume, error) {
 	out := map[[2]uuid.UUID][]Volume{}
 	if len(envIDs) == 0 {
@@ -1755,12 +1812,78 @@ func (s *Store) EnvironmentsVolumes(ctx context.Context, envIDs []uuid.UUID) (ma
 		return nil, err
 	}
 	for _, v := range vols {
-		if v.ServiceID != nil {
-			k := [2]uuid.UUID{*v.ServiceID, v.EnvironmentID}
-			out[k] = append(out[k], v)
+		k := [2]uuid.UUID{*v.ServiceID, v.EnvironmentID}
+		out[k] = append(out[k], v)
+	}
+	// After every service's own, so that sharing one changes nothing about how those are mounted.
+	shared := map[[2]uuid.UUID][]Volume{}
+	for _, v := range vols {
+		for _, u := range v.Users {
+			if !v.ownedBy(u.ServiceID) {
+				k := [2]uuid.UUID{u.ServiceID, v.EnvironmentID}
+				shared[k] = append(shared[k], v.usedBy(u))
+			}
 		}
 	}
+	for k, vols := range shared {
+		slices.SortStableFunc(vols, func(a, b Volume) int { return a.since.Compare(b.since) })
+		out[k] = append(out[k], vols...)
+	}
 	return out, nil
+}
+
+// AttachVolume shares a volume with another service. Whether the two may share is for mayShare to say.
+func (s *Store) AttachVolume(ctx context.Context, volumeID, serviceID uuid.UUID, mountPath string) (Volume, error) {
+	var v Volume
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		// Held against a deletion of the volume and a move of its service, which refuse while others use it.
+		var err error
+		if v, err = scanVolume(tx.QueryRow(ctx, `SELECT `+volumeCols+` FROM volumes WHERE id=$1 AND service_id<>$2 AND deleted_at IS NULL FOR UPDATE`, volumeID, serviceID)); err != nil {
+			return err
+		}
+		ctx := within(ctx, tx)
+		if err := s.settled(ctx, v, serviceID); err != nil {
+			return err
+		}
+		// Another volume may have been given its path since that was looked at: one at a time for a service.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM service_instances WHERE service_id=$1 AND environment_id=$2 FOR UPDATE`, serviceID, v.EnvironmentID); err != nil {
+			return err
+		}
+		sv, err := s.GetService(ctx, serviceID)
+		if err != nil {
+			return err
+		}
+		others, err := s.ServiceVolumes(ctx, serviceID, v.EnvironmentID)
+		if err != nil {
+			return err
+		}
+		others = slices.DeleteFunc(others, func(o Volume) bool { return o.ID == volumeID })
+		if err := freeFolder(mountPath, sv, others); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO volume_mounts (volume_id,service_id,mount_path) VALUES ($1,$2,$3)`, volumeID, serviceID, mountPath); err != nil {
+			return err
+		}
+		if v, err = scanVolume(tx.QueryRow(ctx, `SELECT `+volumeCols+` FROM volumes WHERE id=$1`, volumeID)); err != nil {
+			return err
+		}
+		i := slices.IndexFunc(v.Users, func(u VolumeUser) bool { return u.ServiceID == serviceID })
+		if i < 0 {
+			return ErrNotFound // the service is deleted
+		}
+		v = v.usedBy(v.Users[i])
+		return nil
+	})
+	return v, mapErr(err)
+}
+
+// DetachVolume takes a shared volume away from a service it does not belong to. The data stays.
+func (s *Store) DetachVolume(ctx context.Context, volumeID, serviceID uuid.UUID) error {
+	tag, err := s.db.Exec(ctx, `DELETE FROM volume_mounts WHERE volume_id=$1 AND service_id=$2`, volumeID, serviceID)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
 }
 
 func (s *Store) CreateVolume(ctx context.Context, projectID, envID, serviceID uuid.UUID, name, mount string) (Volume, error) {
@@ -3149,11 +3272,15 @@ func (s *Store) RemoveEnvironment(ctx context.Context, envID uuid.UUID, d *delet
 	})
 }
 
-// SoftDeleteVolume marks one volume of a stopped service deleted.
+// SoftDeleteVolume marks one volume of a stopped service deleted. While other services use it, it is refused
+// (conflictError).
 func (s *Store) SoftDeleteVolume(ctx context.Context, id, serviceID, envID uuid.UUID, d *deletion) error {
 	return s.tx(ctx, func(tx pgx.Tx) error {
 		by, err := d.record(ctx, tx)
 		if err != nil {
+			return err
+		}
+		if err := s.holdUnshared(within(ctx, tx), `v.id=$1`, id); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `UPDATE volumes SET deleted_at=now(), deletion_id=$4 WHERE id=$1 AND service_id=$2 AND environment_id=$3 AND deleted_at IS NULL`, id, serviceID, envID, by)

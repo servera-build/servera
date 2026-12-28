@@ -95,13 +95,16 @@ func hasCode(t *Tree, dir string) bool {
 
 // lost are the lines of a Compose file that matter to whoever only wants the app to run, of all
 // that Servera does not carry.
-var lost = regexp.MustCompile(`^(?:the Docker socket|file |privileged|devices|secrets and configs|volume |extends: |pre_start|x-servera\.)`)
+var lost = regexp.MustCompile(`^(?:the Docker socket|file |privileged|devices|secrets and configs|(?:read-only )?volume |extends: |pre_start|x-servera\.)`)
 
 func composeNotes(s compose.Service) (out []string) {
 	for _, n := range s.NotCarried {
 		what, isFile := strings.CutPrefix(n.What, "file ")
+		volume, readOnly := strings.CutPrefix(n.What, compose.ReadOnlyVolume(""))
 		switch {
 		case !lost.MatchString(n.What):
+		case readOnly:
+			out = append(out, s.Name+" can write to the volume "+volume+", which the Compose file only lets it read: "+n.Why+".")
 		case isFile && s.Managed && matches([]string{"*.sql", "*.sh", "*.js"}, what):
 			out = append(out, strings.TrimPrefix(what, "./")+" is not run in "+s.Name+". Run it there once, when it is online.")
 		case isFile && s.Managed:

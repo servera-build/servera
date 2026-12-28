@@ -117,6 +117,12 @@ describe('things', () => {
     expect(first('fsn', home).href).toBe('/servers/n1')
   })
 
+  test('a shared volume is found once, with the service it belongs to', () => {
+    const volume = { id: 'v1', name: 'uploads', environmentId: PROD, serviceId: 'storefront/web' }
+    const open: World = { ...map, services: [node('api', { volumes: [volume] as never }), node('web', { volumes: [volume] as never })] }
+    expect(find('uploads', open).lines.filter((l) => l.id === 'volume:v1').map(says)).toEqual(['uploads · web'])
+  })
+
   test('say which workspace they are in when that is another one', () => {
     const second: World = { ...home, projects: [shop, analytics, project('site', [], { workspaceId: 'w2' })], workspaces: [...home.workspaces, { id: 'w2', name: 'Northwind', slug: 'northwind' }] as World['workspaces'] }
     expect(top('site', second)).toEqual(['site · Northwind'])
@@ -237,7 +243,7 @@ describe('settings', () => {
   })
 
   test('of a volume are its own, and those of its backups unless a database makes them', () => {
-    const of = (service: string): World => ({ ...map, map: false, volumeId: 'v1', services: [node('api'), node(service, { volumes: [{ id: 'v1', name: 'uploads' }] } as never)] })
+    const of = (service: string): World => ({ ...map, map: false, volumeId: 'v1', services: [node('api'), node(service, { volumes: [{ id: 'v1', name: 'uploads', serviceId: `storefront/${service}` }] } as never)] })
     expect(top('mount', of('web'))).toEqual(['Mounted at · uploads'])
     expect(first('retention', of('web'))).toMatchObject({ name: 'Keep for', where: 'uploads', href: '/projects/p-storefront?volume=v1&tab=backups' })
     const database = of('postgres')

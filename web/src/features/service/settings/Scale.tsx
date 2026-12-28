@@ -26,7 +26,7 @@ export function Scale() {
       {answers && <ScaleToZeroRows />}
       {replicas &&
         (volumes.length > 0 ? (
-          <SettingRow id="deploy.replicas" title="Replicas" hint="A volume belongs to one replica at a time." value="1, because of its volume" />
+          <SettingRow id="deploy.replicas" title="Replicas" hint="A service with a volume runs one replica at a time." value="1, because of its volume" />
         ) : (
           <NumberRow path="deploy.replicas" placeholder="1" min={1} max={50} step={{ min: 1, max: 50 }} />
         ))}

@@ -14,17 +14,18 @@ import (
 // composePlan is the part of a Compose import plan the CLI shows (ADR 0038).
 type composePlan struct {
 	Services []struct {
-		Name       string                       `json:"name"`
-		Slug       string                       `json:"slug"`
-		Image      string                       `json:"image"`
-		Build      *struct{ Context string }    `json:"build"`
-		Database   string                       `json:"database"`
-		Version    string                       `json:"version"`
-		Managed    bool                         `json:"managed"`
-		Port       int                          `json:"port"`
-		Public     string                       `json:"public"`
-		Variables  map[string]string            `json:"variables"`
-		NotCarried []struct{ What, Why string } `json:"notCarried"`
+		Name       string                                      `json:"name"`
+		Slug       string                                      `json:"slug"`
+		Image      string                                      `json:"image"`
+		Build      *struct{ Context string }                   `json:"build"`
+		Database   string                                      `json:"database"`
+		Version    string                                      `json:"version"`
+		Managed    bool                                        `json:"managed"`
+		Port       int                                         `json:"port"`
+		Public     string                                      `json:"public"`
+		Variables  map[string]string                           `json:"variables"`
+		NotCarried []struct{ What, Why string }                `json:"notCarried"`
+		Volumes    []struct{ Path, Source, SharedWith string } `json:"volumes"`
 	} `json:"services"`
 	Variables []struct {
 		Name     string   `json:"name"`
@@ -198,6 +199,11 @@ func printComposePlan(p composePlan, values map[string]string) {
 	}
 	table(rows)
 	for _, s := range p.Services {
+		for _, v := range s.Volumes {
+			if v.SharedWith != "" {
+				fmt.Printf("  %s shares %s's volume %s, at %s\n", dim(s.Name+":"), v.SharedWith, v.Source, v.Path)
+			}
+		}
 		for _, n := range s.NotCarried {
 			fmt.Printf("  %s %s: %s\n", dim(s.Name+":"), n.What, n.Why)
 		}

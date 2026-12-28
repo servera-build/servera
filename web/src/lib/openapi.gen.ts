@@ -3775,6 +3775,7 @@ export interface paths {
         };
         get: operations["listVolumes"];
         put?: never;
+        /** @description Adds a new volume, or with volumeId one that another app of the environment already has. The service mounts it from its next deployment on. */
         post: operations["createVolume"];
         delete?: never;
         options?: never;
@@ -3792,7 +3793,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Stops exposing the volume to the service. 409 while the service runs with it. */
+        /** @description Deletes the service's volume, or takes a volume of another service away from it, which keeps the data. 409 while the service runs with it, and while other services use a volume that belongs to this one. */
         delete: operations["deleteVolume"];
         options?: never;
         head?: never;
@@ -5929,6 +5930,7 @@ export interface components {
         ComposeVolume: {
             bind?: boolean;
             path: string;
+            sharedWith?: string;
             source?: string;
         };
         ConfirmEmailRequest: {
@@ -6165,6 +6167,11 @@ export interface components {
         CreateVolumeRequest: {
             /** @description An absolute path within the container. */
             mountPath: string;
+            /**
+             * Format: uuid
+             * @description A volume of another app in the environment, to use it together with that app. Without it the service gets a new volume.
+             */
+            volumeId?: string;
         };
         CreateWebhookRequest: {
             /** @description These settings just passed a check, so the webhook starts out as delivered. */
@@ -8495,6 +8502,13 @@ export interface components {
             sourceType: string;
             /** Format: int64 */
             usedBytes: number;
+            /** @description Every service that mounts the volume, the one it belongs to first. Only for a volume that more than one service uses. */
+            users?: components["schemas"]["NodeVolumeUser"][];
+        };
+        NodeVolumeUser: {
+            /** Format: uuid */
+            serviceId: string;
+            serviceName: string;
         };
         NotificationChannel: {
             chatId?: string;
@@ -9094,6 +9108,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            /** @description What of the project it cannot carry, one sentence each. */
+            notes?: string[];
             services: components["schemas"]["ProjectTemplateService"][];
         };
         ProjectTemplateAsk: {
@@ -9933,7 +9949,7 @@ export interface components {
             template: string;
             trigger?: string;
             volume: boolean;
-            /** @description Its volumes in every environment, so that Search finds them by name. */
+            /** @description The volumes that belong to it in every environment, so that Search finds them by name. */
             volumes?: components["schemas"]["VolumePreview"][];
         };
         ServiceState: {
@@ -10293,6 +10309,8 @@ export interface components {
             use: "keep" | "generate" | "ask";
         };
         TemplateDraft: {
+            /** @description What of the project a template cannot carry, one sentence each. */
+            notes?: string[];
             services: components["schemas"]["ProjectTemplateService"][];
             /** @description The values to decide about. References to other variables are always kept and are not listed. */
             values: components["schemas"]["TemplateDraftValue"][];
@@ -10598,6 +10616,8 @@ export interface components {
             serviceId: null | string;
             /** Format: int64 */
             usedBytes: number;
+            /** @description Every service that mounts the volume, the one it belongs to first. Only for a volume that more than one service uses. */
+            users?: components["schemas"]["VolumeUser"][];
         };
         VolumeGCOutcome: {
             /** Format: int64 */
@@ -10615,6 +10635,16 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        VolumeUser: {
+            mountPath: string;
+            /** Format: uuid */
+            serviceId: string;
+            /**
+             * Format: date-time
+             * @description When the service was given the volume. Its deployments after that mount it.
+             */
+            since: string;
         };
         WALStatus: {
             archiveBytes: null | number;

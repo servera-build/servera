@@ -711,6 +711,21 @@
   border-radius: 999px;
   transition: scale 220ms var(--ease-out-soft);
 }
+/* Two volumes under one card share the strip. */
+.map-volumes {
+  display: flex;
+}
+.map-volumes > .map-volume {
+  flex: 1;
+  min-width: 0;
+}
+.map-volumes > .map-volume + .map-volume {
+  border-left: 1px solid var(--border);
+  border-bottom-left-radius: 0;
+}
+.map-volumes > .map-volume:not(:last-child) {
+  border-bottom-right-radius: 0;
+}
 .map-volume {
   position: relative;
   display: flex;

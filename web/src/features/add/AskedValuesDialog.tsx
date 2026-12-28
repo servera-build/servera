@@ -15,12 +15,12 @@ interface Props {
   onClose: () => void
 }
 
-/** The values a saved template was saved without (ADR 0124), asked for before it is created. */
+/** The values a saved template was saved without (ADR 0124), asked for before it is created, and what it could not carry. */
 export function AskedValuesDialog({ template, ...rest }: Props) {
   return (
     <DialogRoot open={!!template} onOpenChange={(o) => !o && rest.onClose()}>
       {template && (
-        <DialogContent title={template.name} description="It was saved without these values. One left empty can be set later.">
+        <DialogContent title={template.name} description={template.asks.length > 0 ? 'It was saved without these values. One left empty can be set later.' : undefined}>
           <Values key={template.id} template={template} {...rest} />
         </DialogContent>
       )}
@@ -40,6 +40,11 @@ function Values({ template, create, onClose }: Props & { template: ProjectTempla
         if (e.key === 'Enter' && e.repeat) e.preventDefault()
       }}
     >
+      {template.notes?.map((note) => (
+        <p key={note} className="text-body text-pretty text-fg-muted">
+          {note}
+        </p>
+      ))}
       {template.asks.map((a) => (
         <Field key={a.id} label={a.key} htmlFor={`ask-${a.id}`} hint={a.for.length ? `For ${a.for.join(', ')}` : 'For every service'}>
           <Input

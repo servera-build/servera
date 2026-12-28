@@ -139,6 +139,7 @@ type clusterSnapshot struct {
 	oneOffs      map[uuid.UUID][]uuid.UUID
 	domainsByEnv map[uuid.UUID][]Domain
 	withDomain   map[string]bool
+	// volumesBySvc is what each service has; volumesOf is what a deployment mounts of it.
 	volumesBySvc map[[2]uuid.UUID][]Volume
 	// pooled are the Postgres databases with a connection pooler on, as saved (ADR 0062).
 	pooled map[[2]uuid.UUID]*model.DatabaseConfig
@@ -150,6 +151,11 @@ type clusterSnapshot struct {
 	railway map[uuid.UUID]bool
 	// extensions are the environments that hold an extension (ADR 0129).
 	extensions map[uuid.UUID]bool
+}
+
+// volumesOf are the volumes a deployment mounts.
+func (snap *clusterSnapshot) volumesOf(d Deployment) []Volume {
+	return mounted(snap.volumesBySvc[[2]uuid.UUID{d.ServiceID, d.EnvironmentID}], d)
 }
 
 func (s *Server) loadClusterSnapshot(ctx context.Context) (*clusterSnapshot, error) {
@@ -353,7 +359,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 
 	plan := snap.plan
 	// Serverless functions run behind their home server's gateway (ADR 0067).
-	serverless := s.planServerless(plan, snap.volumesBySvc)
+	serverless := s.planServerless(plan, snap)
 	domainsByEnv := snap.domainsByEnv
 	withDomain := snap.withDomain
 	haPrimaries := snap.haPrimaries
@@ -365,7 +371,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 		if *d.NodeID != nodeID {
 			continue
 		}
-		for _, v := range snap.volumesBySvc[[2]uuid.UUID{d.ServiceID, d.EnvironmentID}] {
+		for _, v := range snap.volumesOf(d) {
 			volumes[v.DockerName()] = true
 		}
 	}
@@ -429,10 +435,10 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			continue // its containers go while it sleeps (ADR 0066)
 		}
 		cfg := d.Config.Defaults()
-		vols := snap.volumesBySvc[[2]uuid.UUID{d.ServiceID, d.EnvironmentID}]
+		vols := snap.volumesOf(d.Deployment)
 		replicas := cfg.Deploy.Replicas
 		if len(vols) > 0 {
-			replicas = 1 // a volume can be mounted by one container at a time
+			replicas = 1 // a volume can be mounted by one container of a service at a time
 		}
 		sp := serverless[d.ID]
 		if sp != nil {
@@ -573,7 +579,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	// replicasOf is how many replicas a deployment runs (one for a service with a volume).
 	replicasOf := func(d planDeployment) int {
 		n := max(d.Config.Defaults().Deploy.Replicas, 1)
-		if len(snap.volumesBySvc[[2]uuid.UUID{d.ServiceID, d.EnvironmentID}]) > 0 {
+		if len(snap.volumesOf(d.Deployment)) > 0 {
 			n = 1
 		}
 		return n
@@ -649,7 +655,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			}
 			if *d.NodeID == nodeID {
 				n := d.Config.Defaults().Deploy.Replicas
-				if len(snap.volumesBySvc[[2]uuid.UUID{d.ServiceID, d.EnvironmentID}]) > 0 {
+				if len(snap.volumesOf(d.Deployment)) > 0 {
 					n = 1
 				}
 				for i := 0; i < max(n, 1); i++ {
@@ -727,7 +733,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 		}
 		if *d.NodeID == nodeID {
 			n := d.Config.Defaults().Deploy.Replicas
-			if len(snap.volumesBySvc[[2]uuid.UUID{d.ServiceID, d.EnvironmentID}]) > 0 {
+			if len(snap.volumesOf(d.Deployment)) > 0 {
 				n = 1
 			}
 			for i := 0; i < n; i++ {

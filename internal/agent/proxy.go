@@ -288,6 +288,16 @@ func (r *Runtime) VolumeReceive(ctx context.Context, image string, req protocol.
 }
 
 func (r *Runtime) VolumeSend(ctx context.Context, image string, req protocol.VolumeSendRequest, logf LogFunc) (*protocol.VolumeTransferResult, error) {
+	// What runs on it goes on writing here after its files were read, and that would be lost.
+	if users, err := r.volumeUsers(ctx, req.Volume); err != nil {
+		return nil, err
+	} else if len(users) > 0 {
+		name := users[0].ID
+		if len(users[0].Names) > 0 {
+			name = strings.TrimPrefix(users[0].Names[0], "/")
+		}
+		return nil, fmt.Errorf("%s still runs on the volume: wait until it has stopped, then try again", name)
+	}
 	// The sender's progress lines go to the control plane as they come (a move shows its copy).
 	onLine := func(line string) {
 		if strings.HasPrefix(line, protocol.TransferProgress) {

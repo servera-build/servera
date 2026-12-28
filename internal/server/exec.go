@@ -389,7 +389,8 @@ type deleteVolumeRequest struct {
 }
 
 // deleteVolume deletes a volume nothing runs with: its service is stopped, or no deploy has mounted it
-// yet. Until its data is removed it can be put back (ADR 0100).
+// yet. Until its data is removed it can be put back (ADR 0100). A volume of another service is only taken
+// away from this one (ADR 0138), under the same condition.
 func (s *Server) deleteVolume(w http.ResponseWriter, r *http.Request) {
 	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
@@ -401,6 +402,23 @@ func (s *Server) deleteVolume(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	vols, err := s.store.ServiceVolumes(r.Context(), sv.ID, env.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	i := slices.IndexFunc(vols, func(v Volume) bool { return v.ID == volID })
+	if i < 0 {
+		s.fail(w, ErrNotFound)
+		return
+	}
+	v := vols[i]
+	if v.ownedBy(sv.ID) {
+		if err := s.store.usedByOthers(r.Context(), `v.id=$1`, v.ID); err != nil {
+			s.fail(w, err) // stopping it, which is asked for next, would not help
+			return
+		}
+	}
 	if _, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err == nil {
 		waits, err := s.volumeWaits(r.Context(), volID, sv.ID, env.ID)
 		if err != nil {
@@ -408,15 +426,49 @@ func (s *Server) deleteVolume(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !waits {
-			writeError(w, http.StatusConflict, "stop the service before deleting its volume (servera down)")
+			doing := "deleting its volume"
+			if !v.ownedBy(sv.ID) {
+				doing = "taking the shared volume away from it"
+			}
+			writeError(w, http.StatusConflict, "stop the service before "+doing+" (servera down)")
 			return
 		}
+	}
+	if !v.ownedBy(sv.ID) {
+		s.detachVolume(w, r, sv, v)
+		return
 	}
 	if err := s.store.SoftDeleteVolume(r.Context(), volID, sv.ID, env.ID, s.newDeletion(r, deletedVolume, volID, sv.Name+" volume", sv.ProjectID)); err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.audit(r, &sv.ProjectID, "volume.delete", "volume", &volID, nil)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// detachVolume takes another service's volume away from sv, which does not run with it.
+func (s *Server) detachVolume(w http.ResponseWriter, r *http.Request, sv Service, v Volume) {
+	under, err := s.store.InFlightDeployments(r.Context(), v.EnvironmentID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if d, ok := under[sv.ID]; ok && !d.CreatedAt.Before(v.since) { // it is about to run with it
+		writeError(w, http.StatusConflict, "a deployment of "+sv.Name+" is under way: stop it before you remove the volume")
+		return
+	}
+	if stopping, err := s.stillMounts(r.Context(), v, sv.ID); err != nil {
+		s.fail(w, err)
+		return
+	} else if stopping { // it would be started again without its folder
+		writeError(w, http.StatusConflict, sv.Name+" is still stopping: wait until it has stopped, then take the volume away from it")
+		return
+	}
+	if err := s.store.DetachVolume(r.Context(), v.ID, sv.ID); err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.audit(r, &sv.ProjectID, "volume.detach", "volume", &v.ID, sharedWith(v, sv))
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -284,7 +284,9 @@ func (r *Runtime) Apply(ctx context.Context, ds protocol.DesiredState) error {
 			delete(existing, name)
 			r.dropHealth(name)
 		}
-		if err := r.createWorkload(ctx, w); err != nil {
+		if err := r.createWorkload(ctx, w); errors.Is(err, errVolumeRestoring) {
+			continue // made by the first pass after the restore
+		} else if err != nil {
 			errs = append(errs, fmt.Errorf("create %s: %w", w.Name, err))
 			r.refuse(w, err)
 		}
@@ -504,6 +506,9 @@ func (r *Runtime) listWorkloads(ctx context.Context) (map[string]container.Summa
 	return out, nil
 }
 
+// errVolumeRestoring: a workload was not started, as what its volume holds is being exchanged.
+var errVolumeRestoring = errors.New("a volume of it is being restored")
+
 func (r *Runtime) createWorkload(ctx context.Context, w protocol.Workload) error {
 	image, err := r.serviceImage(ctx, w.Image, w.PullAuth, w.ServiceID)
 	if err != nil {
@@ -578,6 +583,11 @@ func (r *Runtime) createWorkload(ctx context.Context, w protocol.Workload) error
 		if err != nil {
 			return err
 		}
+		// A restore may have begun since Apply looked: an image can take minutes to come.
+		if slices.ContainsFunc(w.Mounts, func(m protocol.Mount) bool { return r.restores(m.Volume) }) {
+			_, _ = r.docker.ContainerRemove(context.WithoutCancel(ctx), created.ID, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
+			return errVolumeRestoring
+		}
 		// One that was refused before is called failed until it runs: told in between that it starts, the
 		// control plane would announce a recovery and a crash with every new try.
 		again := r.isRefused(w.Name)
@@ -597,11 +607,13 @@ func (r *Runtime) createWorkload(ctx context.Context, w protocol.Workload) error
 	// the deployment's end, so its reason has to be a lasting one.
 	insist := func(ep *network.EndpointSettings) error {
 		err := start(ep)
-		if err == nil || ctx.Err() != nil {
+		if err == nil || ctx.Err() != nil || errors.Is(err, errVolumeRestoring) {
 			return err
 		}
 		time.Sleep(startAgain)
-		if err = start(ep); err != nil {
+		if err = start(ep); errors.Is(err, errVolumeRestoring) {
+			return err
+		} else if err != nil {
 			return fmt.Errorf("the container could not start: %s", dockerSaid(err))
 		}
 		return nil
@@ -613,8 +625,8 @@ func (r *Runtime) createWorkload(ctx context.Context, w protocol.Workload) error
 		pinned := *ep
 		pinned.IPAMConfig = &network.EndpointIPAMConfig{IPv4Address: ip}
 		err := start(&pinned)
-		if err == nil {
-			return nil
+		if err == nil || errors.Is(err, errVolumeRestoring) {
+			return err
 		}
 		r.log.Warn("could not keep the workload's address; starting with a new one", "name", w.Name, "address", ip, "err", err)
 	}

@@ -213,7 +213,8 @@ func (s *Server) attributeChanges(ctx context.Context, sv Service, envID uuid.UU
 		FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
 		WHERE ((a.target_kind = 'service' AND a.target_id = $1 AND a.action IN ('variables.update', 'service.config.update'))
 			OR (a.target_kind = 'environment' AND a.target_id = $2 AND a.action = 'shared_variables.update')
-			OR (a.action = 'volume.create' AND a.target_id IN (SELECT id FROM volumes WHERE service_id = $1 AND environment_id = $2)))
+			OR (a.action = 'volume.create' AND a.target_id IN (SELECT id FROM volumes WHERE service_id = $1 AND environment_id = $2))
+			OR (a.action = 'volume.attach' AND a.data->>'service' = $1::text AND a.data->>'environment' = $2::text))
 			AND a.created_at > $3
 		ORDER BY a.created_at`, sv.ID, envID, since)
 	if err != nil {
@@ -241,7 +242,7 @@ func (s *Server) attributeChanges(ctx context.Context, sv Service, envID uuid.UU
 		}
 		who := changeAuthor{name, at}
 		switch action {
-		case "volume.create":
+		case "volume.create", "volume.attach":
 			settings[volumePath] = who
 		case "shared_variables.update":
 			for _, k := range append(d.Set, d.Remove...) {

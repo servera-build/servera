@@ -13,6 +13,26 @@ How to write an entry:
   upgrading (a changed default, a manual step, a deprecation). Say "Nothing to do" otherwise.
 - At release time, rename **Unreleased** to the version and date: `## v0.2.0 (2027-01-15)`.
 
+## Unreleased
+
+### Added
+
+- **Two services can use one volume,** such as a `web` that takes uploads and a `worker` that reads them: Settings →
+  Scale → **Volume** offers the volumes of the other apps, or `servera volume add --volume`. The volume stays the first
+  service's, with its backups, and nothing can delete it while another service uses it. All of them run on the server that
+  holds it; moving a shared volume to another server is not possible yet
+  ([guide](docs/guides/volumes.md#sharing-a-volume)).
+
+### Changed
+
+- **A Compose file's shared volume stays one.** Two services that mount the same named volume got one each, the second
+  empty. Where both are apps, they now share it.
+
+### Upgrade notes
+
+- Nothing to do. Services that a Compose import gave a volume each keep them; to share one, remove the second and add
+  the first in its place. Going back to an earlier version leaves the services beside a volume's owner without the folder.
+
 ## v0.1.0-rc.58 (2026-12-27)
 
 ### Security

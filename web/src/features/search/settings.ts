@@ -227,7 +227,7 @@ export const SERVICE: ServiceSetting[] = [
   set('deploy.replicas', 'scale instances horizontal scaling', (k) => app(k) && lasting(k), 'scale'),
   set('deploy.resources.memoryMB', 'ram resource limits scale oom gb mb', running, 'scale'),
   set('deploy.resources.cpus', 'vcpu cores processor resource limits scale', running, 'scale'),
-  s('scale', 'Volume', 'disk persistent storage data mount attach', running, 'volume'),
+  s('scale', 'Volume', 'disk persistent storage data mount attach share shared', running, 'volume'),
   s('database', 'Password', 'reset password rotate credentials', database, 'password'),
   s('database', 'Version', 'upgrade major version', engine('postgres', 'redis', 'valkey', 'mysql', 'mariadb'), 'version'),
   s('database', 'Standby', 'high availability ha replica failover takeover', (k) => k.kind === 'database' && k.template === 'postgres', 'standby'),

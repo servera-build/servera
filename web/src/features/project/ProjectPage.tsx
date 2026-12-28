@@ -8,6 +8,7 @@ import { stageStyle } from '@/lib/stage'
 import { setCurrentWorkspace } from '@/lib/workspace'
 import type { ServiceTab } from '@/lib/places'
 import { environmentAt, useCanvas, useProject } from '@/lib/queries'
+import { findVolume } from '@/lib/volumes'
 import { ServicePage } from '../service/ServicePage'
 import { VolumePage } from '../volume/VolumePage'
 import { Approach } from './Approach'
@@ -41,8 +42,7 @@ export function ProjectPage() {
   const problem = !canvas.data && failed?.env === env?.id ? failed?.error : undefined
   const services = useMemo(() => canvas.data?.services ?? [], [canvas.data])
   const selected = services.find((s) => s.service.id === search.service)
-  const volumeOwner = search.volume ? services.find((s) => s.volumes.some((v) => v.id === search.volume)) : undefined
-  const volume = volumeOwner?.volumes.find((v) => v.id === search.volume)
+  const { node: volumeOwner, volume } = findVolume(services, search.volume) ?? {}
   // Something the address names and the map does not have. It may have been made a moment ago, so only a second answer proves it gone.
   const wanted = search.volume ?? search.service
   const missing = wanted && canvas.data && !(search.volume ? volume : selected) ? wanted : undefined
@@ -119,11 +119,12 @@ export function ProjectPage() {
             key={volume.id}
             projectId={projectId}
             environment={env}
+            services={services}
             node={volumeOwner}
             volume={volume}
             tab={search.tab}
             onClose={back}
-            onOpenService={() => openService(volumeOwner.service.id)}
+            onOpenService={openService}
           />
         ) : selected && env ? (
           <ServicePage

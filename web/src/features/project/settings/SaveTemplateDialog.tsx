@@ -87,6 +87,12 @@ function SaveTemplate({ project, onClose }: { project: Project; onClose: () => v
           </Select>
         </Field>
       )}
+      {/* What a template cannot carry, such as who shares a volume, is said before it is saved. */}
+      {draft.data?.notes?.map((note) => (
+        <p key={note} className="text-body text-pretty text-fg-muted">
+          {note}
+        </p>
+      ))}
       {draft.isError ? (
         <ErrorState message={errorMessage(draft.error)} onRetry={() => void draft.refetch()} />
       ) : !draft.data ? (

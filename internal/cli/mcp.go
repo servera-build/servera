@@ -949,7 +949,7 @@ func NewMCPServer() *mcp.Server {
 	})
 
 	// ---- volumes ----
-	tool(s, "list-volumes", "Volumes of a service.", func(ctx context.Context, in serviceIn) (any, error) {
+	tool(s, "list-volumes", "Volumes of a service. One with users is shared by several services: it belongs to the first of them (serviceId) and is backed up with it.", func(ctx context.Context, in serviceIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -961,21 +961,22 @@ func NewMCPServer() *mcp.Server {
 	type volIn struct {
 		serviceIn
 		MountPath string `json:"mountPath" jsonschema:"Absolute path inside the container, e.g. /data"`
+		Volume    string `json:"volume,omitempty" jsonschema:"ID or name of a volume that another app of the same environment has, to share it: both then read and write the same files. Omit for a new, empty volume."`
 	}
-	tool(s, "create-volume", "Attach a persistent volume to a service (applies on the next deployment).", func(ctx context.Context, in volIn) (any, error) {
+	tool(s, "create-volume", "Give a service a new persistent volume, or with volume share one that another app has, such as web's uploads with a worker (applies on the next deployment). Databases, buckets, functions and cron jobs cannot share one.", func(ctx context.Context, in volIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
 		}
-		var v map[string]any
-		return v, tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/volumes"+tg.envQ(), map[string]string{"mountPath": in.MountPath}, &v)
+		v, _, err := addVolume(ctx, tg, in.MountPath, in.Volume)
+		return v, err
 	})
 
 	type delVolIn struct {
 		serviceIn
 		Volume string `json:"volume" jsonschema:"Volume ID or mount path"`
 	}
-	tool(s, "delete-volume", "Delete a volume of a stopped service, or one that no deploy has mounted yet."+putBackLater, func(ctx context.Context, in delVolIn) (any, error) {
+	tool(s, "delete-volume", "Delete a volume of a stopped service, or one that no deploy has mounted yet."+putBackLater+" One that belongs to another service is only taken away from this one: it stays there, with its data. One that other services share is refused until it is taken away from them.", func(ctx context.Context, in delVolIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -988,6 +989,9 @@ func NewMCPServer() *mcp.Server {
 			if v["id"] == in.Volume || v["mountPath"] == in.Volume {
 				if err := tg.client.Do(ctx, http.MethodDelete, "/services/"+tg.service.Service.ID+"/volumes/"+fmt.Sprint(v["id"])+tg.envQ(), nil, nil); err != nil {
 					return nil, err
+				}
+				if isShared(v, tg.service.Service.ID) {
+					return fmt.Sprintf("%v is taken away from %s. The volume and its data stay with the service it belongs to.", v["name"], tg.service.Service.Name), nil
 				}
 				return deletedAnswer(ctx, tg.client, fmt.Sprint(v["id"]), fmt.Sprint(v["name"])), nil
 			}
@@ -1272,7 +1276,11 @@ func NewMCPServer() *mcp.Server {
 		return stacks, ts, nil
 	}
 	savedOut := func(t savedTemplate) map[string]any {
-		return map[string]any{"kind": "saved", "key": t.ID, "name": t.Name, "description": t.Description, "services": t.Services, "asks": t.Asks, "workspaceId": t.WorkspaceID}
+		out := map[string]any{"kind": "saved", "key": t.ID, "name": t.Name, "description": t.Description, "services": t.Services, "asks": t.Asks, "workspaceId": t.WorkspaceID}
+		if len(t.Notes) > 0 {
+			out["notes"] = t.Notes
+		}
+		return out
 	}
 	tool(s, "search-templates", "Search one-click templates: projects the workspace saved as templates (kind saved), apps with their databases (kind app: n8n, Uptime Kuma, Umami…) and databases (kind database).", func(ctx context.Context, in searchIn) (any, error) {
 		cl, err := apiClient()
@@ -1427,7 +1435,11 @@ func NewMCPServer() *mcp.Server {
 				if len(missing) > 0 {
 					return nil, fmt.Errorf("%s asks for %s: ask the person for them and pass them in answers; an empty one can be set later", saved.Name, asked(missing))
 				}
-				return saved.use(ctx, tg, answers, in.Server)
+				created, err := saved.use(ctx, tg, answers, in.Server)
+				if err != nil || len(saved.Notes) == 0 {
+					return created, err
+				}
+				return map[string]any{"services": created, "notes": saved.Notes}, nil
 			}
 		} else if err := noAnswers(); err != nil {
 			return nil, err
@@ -1449,9 +1461,12 @@ func NewMCPServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		ds, err := decisions(ctx, tg, in.Values)
-		if err != nil || in.DryRun {
-			return ds, err
+		ds, notes, err := decisions(ctx, tg, in.Values)
+		if err != nil {
+			return nil, err
+		}
+		if in.DryRun {
+			return map[string]any{"values": ds, "notes": append([]string{}, notes...)}, nil
 		}
 		return saveTemplate(ctx, tg, in.Name, in.Description, ds)
 	})

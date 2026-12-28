@@ -188,8 +188,9 @@ Storage::temporaryUrl('invoices/42.pdf', now()->addMinutes(5));
 Such a link needs `Uploads.ENDPOINT`. The bucket's private address opens only for your services
 ([buckets](buckets.md#inside-the-private-network)).
 
-A [volume](volumes.md) works too, mounted at `/app/storage/app`, with `FILESYSTEM_DISK=local`. But it
-belongs to one service: the worker does not see it, and `web` is away for a moment at each deployment.
+A [volume](volumes.md) works too, mounted at `/app/storage/app` in `web` and
+[shared](volumes.md#sharing-a-volume) with `worker`, with `FILESYSTEM_DISK=local`. But then both are away for a
+moment at each of their deployments, and run one replica each.
 
 ## Pull request previews
 

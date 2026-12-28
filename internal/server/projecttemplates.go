@@ -49,6 +49,7 @@ type ProjectTemplate struct {
 	CreatedAt   time.Time                `json:"createdAt"`
 	Services    []ProjectTemplateService `json:"services" nullable:"false"`
 	Asks        []ProjectTemplateAsk     `json:"asks" nullable:"false" description:"The values to give when it is used."`
+	Notes       []string                 `json:"notes,omitempty" description:"What of the project it cannot carry, one sentence each."`
 
 	content templateContent
 }
@@ -72,6 +73,7 @@ type templateContent struct {
 	Shared   templateVariables `json:"shared"`
 	Services []templateService `json:"services"`
 	Values   []templateValue   `json:"values"`
+	Notes    []string          `json:"notes,omitempty"` // what it cannot carry
 }
 
 type templateVariables struct {
@@ -111,6 +113,7 @@ type templateValue struct {
 type templateDraft struct {
 	Services []ProjectTemplateService `json:"services" nullable:"false"`
 	Values   []templateDraftValue     `json:"values" nullable:"false" description:"The values to decide about. References to other variables are always kept and are not listed."`
+	Notes    []string                 `json:"notes,omitempty" description:"What of the project a template cannot carry, one sentence each."`
 }
 
 type templatePlace struct {
@@ -159,9 +162,17 @@ func (s *Server) readTemplate(ctx context.Context, p Project, envID uuid.UUID) (
 	if err != nil {
 		return c, nil, err
 	}
-	volumes, err := s.store.ListVolumes(ctx, envID)
+	volumes, err := s.store.EnvironmentsVolumes(ctx, []uuid.UUID{envID})
 	if err != nil {
 		return c, nil, err
+	}
+	// Who shares a volume is not in a template yet (ADR 0138).
+	sharings, err := s.store.sharings(ctx, `v.environment_id=$1`, envID)
+	if err != nil {
+		return c, nil, err
+	}
+	for _, sh := range sharings {
+		c.Notes = append(c.Notes, fmt.Sprintf("%s share the volume %s. Made from the template, each gets a volume of its own, and does not see the files of the others.", listed(sh.everyone()), sh.volume))
 	}
 	domains, err := s.store.EnvironmentDomains(ctx, envID)
 	if err != nil {
@@ -195,10 +206,8 @@ func (s *Server) readTemplate(ctx context.Context, p Project, envID uuid.UUID) (
 		if othersBuiltImage(ts.Config.Source.Image, uuid.Nil) {
 			ts.Config.Source = model.SourceConfig{} // it went back to a build of its own, which no other service may run
 		}
-		for _, v := range volumes {
-			if v.ServiceID != nil && *v.ServiceID == sv.ID {
-				ts.Volumes = append(ts.Volumes, v.MountPath)
-			}
+		for _, v := range volumes[[2]uuid.UUID{sv.ID, envID}] {
+			ts.Volumes = append(ts.Volumes, v.MountPath)
 		}
 		for _, d := range domains {
 			if d.ServiceID != sv.ID {
@@ -543,7 +552,7 @@ func (s *Server) draftTemplate(w http.ResponseWriter, r *http.Request) {
 	if values == nil {
 		values = []templateDraftValue{}
 	}
-	writeJSON(w, http.StatusOK, templateDraft{Services: c.services(), Values: values})
+	writeJSON(w, http.StatusOK, templateDraft{Services: c.services(), Values: values, Notes: c.Notes})
 }
 
 // POST /projects/{projectID}/template
@@ -925,7 +934,7 @@ func (s *Store) scanProjectTemplate(r pgx.Row) (ProjectTemplate, error) {
 	if err := json.Unmarshal(raw, &t.content); err != nil {
 		return t, err
 	}
-	t.Services, t.Asks = t.content.services(), t.content.asks()
+	t.Services, t.Asks, t.Notes = t.content.services(), t.content.asks(), t.content.Notes
 	return t, nil
 }
 
@@ -946,7 +955,7 @@ func (s *Store) SaveProjectTemplate(ctx context.Context, workspaceID uuid.UUID, 
 	if err != nil {
 		return err
 	}
-	t.Services, t.Asks = t.content.services(), t.content.asks()
+	t.Services, t.Asks, t.Notes = t.content.services(), t.content.asks(), t.content.Notes
 	return mapErr(s.db.QueryRow(ctx, `INSERT INTO project_templates (id, workspace_id, name, description, content_enc) VALUES ($1,$2,$3,$4,$5) RETURNING created_at`,
 		t.ID, workspaceID, t.Name, t.Description, s.box.Seal(raw, templateAAD(t.ID))).Scan(&t.CreatedAt))
 }

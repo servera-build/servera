@@ -33,11 +33,16 @@ type volumeDocker struct {
 	mu       sync.Mutex
 	web      string // its state
 	policy   string
+	worker   string // of a second app on the volume; "" when there is none
+	late     bool   // the worker's start is under way as a restore begins
 	helper   string // the label the helper was made with; "" when there is none
 	half     bool   // a restore was cut half-way
 	broken   bool   // and the disk does not let it end
+	refuses  bool   // Docker makes no container
 	cmd      string
 	made     []string // containers of a deploy
+	started  []string // and those of them that ran
+	making   func()   // called as one is made
 	archive  []byte   // what an archive writes to its end, as Docker frames it
 	did      []string
 	inStream chan struct{}
@@ -59,21 +64,53 @@ func (f *volumeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		labels, _ := json.Marshal(map[string]string{labelVolumeWork: f.helper})
 		say(200, `[{"Id":"helper","Names":["/srv-volbak-x"],"State":"running","Labels":`+string(labels)+`}]`)
 	case path == "containers/json":
-		if strings.Contains(r.URL.RawQuery, "servera-vol-x") && f.web == "exited" { // the running ones
-			say(200, `[]`)
+		var list []string
+		for name, state := range map[string]string{"web": f.web, "worker": f.worker} {
+			if state == "" || strings.Contains(r.URL.RawQuery, "servera-vol-x") && state == "exited" { // the running ones
+				continue
+			}
+			list = append(list, fmt.Sprintf(`{"Id":%q,"Names":["/%s"],"State":%q,"Labels":{"dev.servera.config-hash":"h"},"Mounts":[{"Type":"volume","Name":"servera-vol-x"}]}`, name, name, state))
+		}
+		say(200, "["+strings.Join(list, ",")+"]")
+	case path == "containers/create":
+		if f.refuses {
+			say(500, `{"message":"no space left on device"}`)
 			return
 		}
-		say(200, fmt.Sprintf(`[{"Id":"web","Names":["/web"],"State":%q,"Labels":{"dev.servera.config-hash":"h"},"Mounts":[{"Type":"volume","Name":"servera-vol-x"}]}]`, f.web))
-	case path == "containers/create":
 		var body struct{ Labels map[string]string }
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if name := r.URL.Query().Get("name"); !strings.HasPrefix(name, "srv-volbak-") {
 			f.made = append(f.made, name)
+			if f.making != nil {
+				f.making()
+			}
 			say(201, `{"Id":"other"}`)
 			return
 		}
 		f.helper = body.Labels[labelVolumeWork]
+		if f.late {
+			f.worker = "running"
+		}
 		say(201, `{"Id":"helper"}`)
+	case path == "containers/worker/stop":
+		f.worker = "exited"
+		say(204, "")
+	case path == "containers/worker/start" || path == "containers/worker/unpause":
+		f.worker = "running"
+		say(204, "")
+	case path == "containers/worker/pause":
+		f.worker = "paused"
+		say(204, "")
+	case path == "containers/worker/json":
+		say(200, fmt.Sprintf(`{"Id":"worker","HostConfig":{"RestartPolicy":{"Name":"always"}},"State":{"Status":%q,"Running":%t,"Paused":%t}}`, f.worker, f.worker != "exited", f.worker == "paused"))
+	case r.Method == http.MethodDelete && path == "containers/worker":
+		f.worker = ""
+		say(204, "")
+	case path == "containers/other/start":
+		f.started = append(f.started, f.made[len(f.made)-1])
+		say(204, "")
+	case r.Method == http.MethodDelete && path == "containers/other":
+		say(204, "")
 	case r.Method == http.MethodDelete && strings.HasPrefix(path, "containers/"):
 		f.helper = ""
 		say(204, "")
@@ -238,6 +275,89 @@ func TestVolumeWorkOfAnEarlierAgentEnds(t *testing.T) {
 			t.Fatal(err)
 		}
 		check(t, f, "settled while web is exited", "web start")
+	})
+	// Two services on one volume (ADR 0138): both wait for the copy, and both go on.
+	for name, work := range map[string]func(context.Context, *Runtime){"backup": backup, "restore": restore} {
+		t.Run(name+" of a shared volume", func(t *testing.T) {
+			f, agent := docker(t)
+			f.worker = "running"
+			ctx, cancel := context.WithCancel(t.Context())
+			go work(ctx, agent())
+			began(t, f)
+			f.mu.Lock()
+			if want := map[string]string{"backup": "paused", "restore": "exited"}[name]; f.web != want || f.worker != want {
+				t.Errorf("during the %s web is %s and the worker %s, want both %s", name, f.web, f.worker, want)
+			}
+			f.mu.Unlock()
+			cancel()
+			ended(t, f)
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.web != "running" || f.worker != "running" {
+				t.Errorf("after the %s web is %s and the worker %s", name, f.web, f.worker)
+			}
+		})
+	}
+	t.Run("restore while a second service starts", func(t *testing.T) {
+		f, agent := docker(t)
+		f.late = true
+		r := agent()
+		ctx, cancel := context.WithCancel(t.Context())
+		over := make(chan struct{})
+		go func() { defer close(over); restore(ctx, r) }()
+		began(t, f)
+		f.mu.Lock()
+		if f.web != "exited" || f.worker != "" {
+			t.Errorf("web is %s and the worker %q while the data is exchanged", f.web, f.worker)
+		}
+		f.mu.Unlock()
+		both := protocol.DesiredState{Workloads: []protocol.Workload{want.Workloads[0], {Name: "worker", ConfigHash: "h", Image: "img", Mounts: want.Workloads[0].Mounts}}}
+		_ = r.Apply(t.Context(), both)
+		if len(f.made) != 0 {
+			t.Errorf("%q were made on data half exchanged", f.made)
+		}
+		cancel()
+		<-over
+		_ = r.Apply(t.Context(), both)
+		if !slices.Equal(f.made, []string{"worker"}) {
+			t.Errorf("made after the restore: %q", f.made)
+		}
+	})
+	t.Run("restore that begins while an app is made", func(t *testing.T) {
+		f, agent := docker(t)
+		r := agent()
+		f.making = func() { r.restoring.Store("servera-vol-x", true) }
+		both := protocol.DesiredState{Workloads: []protocol.Workload{want.Workloads[0], {Name: "worker", ConfigHash: "h", Image: "img", Mounts: want.Workloads[0].Mounts}}}
+		if err := r.Apply(t.Context(), both); err != nil {
+			t.Errorf("it is no failure: %v", err)
+		}
+		if len(f.made) != 1 || len(f.started) != 0 || r.isRefused("worker") {
+			t.Errorf("made %q, started %q on data half exchanged, refused: %t", f.made, f.started, r.isRefused("worker"))
+		}
+		f.making = nil
+		r.restoring.Delete("servera-vol-x")
+		if err := r.Apply(t.Context(), both); err != nil || !slices.Equal(f.started, []string{"worker"}) {
+			t.Errorf("after the restore %q started, %v", f.started, err)
+		}
+	})
+	t.Run("a volume in use is not sent", func(t *testing.T) {
+		f, agent := docker(t)
+		f.web, f.worker = "exited", "running"
+		_, err := agent().VolumeSend(t.Context(), "img", protocol.VolumeSendRequest{Volume: "servera-vol-x"}, func(string, string) {})
+		if err == nil || !strings.Contains(err.Error(), "worker still runs on the volume") || len(f.made) != 0 {
+			t.Errorf("%v, after making %q", err, f.made)
+		}
+	})
+	t.Run("restore without a helper", func(t *testing.T) {
+		f, agent := docker(t)
+		r := agent()
+		f.refuses = true
+		if err := r.VolumeRestore(t.Context(), dir, "img", protocol.VolumeRestoreRequest{Volume: "servera-vol-x", Location: "b.tar.gz"}); err == nil {
+			t.Error("nothing said about it")
+		}
+		if r.restores("servera-vol-x") || f.web != "running" {
+			t.Errorf("the app is %s, and nothing starts on its volume any more: %t", f.web, r.restores("servera-vol-x"))
+		}
 	})
 	t.Run("restore on a disk that fails", func(t *testing.T) {
 		f, agent := setup(t, restore, "exited")

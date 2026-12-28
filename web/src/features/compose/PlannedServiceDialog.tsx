@@ -13,7 +13,7 @@ import { cn } from '@/lib/cn'
 import { splitReferences } from '@/lib/references'
 import { written } from '@/lib/startCommand'
 import type { ComposeChoice, ComposePublic, ComposeService, ComposeVariable, References } from '@/lib/types'
-import { becomes, capital, isMissed, isVolume, missingImage, nameOf, plannedKind } from './composeText'
+import { becomes, capital, isMissed, isReadOnly, isVolume, missingImage, nameOf, plannedKind, volumeNote } from './composeText'
 import { madeHere } from './values'
 
 const SECRET = /(password|passwd|secret|token|_key$|^key$|apikey|api_key|private)/i
@@ -46,7 +46,7 @@ export function PlannedServiceDialog({
         <DialogContent title={nameOf(s)} size="lg">
           <Groups className="gap-8">
             <Behind s={s} />
-            <Setup s={s} onChoose={onChoose} />
+            <Setup s={s} services={services} onChoose={onChoose} />
             <Variables key={s.name} s={s} refs={referencesOf(s, services)} file={variables} typed={typed} />
           </Groups>
           <NotNeeded s={s} />
@@ -56,7 +56,7 @@ export function PlannedServiceDialog({
   )
 }
 
-function Setup({ s, onChoose }: { s: ComposeService; onChoose: (c: ComposeChoice) => void }) {
+function Setup({ s, services, onChoose }: { s: ComposeService; services: ComposeService[]; onChoose: (c: ComposeChoice) => void }) {
   const bucket = s.database === 'bucket'
   const volumes = s.volumes ?? []
   // A build has no image to run yet, and a bucket is reached through the storage's own address.
@@ -121,7 +121,7 @@ function Setup({ s, onChoose }: { s: ComposeService; onChoose: (c: ComposeChoice
         ),
       )}
       {volumes.map((v) => (
-        <Fact key={v.path} label="Volume" note={v.bind && `Starts empty: ${v.source} stays behind`} tone="warning">
+        <Fact key={v.path} label="Volume" note={volumeNote(services, s, v)} tone={v.bind ? 'warning' : undefined}>
           {v.path}
         </Fact>
       ))}
@@ -234,7 +234,7 @@ function Behind({ s }: { s: ComposeService }) {
 
 /** And what is not, in one line. */
 function NotNeeded({ s }: { s: ComposeService }) {
-  const moot = (s.notCarried ?? []).filter((n) => !isMissed(n) && !isVolume(n) && !/^(build: |image |bucket$)/.test(n.what))
+  const moot = (s.notCarried ?? []).filter((n) => !isMissed(n) && !isVolume(n) && !isReadOnly(n) && !/^(build: |image |bucket$)/.test(n.what))
   if (moot.length === 0) return null
   return (
     <p className="mt-5 px-1 text-caption text-fg-muted">

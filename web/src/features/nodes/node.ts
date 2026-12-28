@@ -1,6 +1,7 @@
 import type { Tone } from '@/components/Pane'
 import { bytes, percent, relativeTime } from '@/lib/format'
 import type { ClusterNode, Need, NodeContents, StorageHealth, UpgradeInfo } from '@/lib/types'
+import { mounts } from '@/lib/volumes'
 
 const GB = 2 ** 30
 
@@ -194,7 +195,7 @@ function runsMeanwhile(n: ClusterNode, contents: NodeContents | undefined, canMo
   if (!contents?.reported) return undefined
   if (!contents.services.length) return contents.volumes.length || builds ? undefined : 'Nothing waits for it.'
   if (behindRouter(n) || !canMove) return 'Its services start again when it is back.'
-  const keep = contents.services.filter((s) => contents.volumes.some((v) => v.serviceId === s.serviceId && v.environmentId === s.environmentId)).length
+  const keep = contents.services.filter((s) => contents.volumes.some((v) => mounts(s.serviceId, v) && v.environmentId === s.environmentId)).length
   if (keep === 0) return 'Its services start on your other servers.'
   if (keep === contents.services.length) return 'Its services wait for it: their data is there.'
   return 'Its services with a volume wait for it. The others start on your other servers.'

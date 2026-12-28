@@ -31,7 +31,7 @@ func templateShop(t *testing.T) *map[string]map[string]any {
 		case "GET /templates":
 			return 200, `[{"key":"postgres","name":"PostgreSQL"}]`
 		case "GET /workspaces/w1/templates":
-			return 200, `[{"id":"t1","name":"Shop","description":"","services":[{"name":"api"},{"name":"worker"}],"asks":[{"id":"api.STRIPE_API_KEY","key":"STRIPE_API_KEY","secret":true,"for":["api"]}]},
+			return 200, `[{"id":"t1","name":"Shop","description":"","services":[{"name":"api"},{"name":"worker"}],"asks":[{"id":"api.STRIPE_API_KEY","key":"STRIPE_API_KEY","secret":true,"for":["api"]}],"notes":["web and worker share the volume uploads."]},
 				{"id":"t2","name":"n8n","description":"ours","services":[],"asks":[]}]`
 		case "GET /workspaces/w2/templates":
 			return 403, `{"error":"forbidden"}`
@@ -39,9 +39,9 @@ func templateShop(t *testing.T) *map[string]map[string]any {
 			return 201, `[{"id":"s8","name":"api"},{"id":"s9","name":"worker"}]`
 		case "GET /projects/p1/template":
 			return 200, `{"values":[{"places":[{"service":"api","key":"JWT_SECRET"},{"service":"worker","key":"JWT_SECRET"}],"secret":true,"suggested":"generate"},
-				{"places":[{"service":"api","key":"NOTE"}],"value":"hello","suggested":"keep"},{"places":[{"service":"","key":"REGION"}],"value":"eu","suggested":"keep"}]}`
+				{"places":[{"service":"api","key":"NOTE"}],"value":"hello","suggested":"keep"},{"places":[{"service":"","key":"REGION"}],"value":"eu","suggested":"keep"}],"notes":["web and worker share the volume uploads."]}`
 		case "POST /projects/p1/template":
-			return 201, `{"id":"t3","name":"Mine","services":[],"asks":[]}`
+			return 201, `{"id":"t3","name":"Mine","services":[],"asks":[],"notes":["web and worker share the volume uploads."]}`
 		case "DELETE /workspaces/w1/templates/t1":
 			return 204, ``
 		}
@@ -265,5 +265,33 @@ func TestSaveShowsTheValuesBeforeItAsksAlsoForJSON(t *testing.T) {
 	shown, _ := io.ReadAll(f)
 	if err == nil || len(*got) != 0 || strings.Contains(out, "NOTE") || !strings.Contains(string(shown), "api.NOTE") || !strings.Contains(string(shown), "hello") {
 		t.Errorf("%v, sent %v\nstdout %s\nstderr %s", err, *got, out, shown)
+	}
+}
+
+// A template cannot carry that services share a volume. Whoever saves or uses one is told.
+func TestTemplatesSayWhatTheyCannotCarry(t *testing.T) {
+	templateShop(t)
+	const note = "web and worker share the volume uploads."
+	for _, args := range [][]string{{"templates", "save", "Mine", "-y"}, {"templates", "save", "Mine", "-y", "--json"}, {"add", "-t", "shop", "-v", "STRIPE_API_KEY=a"}} {
+		stderr := onStderr(t)
+		if _, err := said(t, args...); err != nil {
+			t.Errorf("%v: %v", args, err)
+		}
+		if told := stderr(); strings.Count(told, note) != 1 {
+			t.Errorf("%v: said %q", args, told)
+		}
+	}
+	call := agentCall(t)
+	for tool, args := range map[string]map[string]any{
+		"describe-template": {"template": "shop"},
+		"deploy-template":   {"template": "Shop", "answers": map[string]string{"api.STRIPE_API_KEY": ""}},
+		"save-template":     {},
+	} {
+		if out := call(tool, args).Content[0].(*mcp.TextContent).Text; !strings.Contains(out, note) {
+			t.Errorf("%s: %s", tool, out)
+		}
+	}
+	if out := call("save-template", map[string]any{"dryRun": true}).Content[0].(*mcp.TextContent).Text; !strings.Contains(out, note) || !strings.Contains(out, "JWT_SECRET") {
+		t.Errorf("dry run: %s", out)
 	}
 }

@@ -1,5 +1,5 @@
 import { Background, BackgroundVariant, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow, type EdgeTypes, type Node, type NodeProps, type NodeTypes } from '@xyflow/react'
-import { EthernetPort, Globe, HardDrive } from 'lucide-react'
+import { EthernetPort, Globe, HardDrive, Link2 } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { GRID, NODE_WIDTH } from '@/features/project/canvasLayout'
@@ -9,9 +9,9 @@ import { cardTowards, isArrow, readingOrder } from '@/features/project/mapKeys'
 import { distanceOf, glide } from '@/features/project/mapView'
 import { cn } from '@/lib/cn'
 import type { ComposePreview, ComposeService } from '@/lib/types'
-import { cardLine, nameOf, plannedKind } from './composeText'
+import { cardLine, nameOf, plannedKind, sharedBy } from './composeText'
 
-type PlannedNodeType = Node<{ service: ComposeService }, 'planned'>
+type PlannedNodeType = Node<{ service: ComposeService; /** The name of the first volume it shares, which the other cards have too. */ shared?: string }, 'planned'>
 
 /** Clear of the pill at its foot, and on a phone of the places under it and of what switches to it above. */
 const fit = () =>
@@ -25,7 +25,7 @@ const REACHED = {
 } as const
 
 /** A service that is not there yet, as its card will look on the project's map (ServiceCard). */
-const PlannedCard = memo(function PlannedCard({ data: { service: s } }: NodeProps<PlannedNodeType>) {
+const PlannedCard = memo(function PlannedCard({ data: { service: s, shared } }: NodeProps<PlannedNodeType>) {
   const line = cardLine(s)
   const reached = !s.build && s.public ? REACHED[s.public] : undefined
   const volumes = s.volumes ?? []
@@ -52,8 +52,9 @@ const PlannedCard = memo(function PlannedCard({ data: { service: s } }: NodeProp
       {volumes.length > 0 && (
         <div title={volumes.map((v) => v.path).join('\n')} className="map-volume">
           <HardDrive className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate">{volumes[0].path}</span>
+          <span className="truncate">{shared ?? volumes[0].path}</span>
           {volumes.length > 1 && <span className="shrink-0">+{volumes.length - 1}</span>}
+          {shared && <Link2 className="ml-auto size-3.5 shrink-0" role="img" aria-label="Shared" />}
         </div>
       )}
     </div>
@@ -75,7 +76,7 @@ export function PlanMap({ preview, onOpen }: { preview?: ComposePreview; onOpen:
         id,
         type: 'planned',
         position: { x, y },
-        data: { service: s },
+        data: { service: s, shared: s.volumes?.find((v) => sharedBy(services, s, v).length > 0)?.source },
         width: NODE_WIDTH,
         className: 'is-new',
         domAttributes: { 'aria-roledescription': undefined },

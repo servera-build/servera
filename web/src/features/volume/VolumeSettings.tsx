@@ -9,32 +9,65 @@ import { Form } from '@/components/ui/Form'
 import { Field, Select } from '@/components/ui/Input'
 import { api } from '@/lib/api'
 import { sayDeleted, useWayBack } from '@/lib/deleted'
+import { listed } from '@/lib/format'
 import { keys, useNodes } from '@/lib/queries'
 import { moveProgress } from '@/lib/status'
 import type { CanvasService, ClusterNode, NodeSummary, Volume } from '@/lib/types'
+import { runsWith, usersOf, volumeWaits, whyItStays } from '@/lib/volumes'
 import { useIsProjectAdmin } from '@/lib/workspace'
+import { RemoveDialog, RemoveItem } from './RemoveVolume'
 
-/** Where a volume is mounted and on which server it stands; moving it, and deleting it. A database's has no such page: the two are moved and deleted together, in the database's own Settings. */
-export function VolumeSettings({ projectId, envId, node, volume, onDeleted, onOpenService }: { projectId: string; envId: string; node: CanvasService; volume: Volume; onDeleted: () => void; onOpenService: () => void }) {
+/** Which services mount a volume and where, and on which server it stands; moving it, and deleting it. A database's has no such page: the two are moved and deleted together, in the database's own Settings. */
+export function VolumeSettings({ projectId, envId, services, node, volume, onDeleted, onOpenService }: { projectId: string; envId: string; services: CanvasService[]; node: CanvasService; volume: Volume; onDeleted: () => void; onOpenService: (id: string) => void }) {
   const { service, deployment } = node
   const admin = useIsProjectAdmin(projectId)
   const nodes = useNodes(10_000)
   const [open, setOpen] = useState<'move' | 'delete' | null>(null)
+  const [removing, setRemoving] = useState<string>()
+  const users = usersOf(services, volume)
+  const [, ...beside] = users
+  const taken = beside.find((u) => u.node.service.id === removing)
   const list = nodes.data ?? []
   const here = list.find((n) => n.id === volume.nodeId)
-  // The server moves a service with one volume only.
-  const others = node.volumes.length > 1 ? [] : list.filter((n) => n.id !== volume.nodeId && n.online && n.schedulable)
+  const elsewhere = list.filter((n) => n.id !== volume.nodeId && n.online && n.schedulable)
+  const stays = whyItStays(services, node)
+  // The server moves a service with one volume only, and none that is shared.
+  const others = stays || node.volumes.length > 1 ? [] : elsewhere
   // A move copies the data (ADR 0090): its deployment is on the new server already, and says each step.
   const moving = deployment?.status === 'moving' ? deployment : null
   const copied = moveProgress(moving?.statusDetail)
   const running = deployment?.status === 'active' || !!moving
   return (
     <Groups>
+      {beside.length > 0 && (
+        <Group title="Services">
+          {users.map(({ node: user, mountPath }, i) => {
+            const waits = volumeWaits(user, volume)
+            return (
+              <Row
+                key={user.service.id}
+                title={user.service.name}
+                note={waits ? 'Not deployed yet' : i === 0 && 'The volume belongs to it'}
+                tone={waits ? 'change' : undefined}
+                value={<span className="font-mono text-caption">{mountPath}</span>}
+                onPress={() => onOpenService(user.service.id)}
+                menu={i > 0 && admin && <RemoveItem node={user} volume={volume} onSelect={() => setRemoving(user.service.id)} />}
+                menuLabel={`More for ${user.service.name}`}
+              />
+            )
+          })}
+        </Group>
+      )}
       <Group>
-        <Row title="Mounted at" value={<span className="font-mono">{volume.mountPath}</span>} />
-        <Row title="Service" value={service.name} onPress={onOpenService} />
+        {beside.length === 0 && (
+          <>
+            <Row title="Mounted at" value={<span className="font-mono">{volume.mountPath}</span>} />
+            <Row title="Service" value={service.name} onPress={() => onOpenService(service.id)} />
+          </>
+        )}
         <Row
           title="Server"
+          note={admin && !moving && elsewhere.length > 0 && stays}
           value={
             moving ? (
               <span className="text-warning">
@@ -55,7 +88,14 @@ export function VolumeSettings({ projectId, envId, node, volume, onDeleted, onOp
       </Group>
       {admin && (
         <Group>
-          {running && volume.nodeId ? (
+          {beside.length > 0 ? (
+            <Row
+              title={<span className="text-fg-muted">Delete Volume…</span>}
+              value={`Remove it from ${listed(beside.map((u) => u.node.service.name))} first`}
+              // The way there: what removes it, or the service that has to be stopped for that.
+              onPress={() => (runsWith(beside[0].node, volume) ? onOpenService : setRemoving)(beside[0].node.service.id)}
+            />
+          ) : running && volume.nodeId ? (
             <Row title={<span className="text-fg-muted">Delete Volume…</span>} value={`Stop ${service.name} first`} />
           ) : (
             <ActionRow danger onPress={() => setOpen('delete')}>
@@ -65,6 +105,7 @@ export function VolumeSettings({ projectId, envId, node, volume, onDeleted, onOp
         </Group>
       )}
       <MoveDialog open={open === 'move'} onClose={() => setOpen(null)} projectId={projectId} envId={envId} node={node} stored={!!volume.nodeId} from={here?.name} to={others} />
+      <RemoveDialog asked={taken?.node} onClose={() => setRemoving(undefined)} projectId={projectId} envId={envId} volume={volume} path={taken?.mountPath ?? ''} owner={service.name} />
       <DeleteDialog open={open === 'delete'} onClose={() => setOpen(null)} envId={envId} node={node} volume={volume} onDeleted={onDeleted} />
     </Groups>
   )

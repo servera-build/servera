@@ -308,7 +308,15 @@ func sameImageSource(prev Deployment) DeploymentSource {
 func (s *Server) runElsewhere(ctx context.Context, prev Deployment, target uuid.UUID, by *uuid.UUID, trigger string) (Deployment, error) {
 	d := Deployment{ServiceID: prev.ServiceID, EnvironmentID: prev.EnvironmentID, Trigger: trigger, TriggeredBy: by, Config: prev.Config,
 		Source: sameImageSource(prev), NodeID: &target}
-	if err := s.store.CreateDeployment(ctx, &d); err != nil {
+	if err := s.store.atomically(ctx, func(ctx context.Context) error {
+		if err := s.store.CreateDeployment(ctx, &d); err != nil {
+			return err
+		}
+		// What prev does not mount yet goes on waiting, and does not decide where this one runs (ADR 0138).
+		_, err := s.store.db.Exec(ctx, `UPDATE volume_mounts m SET created_at=clock_timestamp() FROM volumes v
+			WHERE v.id=m.volume_id AND m.service_id=$1 AND v.environment_id=$2 AND m.created_at > $3`, prev.ServiceID, prev.EnvironmentID, prev.CreatedAt)
+		return err
+	}); err != nil {
 		return d, err
 	}
 	_ = s.store.SetDeploymentSettings(ctx, d.ID, prev.Settings)
@@ -326,7 +334,7 @@ func (d *deployer) spreadReplicas(ctx context.Context, dep *Deployment, cfg mode
 	if n < 2 || cfg.Deploy.CronSchedule != "" || sv.Kind != "app" || cfg.Source.Type == model.SourceCode && cfg.Deploy.Scale != nil {
 		return nil // a serverless function's gateway runs its instances, on its home server (ADR 0067)
 	}
-	if vols, err := d.srv.store.ServiceVolumes(ctx, dep.ServiceID, dep.EnvironmentID); err != nil || len(vols) > 0 {
+	if vols, err := d.srv.store.MountedVolumes(ctx, *dep); err != nil || len(vols) > 0 {
 		return err
 	}
 	var candidates []uuid.UUID

@@ -1,0 +1,30 @@
+# LibreDB Studio, a SQL IDE in the browser for the databases you already have. A Servera template
+# (templates/README.md); `docker compose up` runs it too.
+# Sign in as admin@example.com with ADMIN_PASSWORD (the app's variables).
+x-servera:
+  name: LibreDB Studio
+  description: A SQL IDE in the browser for PostgreSQL, MySQL, SQLite, MongoDB, Redis and many more.
+  category: Developer tools
+  website: https://libredb.org
+  license: MIT
+  signIn: { userVariable: ADMIN_EMAIL, passwordVariable: ADMIN_PASSWORD }
+  icon: { full: true }
+
+services:
+  libredb-studio:
+    image: ghcr.io/libredb/libredb-studio:2.9.0
+    x-servera: { name: LibreDB Studio }
+    ports: ["3000:3000"]
+    environment:
+      ADMIN_EMAIL: admin@example.com
+      # Read on the first start only; the account is on the volume after it.
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      # Seals the saved database passwords. Losing it loses them.
+      STORAGE_ENCRYPTION_KEY: ${STORAGE_ENCRYPTION_KEY}
+      STORAGE_PROVIDER: sqlite
+    volumes:
+      - data:/app/data
+
+volumes:
+  data:

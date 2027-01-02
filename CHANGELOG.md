@@ -17,6 +17,11 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **LibreDB Studio template.** A SQL IDE in the browser for your databases, in one step, with a generated password for
+  the first admin.
+
 ## v1.0.0 (2027-01-02)
 
 The first final release. Servera runs apps, databases, buckets, functions and cron jobs on servers of your own, and

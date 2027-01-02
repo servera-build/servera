@@ -17,6 +17,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Docker's containers in a systemd slice of yours, from the installer.** `install.sh --cgroup-parent servera.slice`
+  names the slice in Docker's settings, so that one memory limit holds for all containers together. The slice and its
+  limit are yours to make ([how](docs/guides/installation.md#other-ways-to-install)).
+
 ## v1.0.0 (2027-01-02)
 
 The first final release. Servera runs apps, databases, buckets, functions and cron jobs on servers of your own, and

@@ -61,6 +61,9 @@
 #   --ref REF             with --build: git branch, tag or full commit hash (default: main); with
 #                         several servers, give them all the same commit
 #   --repo URL            with --build: git repository (default: https://github.com/servera-build/servera.git)
+#   --cgroup-parent SLICE Docker's containers go in this systemd slice, such as servera.slice. The
+#                         slice and its limits are yours to make; a daemon.json that is there
+#                         already is not changed
 #   --no-firewall         do not touch the firewall
 #   --keep-ssh-passwords  leave SSH password login as it is
 #   --yes                 do not ask for confirmation
@@ -73,6 +76,7 @@ REF=main
 PANEL_DOMAIN=""
 APPS_DOMAIN=""
 EMAIL=""
+CGROUP_PARENT=""
 FIREWALL=1
 SSH_KEYS_ONLY=1
 ASSUME_YES=0
@@ -278,6 +282,7 @@ while [ $# -gt 0 ]; do
     --images)       IMAGES_FILE=$2; shift 2 ;;
     --tls)          TLS_MODE=$2; shift 2 ;;
     --repo)         REPO=$2; shift 2 ;;
+    --cgroup-parent) CGROUP_PARENT=$2; shift 2 ;;
     --no-firewall)  FIREWALL=0; shift ;;
     --keep-ssh-passwords) SSH_KEYS_ONLY=0; shift ;;
     --join)         JOIN_URL=${2%/}; shift 2 ;;
@@ -291,7 +296,7 @@ while [ $# -gt 0 ]; do
     --node-name)    NODE_NAME=$2; shift 2 ;;
     --deep-certificates) DEEP_CERTS=1; shift ;;
     --yes|-y)       ASSUME_YES=1; shift ;;
-    -h|--help)      sed -n '2,66p' "$0"; exit 0 ;;
+    -h|--help)      sed -n '2,69p' "$0"; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done
@@ -368,6 +373,10 @@ if [ -n "$JOIN_CODE" ]; then
 fi
 [ -z "$NODE_NAME" ] || [[ $NODE_NAME =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || die "--node-name takes small letters, digits and hyphens"
 [ -z "$NODE_NAME" ] || [ -z "$JOIN_URL" ] || die "--node-name names a first server; one that joins was named in the dashboard"
+# It goes into daemon.json as it is. systemd reads a hyphen as "a slice in a slice", so there is none at
+# either end and no two in a row: with such a name Docker starts no container.
+[ -z "$CGROUP_PARENT" ] || [[ $CGROUP_PARENT =~ ^[A-Za-z0-9_.]+(-[A-Za-z0-9_.]+)*\.slice$ ]] ||
+  die "--cgroup-parent takes the name of a systemd slice, such as servera.slice: letters, digits, '-', '_' and '.', with .slice at the end"
 if [ "$PRIVATE" -eq 1 ]; then
   [ -z "$JOIN_URL" ] || die "--private installs a first server; a server joins with --join"
   [ "$TUNNEL" -eq 0 ] || die "--private publishes nothing: it does not go with --tunnel"
@@ -626,12 +635,17 @@ WANT_DAEMON='{
   "log-opts": { "max-size": "20m", "max-file": "5" },
   "default-address-pools": [ { "base": "10.200.0.0/16", "size": 24 } ]
 }'
+[ -z "$CGROUP_PARENT" ] || WANT_DAEMON="{
+  \"cgroup-parent\": \"$CGROUP_PARENT\",${WANT_DAEMON#\{}"
 if [ ! -f "$DAEMON_JSON" ]; then
   echo "$WANT_DAEMON" > "$DAEMON_JSON"
   systemctl restart docker
 elif ! grep -q '"live-restore": true' "$DAEMON_JSON"; then
   warn "$DAEMON_JSON exists and was not changed; recommended settings:"
   echo "$WANT_DAEMON" >&2
+fi
+if [ -n "$CGROUP_PARENT" ] && ! grep -qF "\"cgroup-parent\":\"$CGROUP_PARENT\"" <<<"$(tr -d '[:space:]' <"$DAEMON_JSON")"; then
+  warn "$DAEMON_JSON exists and was not changed; for Docker's containers to go in $CGROUP_PARENT it needs \"cgroup-parent\": \"$CGROUP_PARENT\""
 fi
 systemctl enable --now docker >/dev/null 2>&1
 

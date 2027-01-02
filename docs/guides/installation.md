@@ -111,6 +111,11 @@ New PostgreSQL databases run Servera's own image (`servera-postgres:<major>-<ver
 [ADR 0027](../adr/0027-database-images.md)), pulled from the same registry as Servera; the installer
 sets `SERVERA_POSTGRES_IMAGE` accordingly, and a mirror can be named there.
 
+`--cgroup-parent servera.slice` puts Docker's containers in that systemd slice, for
+[a memory limit](servers.md#a-memory-limit-for-servera) that holds for all of them together. The slice and its
+limit are yours to make: the installer only names it in `/etc/docker/daemon.json`. A `daemon.json` that is there
+already is not changed, and the installer says so when it does not name the slice.
+
 ### A private installation
 
 `--private` installs Servera for the computer it runs on and nobody else: it gets a free name that is

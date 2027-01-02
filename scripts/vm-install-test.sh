@@ -4,14 +4,15 @@
 #   1. builds release-like images (servera-{server,agent}:VERSION) and saves them as an offline
 #      bundle, the way `install.sh --images` expects
 #   2. creates a clean VM (no shared folders), copies install.sh and the bundle into it
-#   3. runs the installer (firewall, Docker, secrets, internal TLS because the VM is not
-#      reachable from the internet)
+#   3. runs the installer (firewall, Docker with its containers in a slice of our own, secrets,
+#      internal TLS because the VM is not reachable from the internet)
 #   4. creates the owner, deploys an app with a generated domain and fetches it over HTTPS
 #   5. checks host hardening: SSH keys only, the hourly SMART check, and that a degraded RAID 1
 #      array (two loop devices, one failed) is reported and raises an alert
 #   6. runs the installer again (idempotent: an upgrade to the same version)
 #   7. upgrades to a second version with /opt/servera/upgrade.sh
 #   8. reboots the VM and checks that Servera and the app come back on their own
+# After 3, 6, 7 and 8 the containers must still be in that slice.
 #
 # Needs Lima (brew install lima). Usage: scripts/vm-install-test.sh [--keep]
 set -euo pipefail
@@ -36,6 +37,12 @@ check() {
   local out
   out=$(vmsh "$3" 2>&1 || true)
   if grep -qF -- "$2" <<<"$out"; then ok "$1"; else fail "$1: expected '$2' in: $(tail -c 400 <<<"$out")"; fi
+}
+# in_slice WHEN: Docker's settings still name the slice, and the control plane runs in it.
+in_slice() {
+  check "daemon.json names servera.slice $1" '"cgroup-parent": "servera.slice"' "cat /etc/docker/daemon.json"
+  check "the control plane runs in servera.slice $1" "/servera.slice/docker-" \
+    "cat /proc/\$(docker inspect -f '{{.State.Pid}}' servera-server)/cgroup"
 }
 
 cleanup() {
@@ -98,8 +105,14 @@ grep -q answered <<<"$(vm python3 /tmp/ask.py 2>&1 | tee /dev/stderr)" || fail "
 vmsh "test ! -e /opt/servera/.env" || fail "answering no installed something"
 ok "all questions answered, and no is no"
 
+step "A name that is no slice"
+for name in 'a": 1, "b.slice' servera .slice a/b.slice a--b.slice -a.slice a-.slice; do
+  check "refused: $name" "--cgroup-parent takes the name of a systemd slice" "bash /tmp/install.sh --cgroup-parent '$name' --yes"
+done
+vmsh "test ! -e /etc/docker" || fail "a refused name changed something"
+
 step "Install $V1"
-vmsh "bash /tmp/install.sh --version $V1 --images /tmp/servera-$V1.tar --panel-domain servera.test --apps-domain apps.servera.test --tls internal --yes" 2>&1 | tail -15
+vmsh "bash /tmp/install.sh --version $V1 --images /tmp/servera-$V1.tar --panel-domain servera.test --apps-domain apps.servera.test --tls internal --cgroup-parent servera.slice --yes" 2>&1 | tail -15
 check "control plane healthy on $V1" "\"$V1\"" "curl -fsS http://127.0.0.1:8080/healthz"
 check "firewall active" "Status: active" "ufw status"
 check "secrets file is private (600)" "600" "stat -c %a /opt/servera/.env"
@@ -107,6 +120,7 @@ check "secrets file is private (600)" "600" "stat -c %a /opt/servera/.env"
 for _ in $(seq 1 20); do grep -q '=$' <<<"$(vmsh "docker exec servera-mesh wg show servera0 public-key" 2>/dev/null)" && break; sleep 3; done
 check "server mesh has its key" "=" "docker exec servera-mesh wg show servera0 public-key"
 check "Docker live-restore on" '"live-restore": true' "cat /etc/docker/daemon.json"
+in_slice "after installing"
 
 step "Owner, a deployed app, HTTPS through the edge"
 # Through the edge over HTTPS: the session cookie is Secure.
@@ -146,12 +160,19 @@ check "a degraded array raises a platform alert" "RAID array md9" "$API/settings
 vmsh "mdadm --stop /dev/md9 >/dev/null 2>&1; losetup -D; rm -f /var/tmp/raid-*"
 
 step "Run the installer again (idempotent)"
-vmsh "bash /tmp/install.sh --version $V1 --images /tmp/servera-$V1.tar --yes" 2>&1 | tail -3
+# With another slice, which daemon.json does not get: it is there already, and the installer says so.
+AGAIN=$(vmsh "bash /tmp/install.sh --version $V1 --images /tmp/servera-$V1.tar --cgroup-parent other.slice --yes" 2>&1) ||
+  fail "the second run: $(tail -c 400 <<<"$AGAIN")"
+tail -3 <<<"$AGAIN"
+grep -qF "for Docker's containers to go in other.slice it needs" <<<"$AGAIN" || fail "no word about the other slice: $AGAIN"
+ok "another slice is warned about"
+in_slice "after re-running the installer"
 check "app still answers after re-running the installer" "Hostname" "curl -fsSk --max-time 10 --resolve $HOST:443:127.0.0.1 https://$HOST/"
 
 step "Upgrade to $V2"
 vmsh "docker load -q -i /tmp/servera-$V2.tar >/dev/null && /opt/servera/upgrade.sh --version $V2 --no-pull" 2>&1 | tail -3
 check "control plane on $V2" "\"$V2\"" "curl -fsS http://127.0.0.1:8080/healthz"
+in_slice "after the upgrade"
 check "pre-upgrade database backup kept" "before-upgrade.dump" "ls /var/lib/servera/upgrade-backups/"
 check "app kept serving through the upgrade" "Hostname" "curl -fsSk --max-time 10 --resolve $HOST:443:127.0.0.1 https://$HOST/"
 
@@ -160,6 +181,7 @@ limactl stop "$VM" >/dev/null 2>&1
 limactl start "$VM" >/dev/null 2>&1
 for _ in $(seq 1 60); do grep -q "\"$V2\"" <<<"$(vmsh "curl -fsS http://127.0.0.1:8080/healthz" 2>/dev/null)" && break; sleep 3; done
 check "control plane back after reboot" "\"$V2\"" "curl -fsS http://127.0.0.1:8080/healthz"
+in_slice "after the reboot"
 for _ in $(seq 1 60); do grep -q Hostname <<<"$(fetch)" && break; sleep 3; done
 check "app back after reboot" "Hostname" "curl -fsSk --max-time 10 --resolve $HOST:443:127.0.0.1 https://$HOST/"
 
